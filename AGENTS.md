@@ -15,6 +15,19 @@ This repository contains the core rulebook and system mechanics for **Sons of th
 
 ---
 
+## 🤖 OPENCODE DEEPSEEK ROUTER / SWARM PROTOCOL
+
+> [!IMPORTANT]
+> **Use the OpenCode DeepSeek router (`http://127.0.0.1:8080`) for swarms ONLY when explicitly requested by the user.**
+>
+> * **Location & Setup:** Configured at `/Users/matiasbay/Documents/Opencode Deepseek Router`.
+> * **Daemon Status:** Managed by LaunchAgent `com.opencode.deepseek-router`, auto-running when T3 Code is active.
+> * **Endpoint:** `http://127.0.0.1:8080/v1/chat/completions`
+> * **Primary Models:** `deepseek-v4.1-flash`, `deepseek-v4-pro`.
+> * **Discipline:** Do NOT spawn DeepSeek swarms or route background swarm tasks through this tunnel unprompted. Use only when the user explicitly triggers or commands it.
+
+---
+
 ## 1. Canonical Google Docs Reference (Source of Truth)
 
 The live design of the corebook is maintained in Google Docs. Any agent given the link can extract the `documentId` directly from the URL (the string between `/d/` and `/edit`):
@@ -59,9 +72,9 @@ If the document is newer than the local repository:
 2. Locate the latest `PATCH: VERSIÓN ...` section to see what rules, classes, or stats changed.
 
 ### Step 3: Update Local Markdown Files (Local Edits Only)
-* Apply updates into [Core book SOTS (0.13).md](file:///Users/matiasbay/Documents/Obsidian/sots-dev/Core%20book%20SOTS%20%280.13%29.md).
-* If combat rules changed, update [SOTS_Combat_Mechanics.md](file:///Users/matiasbay/Documents/Obsidian/sots-dev/SOTS_Combat_Mechanics.md).
-* If chapter layout or index changed, update [SOTS_Corebook_Index_Summary.md](file:///Users/matiasbay/Documents/Obsidian/sots-dev/SOTS_Corebook_Index_Summary.md).
+* Apply updates into [Core book SOTS (0.13).md](Core%20book%20SOTS%20%280.13%29.md).
+* If combat rules changed, update [SOTS_Combat_Mechanics.md](SOTS_Combat_Mechanics.md).
+* If chapter layout or index changed, update [SOTS_Corebook_Index_Summary.md](SOTS_Corebook_Index_Summary.md).
 
 ### Step 4: Git Commit & Push
 ```bash
@@ -73,5 +86,5 @@ git push origin main
 ---
 
 ## 4. Game Context Lookup Rules
-* **Never assume or hallucinate rules:** Always verify against [SOTS_Corebook_Index_Summary.md](file:///Users/matiasbay/Documents/Obsidian/sots-dev/SOTS_Corebook_Index_Summary.md) and [SOTS_Combat_Mechanics.md](file:///Users/matiasbay/Documents/Obsidian/sots-dev/SOTS_Combat_Mechanics.md).
-* Use `grep_search` and `view_file` to locate exact wording in [Core book SOTS (0.13).md](file:///Users/matiasbay/Documents/Obsidian/sots-dev/Core%20book%20SOTS%20%280.13%29.md).
+* **Never assume or hallucinate rules:** Always verify against [SOTS_Corebook_Index_Summary.md](SOTS_Corebook_Index_Summary.md) and [SOTS_Combat_Mechanics.md](SOTS_Combat_Mechanics.md).
+* Use `grep_search` and `view_file` to locate exact wording in [Core book SOTS (0.13).md](Core%20book%20SOTS%20%280.13%29.md).
