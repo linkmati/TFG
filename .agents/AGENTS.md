@@ -15,19 +15,6 @@ This repository contains the core rulebook and system mechanics for **Sons of th
 
 ---
 
-## 🤖 OPENCODE DEEPSEEK ROUTER / SWARM PROTOCOL
-
-> [!IMPORTANT]
-> **Use the OpenCode DeepSeek router (`http://127.0.0.1:8080`) for swarms ONLY when explicitly requested by the user.**
->
-> * **Location & Setup:** Configured at `/Users/matiasbay/Documents/Opencode Deepseek Router`.
-> * **Daemon Status:** Managed by LaunchAgent `com.opencode.deepseek-router`, auto-running when T3 Code is active.
-> * **Endpoint:** `http://127.0.0.1:8080/v1/chat/completions`
-> * **Primary Models:** `deepseek-v4.1-flash`, `deepseek-v4-pro`.
-> * **Discipline:** Do NOT spawn DeepSeek swarms or route background swarm tasks through this tunnel unprompted. Use only when the user explicitly triggers or commands it.
-
----
-
 ## 1. Canonical Google Docs Reference (Source of Truth)
 
 The live design of the corebook is maintained in Google Docs. Any agent given the link can extract the `documentId` directly from the URL (the string between `/d/` and `/edit`):

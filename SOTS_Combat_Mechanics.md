@@ -1,15 +1,18 @@
-# Guía Integral de Combate y Mecánicas del Sistema — Sons of the Sky (SOTS v0.13)
+# Guía Integral de Combate y Mecánicas del Sistema — Sons of the Sky (SOTS v0.13 / v0.14)
 
-Esta guía documenta exhaustivamente el sistema de resolución, la economía de acciones, el balance numérico oficial y las reglas de enfrentamiento de *Sons of the Sky* (SOTS), integrando los datos de la **Tabla de Diseño Oficial**, la **Calculadora de Amenaza (AZ 0.25 a 20)** y el **Sistema de Distribución de Arquetipos (12 Puntos)**.
+Esta guía documenta exhaustivamente el sistema de resolución, la economía de acciones, el balance numérico oficial y las reglas de enfrentamiento de *Sons of the Sky* (SOTS). Incorpora los datos de la **Tabla de Diseño Oficial**, la **Calculadora de Amenaza (AZ 0.25 a 20)**, el **Sistema de Distribución de Arquetipos (12 Puntos)** y las últimas actualizaciones del Corebook (Parches 0.13.2, 0.13.3 y 0.14.0).
 
 ---
 
 ## 1. Sistema de Resolución: Dados, Hitos y Pasivas
 
 ### 1.1 Reserva de Dados (d6 Pool)
-El sistema utiliza exclusivamente dados de seis caras (**d6**). Cualquier prueba se fundamenta en uno de los 9 Atributos principales (*Fuerza*, *Destreza*, *Agilidad*, *Constitución*, *Mente*, *Percepción*, *Voluntad*, *Presencia*, *Vínculo*), cuyos valores típicos oscilan de 1 a 5 (alcanzando 6 en rangos extremos/celestiales).
+El sistema utiliza exclusivamente dados de seis caras (**d6**). Cualquier prueba se fundamenta en uno de los Atributos principales (*Fuerza*, *Técnica* [antes *Destreza*], *Agilidad*, *Constitución*, *Mente*, *Percepción*, *Voluntad*, *Presencia*, *Poder*), cuyos valores típicos oscilan de 1 a 5 (con cap ampliado hasta 9 en rangos celestiales avanzados).
 * **Tirada:** Se lanzan tantos d6 como el nivel del Atributo involucrado.
-* **Suma Total:** El resultado final es la **suma de todos los dados** obtenidos (por ejemplo, con *Destreza 4*, se tiran 4d6 y se suman; el rango posible es de 4 a 24).
+* **Suma Total:** El resultado final es la **suma de todos los dados** obtenidos (por ejemplo, con *Técnica 4*, se tiran 4d6 y se suman; el rango posible es de 4 a 24).
+* **Evolución de Atributos:**
+  * *Técnica (TEC):* Sustituye formalmente a *Destreza* para el manejo de armas finas, puntería, desvíos y precisión.
+  * *Constitución (CON):* Además de la resistencia biológica y física, se escucha y utiliza para sentidos corporales y la maniobra de *Resistir*.
 
 ### 1.2 Ventaja y Desventaja
 * **Ventaja:** Lanza un d6 adicional y descarta el dado con el valor más bajo.
@@ -34,9 +37,10 @@ Cuando un personaje es tomado por sorpresa, se encuentra incapacitado o decide v
 ### 2.1 Iniciativa
 El orden del combate se determina al inicio del primer ciclo mediante una tirada de **Voluntad**:
 * El valor obtenido se mantiene durante todo el combate.
-* En caso de empate, actúa primero el personaje con mayor puntuación base de Voluntad.
+* En caso de empate, actúa primero el personaje con mayor puntuación base de Voluntad (si persiste, tiradas repetidas).
 * **Ventaja por Iniciativa Superior:** Todo personaje tiene **Ventaja** en sus reacciones defensivas frente a atacantes con una iniciativa inferior a la suya.
-* **Retrasar Turno:** Durante su fase, un personaje puede reducir de forma voluntaria y permanente su iniciativa (hasta un mínimo de su Voluntad negativa) para actuar más tarde en los siguientes ciclos.
+* **Retrasar Turno:** Durante su fase, un personaje puede reducir de forma voluntaria y permanente su iniciativa (hasta un mínimo de su Voluntad negativa, sin solapar con otro combatiente) para actuar más tarde en los siguientes ciclos.
+* **Voluntad Celestial:** Otorga dos Acciones Principales naturales adicionales en el primer turno de combate.
 
 ### 2.2 Fases del Turno
 Cada turno individual sigue una secuencia estricta de 5 pasos:
@@ -49,22 +53,24 @@ Cada turno individual sigue una secuencia estricta de 5 pasos:
 ### 2.3 Tipos de Acciones
 En cada ciclo, un personaje dispone de base de:
 * **Acción Principal (AP):** Emplea el **100% de los dados** del Atributo. Permite un movimiento de hasta **6 casillas**.
-* **Acción Secundaria (AS):** Emplea el **50% de los dados** del Atributo (redondeado al alza). Permite un movimiento de hasta **3 casillas**.
+* **Acción Secundaria (AS):** Emplea **2 dados menos que la principal** (o el 50% de dados redondeado hacia arriba). Permite un movimiento de hasta **3 casillas**.
 
 #### Acciones Adicionales (AA) vía Aguante (AG)
 Es posible forzar el cuerpo para realizar acciones suplementarias consumiendo Aguante:
 * **AP Extra:** Cuesta **60 AG**.
 * **AS Extra:** Cuesta **20 AG**.
+* **Sprint / Carrera:** Cuesta **40 AG** para duplicar desplazamiento.
 * **Límite de AA por Capacidad de Carga:**
   * *Carga Ligera (0–1):* Máximo **3 AA** por turno.
   * *Carga Media (hasta 50% de capacidad):* Máximo **2 AA** por turno.
   * *Carga Pesada (> 50% de capacidad):* Máximo **1 AA** por turno.
 
-### 2.4 Reacciones
+### 2.4 Reacciones y Contraataques
 Las reacciones se ejecutan fuera del turno propio en respuesta a una provocación o ataque:
 * **Prioridad Obligatoria:** Si el personaje aún conserva su Acción Secundaria (AS) del turno sin usar, **debe consumirla** para reaccionar.
 * **Gasto de Reacción:** Una vez gastada la AS, el personaje dispone de su cuota de reacción por ciclo.
-* **Regla de No Redundancia:** Jamás se puede reaccionar más de una vez ante un mismo estímulo o ataque individual (por ejemplo, no se puede girar y esquivar al mismo tiempo ante un único golpe).
+* **Reacción de Contraataque:** Permite responder inmediatamente a un ataque cuerpo a cuerpo con un golpe propio, con un coste de **40 AG**.
+* **Regla de No Redundancia:** Jamás se puede reaccionar más de una vez ante un mismo estímulo o ataque individual.
 
 ---
 
@@ -72,37 +78,44 @@ Las reacciones se ejecutan fuera del turno propio en respuesta a una provocació
 
 ### 3.1 Resolución de Ataques
 1. **Declaración:** El atacante designa objetivo y tipo de ataque.
-2. **Opción Defensiva:** El defensor elige entre defensa activa (Esquivar, Bloquear, Desviar) o defensa Pasiva.
+2. **Opción Defensiva:** El defensor elige entre defensa activa (Esquivar, Bloquear, Desviar, Resistir) o defensa Pasiva.
 3. **Tiradas:**
-   * **Cuerpo a Cuerpo (CAC):** Tirada enfrentada de *Destreza*. La diferencia positiva del atacante equivale a sus Hitos de impacto.
+   * **Cuerpo a Cuerpo (CAC):** Tirada enfrentada de *Técnica* (atacante vs defensor). La diferencia positiva del atacante equivale a sus Hitos de impacto.
    * **Choque (Empate CAC):** Si ambos obtienen exactamente el mismo valor, se produce un Choque. Se resuelve mediante una tirada enfrentada inmediata de *Fuerza*. El perdedor sufre **Derribo (Prone)**.
-   * **Ataque a Distancia:** El atacante tira *Destreza* contra una dificultad base dictada por el alcance del arma ($\text{Rango 1} = +1\text{ por casilla}$; $\text{Rango 2} = +1\text{ cada 2 casillas}$) más la Evasión del defensor. Los ataques a distancia no pueden ser bloqueados ni desviados salvo que se porte un escudo.
+   * **Ataque a Distancia:** El atacante tira *Técnica* contra una dificultad base dictada por el alcance del arma ($\text{Rango 1} = +1\text{ por casilla}$; $\text{Rango 2} = +1\text{ cada 2 casillas}$) más la Evasión del defensor. Los ataques a distancia no pueden ser bloqueados ni desviados salvo que se porte un escudo.
 
-### 3.2 Maniobras Defensivas
-* **Esquivar (Dodge):** Tirada de *Agilidad*. Permite desplazarse 1 casilla fuera de la línea de ataque. Por cada 6 hitos de éxito sobre el ataque, el defensor puede desplazarse 1 casilla adicional libre.
-* **Bloquear (Block):** Tirada de *Destreza*. Detiene el impacto físico, pero drena Aguante: el defensor pierde una cantidad de AG igual a $10 \times \text{Peso del arma atacante}$ (mínimo 10 AG). Portar un **escudo** anula este drenaje de AG.
-* **Desviar / Parada (Parry):** Tirada de *Destreza*. Maniobra de alto riesgo y alta recompensa:
-  * *Si el defensor pierde la tirada:* La defensa se anula por completo y recibe el impacto con daño máximo.
+### 3.2 Rework de Maniobras Defensivas (Actualización v0.14)
+* **Esquivar (Dodge):** Tirada de *Agilidad (AGL)*. Permite desplazarse 1 casilla fuera de la línea de ataque. Por cada 6 hitos de éxito sobre el ataque, el defensor puede desplazarse 1 casilla adicional libre.
+* **Bloquear (Block):** Tirada de **Fuerza (FUE)** *(rework v0.14, antes Técnica)*. Detiene el impacto físico, pero drena Aguante: el defensor pierde una cantidad de AG igual a $10 \times \text{Peso del arma atacante}$ (mínimo 10 AG). Portar un escudo adecuado anula o mitiga este drenaje.
+* **Desviar / Parada (Parry):** Tirada de **Técnica (TEC)**. Maniobra de precisión de alto riesgo:
+  * *Si el defensor pierde la tirada:* La defensa se anula por completo y recibe el impacto pleno.
   * *Si el defensor gana la tirada:* El atacante ve repelido su golpe y pierde **5 AG por cada hito** que el defensor haya sacado por encima de su tirada.
+* **Resistir (Nueva Acción v0.14):** Tirada de **Constitución (CON)**. Funciona como un desvío o absorción corporal activa, endureciendo la musculatura o estructura frente al impacto entrante sin depender de armas ni armas finas.
 
-### 3.3 Flanqueo, Espaldas y Retirada
+### 3.3 Reglas Avanzadas de Escudos
+Los escudos aportan absorción táctica según su peso y diseño:
+* **Escudo Ligero (Peso 1):** Permite el **Bloqueo de proyectiles** a distancia.
+* **Escudo Mediano (Peso 3):** Permite el **Bloqueo de áreas proyectadas** y proyectiles.
+* **Escudo Grande / Torre (Peso 5):** Permite el **Bloqueo de Aliados** (cubrir a una criatura contigua dentro de la misma reacción defensiva).
+* **Armadura Pasiva de Escudo:** Otorga un bono de resistencia plana que escala de 10 en 10 en los pesos pares (2, 4 y 6).
+
+### 3.4 Flanqueo, Agarres y Colisiones
 * **Ataque por la Espalda (Backstab):** Atacar fuera de la zona de control frontal/lateral del objetivo garantiza un **Impacto Crítico automático** e ignora la Evasión del blanco. El defensor reacciona con **Desventaja**.
-* **Retirada Táctica:** Desengancharse del combate cuerpo a cuerpo exige consumir una acción (AP permite mover 2 casillas; AS permite mover 1 casilla) para evitar ataques de represalia.
-* **Ataque de Oportunidad:** Si una criatura abandona el rango cuerpo a cuerpo sin realizar una retirada táctica, el oponente puede gastar una reacción para golpearle. El personaje que huye debe superar una tirada de dificultad igual a $3 \times \text{su propia Agilidad}$. Si sufre daño, su movimiento se interrumpe en seco.
+* **Retirada Táctica:** Desengancharse del combate cuerpo a cuerpo exige consumir una acción (AP permite mover 2 casillas; AS permite mover 1 casilla) para evitar ataques de oportunidad.
+* **Ataque de Oportunidad:** Si una criatura abandona el rango cuerpo a cuerpo sin realizar una retirada táctica, el oponente puede gastar una reacción para golpearle. El personaje que huye debe superar una tirada de dificultad igual a $3 \times \text{su propia Agilidad}$. Si sufre daño, su movimiento se interrumpe.
+* **Agarres y Colisiones:** Maniobras basadas en Fuerza/Constitución que permiten inmovilizar, arrastrar o empujar oponentes contra elementos del escenario u otros enemigos, provocando daño de impacto contundente y derribos combinados.
 
 ---
 
-## 4. Daño, Salud (PS), Aguante (AG) y Resistencias
+## 4. Daño, Salud (PS), Aguante (AG) y Resonancia Celestial (RC)
 
 ### 4.1 Niveles de Impacto por Hitos
-El daño de las armas y poderes se desglosa en tres niveles según los Hitos de impacto obtenidos:
-* **Daño Básico:** Se activa con **1 a 5 hitos**. Es el daño fundamental del arma.
-* **Daño Agravado:** Se activa con **6 a 11 hitos**. Este daño se **suma** íntegramente al Daño Básico.
-* **Daño Crítico:** Se activa con **12+ hitos**, atacando por la espalda o contra un objetivo en estado *Expuesto*. Se suma a los daños Básico y Agravado, añadiendo efectos lesivos severos.
-* **Ataque Cargado:** Al declarar un ataque, se pueden gastar **20 AG**. Si el ataque impacta con éxito, el umbral de Daño Agravado se reduce a tan solo **1 hito** (garantizando Básico + Agravado con cualquier impacto positivo).
+* **Daño Básico:** Se activa con **1 a 5 hitos**. Daño fundamental del arma o técnica.
+* **Daño Agravado:** Se activa con **6 a 11 hitos**. Se **suma** íntegramente al Daño Básico.
+* **Daño Crítico:** Se activa con **12+ hitos**, atacando por la espalda o contra un objetivo en estado *Expuesto*. Se suma a los daños Básico y Agravado.
+* **Ataque Cargado:** Se gastan **20 AG** antes de tirar. Si impacta con éxito, el umbral de Daño Agravado se reduce a tan solo **1 hito** (garantizando Básico + Agravado con cualquier impacto positivo).
 
 ### 4.2 Interacción con PS y AG: Daño Letal vs No Letal
-El sistema diferencia entre dos reservas vitales:
 
 | Comportamiento | Tipos de Daño | Mecánica de Daño |
 | :--- | :--- | :--- |
@@ -112,11 +125,30 @@ El sistema diferencia entre dos reservas vitales:
 $$\text{Daño Aplicado} = \max(0, \text{Daño Bruto} - \text{Resistencia Específica})$$
 
 ### 4.3 La Condición "Expuesto" (AG = 0)
-Si la reserva de Aguante de cualquier criatura se reduce a **0**:
-* La criatura entra inmediatamente en estado **Expuesto**.
+Si el Aguante de cualquier criatura cae a **0**:
+* Entra inmediatamente en estado **Expuesto**.
 * No puede desplazarse, atacar, realizar acciones adicionales, reaccionar ni beneficiarse de Evasión.
 * **TODOS los ataques dirigidos contra una criatura Expuesta son Impactos Críticos automáticos.**
-* El estado dura hasta el inicio de su siguiente turno, cuando recupera su tasa base de AG.
+* Con menos de 20 AG, el personaje gana un pulso de recuperación tras recibir daño para evitar el bloqueo infinito.
+
+### 4.4 Mecánica de Resonancia Celestial (RC) en Combate (Actualización v0.13.3)
+* **Arranque de Combate:** Cada personaje inicia el combate con una reserva activa de **$\text{RC} = \text{PODER}$**.
+* **Catalización de Resonancia (Universal):** Cualquier personaje puede sacrificar en su turno (sin coste de acción) 1 punto de su **RC Máximo** para ganar inmediatamente 1 punto de RC disponible (conversión 1 a 1). El RC Máximo queda disminuido hasta completar un descanso largo.
+* **Regeneración de Especialista:** El arquetipo Especialista (antes Estratega) genera **1 RC pasivo por turno** al inicio de su fase, además de las opciones activas de generación.
+* **Tabla de RC Máximo según Puntos y Poder:**
+
+| Poder \ RC-pt | 1 pt | 2 pts | 3 pts | 4 pts | 5 pts | 6 pts |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Poder 1** | 2 | 3 | 4 | 5 | 7 | 9 |
+| **Poder 2** | 3 | 4 | 5 | 7 | 9 | 11 |
+| **Poder 3** | 4 | 5 | 7 | 9 | 11 | 13 |
+| **Poder 4** | 5 | 7 | 9 | 11 | 13 | 15 |
+| **Poder 5** | 7 | 9 | 11 | 13 | 15 | 18 |
+| **Poder 6** | 9 | 11 | 13 | 15 | 18 | 21 |
+| **Poder 7** | 11 | 13 | 15 | 18 | 21 | 24 |
+| **Poder 8** | 13 | 15 | 18 | 21 | 24 | 27 |
+| **Poder 9** | 15 | 18 | 21 | 24 | 27 | 30 |
+| **Poder 10** | 18 | 21 | 24 | 27 | 30 | 33 |
 
 ---
 
@@ -145,6 +177,11 @@ Si la reserva de Aguante de cualquier criatura se reduce a **0**:
 * **Terror:** En todas las tiradas de dados realizadas por el afectado, cualquier dado individual que marque un 1, 2 o 3 es descartado inmediatamente de la suma total.
 * **Debilidad:** El daño neto final saliente que inflige el objetivo se reduce a la mitad (50%).
 
+#### Estados Situacionales e Instantáneos
+* **Derribo (Prone):** Criatura en el suelo; levantarse cuesta movimiento/acción. Ataques CAC cuerpo a cuerpo contra ella ganan Ventaja.
+* **Retroceso / Arrastre:** Desplazamiento forzado sin coste de acción del defensor; provoca colisiones si impacta con obstáculos.
+* **Inmovilizar / Protegido / Cegador / Vuelo y Levitación:** Modificadores espaciales de combate y rango.
+
 ---
 
 ## 6. Sistema de 12 Puntos de Arquetipo (Diseño Oficial de Clases)
@@ -157,30 +194,30 @@ Todas las clases del sistema se construyen a partir de un presupuesto estricto d
 
 ### 6.1 Tabla Oficial de Clases (Distribución de 12 Puntos a Poder 1)
 
-| Clase | PS-pt | RS-pt | AG-pt | RC-pt | Total | PS Base | RS Base | AG Base | RC Inicial | RC Máx | Efecto de Estado Firma |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Titán** | 4 | 4 | 3 | 1 | **12** | 250 | 160 | 120 | 3 | 12 | Aturdimiento |
-| **Destructor** | 4 | 6 | 1 | 1 | **12** | 250 | 240 | 100 | 3 | 12 | Herida |
-| **Custodio** | 2 | 2 | 6 | 2 | **12** | 150 | 80 | 150 | 5 | 14 | Cansancio |
-| **Guardián** | 3 | 3 | 3 | 3 | **12** | 200 | 120 | 120 | 7 | 16 | Debilidad |
-| **Aberrante** | 6 | 3 | 1 | 2 | **12** | 350 | 120 | 100 | 5 | 14 | Fractura |
-| **Fénix** | 4 | 3 | 1 | 4 | **12** | 250 | 120 | 100 | 9 | 18 | Confusión |
-| **Arquitecto** | 3 | 4 | 2 | 3 | **12** | 200 | 160 | 110 | 7 | 16 | Cansancio |
-| **Cazador** | 3 | 3 | 5 | 1 | **12** | 200 | 120 | 140 | 3 | 12 | Marca |
-| **Nocturno** | 3 | 3 | 2 | 4 | **12** | 200 | 120 | 110 | 9 | 18 | Terror |
-| **Velocista** | 3 | 2 | 6 | 1 | **12** | 200 | 80 | 150 | 3 | 12 | Velocidad / Evasión |
-| **Arácnido** | 2 | 3 | 5 | 2 | **12** | 150 | 120 | 140 | 5 | 14 | Parálisis |
-| **Lobo** | 5 | 1 | 3 | 3 | **12** | 300 | 40 | 120 | 7 | 16 | Herida |
-| **Eléctrico** | 3 | 2 | 3 | 4 | **12** | 200 | 80 | 120 | 9 | 18 | Aturdimiento |
-| **Futurista** | 2 | 5 | 3 | 2 | **12** | 150 | 200 | 120 | 5 | 14 | Fractura |
-| **Múltiple** | 3 | 4 | 4 | 1 | **12** | 200 | 160 | 130 | 3 | 12 | Acción / Clones |
-| **Segador** | 2 | 1 | 3 | 6 | **12** | 150 | 40 | 120 | 13 | 22 | Terror |
-| **Forja** | 3 | 1 | 3 | 5 | **12** | 200 | 40 | 120 | 11 | 20 | Fractura |
-| **Psiónico** | 1 | 2 | 3 | 6 | **12** | 100 | 80 | 120 | 13 | 22 | Confusión |
-| **Chamán** | 3 | 2 | 4 | 3 | **12** | 200 | 80 | 130 | 7 | 16 | Fractura |
-| **Cronomante** | 1 | 1 | 5 | 5 | **12** | 100 | 40 | 140 | 11 | 20 | Parálisis |
-| **Cósmico** | 2 | 3 | 2 | 5 | **12** | 150 | 120 | 110 | 11 | 20 | Debilidad |
-| **Ilusionista** | 2 | 3 | 4 | 3 | **12** | 150 | 120 | 130 | 7 | 16 | Marca |
+| Clase | Arquetipo | PS-pt | RS-pt | AG-pt | RC-pt | Total | PS Base | RS Base | AG Base | RC Inicial | RC Máx | Efecto Firma |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Titán** | Vanguardia | 4 | 4 | 3 | 1 | **12** | 250 | 160 | 120 | 3 | 12 | Aturdimiento |
+| **Destructor** | Vanguardia | 4 | 6 | 1 | 1 | **12** | 250 | 240 | 100 | 3 | 12 | Herida |
+| **Custodio** | Vanguardia | 2 | 2 | 6 | 2 | **12** | 150 | 80 | 150 | 5 | 14 | Cansancio |
+| **Guardián** | Vanguardia | 3 | 3 | 3 | 3 | **12** | 200 | 120 | 120 | 7 | 16 | Debilidad |
+| **Aberrante** | Vanguardia | 6 | 3 | 1 | 2 | **12** | 350 | 120 | 100 | 5 | 14 | Fractura |
+| **Fénix** | Vanguardia | 4 | 3 | 1 | 4 | **12** | 250 | 120 | 100 | 9 | 18 | Confusión |
+| **Arquitecto** *(Nuevo)* | Especialista | 3 | 4 | 2 | 3 | **12** | 200 | 160 | 110 | 7 | 16 | Terreno / Cansancio |
+| **Segador** *(Nuevo)* | Especialista | 2 | 1 | 3 | 6 | **12** | 150 | 40 | 120 | 13 | 22 | Almas / Terror |
+| **Cazador** | Duelista | 3 | 3 | 5 | 1 | **12** | 200 | 120 | 140 | 3 | 12 | Marca |
+| **Nocturno** | Duelista | 3 | 3 | 2 | 4 | **12** | 200 | 120 | 110 | 9 | 18 | Terror |
+| **Velocista** | Duelista | 3 | 2 | 6 | 1 | **12** | 200 | 80 | 150 | 3 | 12 | Evasión / Combos |
+| **Tejedor / Arácnido** | Duelista | 2 | 3 | 5 | 2 | **12** | 150 | 120 | 140 | 5 | 14 | Parálisis |
+| **Lobo** | Duelista | 5 | 1 | 3 | 3 | **12** | 300 | 40 | 120 | 7 | 16 | Herida |
+| **Eléctrico** | Duelista | 3 | 2 | 3 | 4 | **12** | 200 | 80 | 120 | 9 | 18 | Aturdimiento |
+| **Futurista** | Duelista | 2 | 5 | 3 | 2 | **12** | 150 | 200 | 120 | 5 | 14 | Fractura |
+| **Múltiple** | Duelista | 3 | 4 | 4 | 1 | **12** | 200 | 160 | 130 | 3 | 12 | Clones |
+| **Forja** *(Nuevo)* | Vanguardia | 3 | 1 | 3 | 5 | **12** | 200 | 40 | 120 | 11 | 20 | Armas Modulares |
+| **Psiónico** | Especialista | 1 | 2 | 3 | 6 | **12** | 100 | 80 | 120 | 13 | 22 | Confusión |
+| **Chamán** | Especialista | 3 | 2 | 4 | 3 | **12** | 200 | 80 | 130 | 7 | 16 | Invocación Aliada |
+| **Cronomante** | Especialista | 1 | 1 | 5 | 5 | **12** | 100 | 40 | 140 | 11 | 20 | Parálisis |
+| **Cósmico** | Especialista | 2 | 3 | 2 | 5 | **12** | 150 | 120 | 110 | 11 | 20 | Debilidad |
+| **Ilusionista** | Especialista | 2 | 3 | 4 | 3 | **12** | 150 | 120 | 130 | 7 | 16 | Marca |
 
 ---
 
@@ -207,7 +244,7 @@ El valor de **Amenaza (AZ)** mide la potencia relativa de PNJs, monstruos y jefe
 
 ### 7.1 Tabla Maestra de Estadísticas por Nivel de Amenaza (AZ)
 
-| AZ | PS (Salud) | AG (Aguante) | RS (Resist.) | DES | Daño Base | Atributos Media | RC / turno (Celestiales) | EXP Estándar | EXP Élite | EXP Boss |
+| AZ | PS (Salud) | AG (Aguante) | RS (Resist.) | DES / TEC | Daño Base | Atributos Media | RC / turno (Celestiales) | EXP Estándar | EXP Élite | EXP Boss |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **0.25** | 20 | 20 | 40 | 1 | 50 | 8 | 0 | 5 | 10 | 15 |
 | **0.50** | 60 | 40 | 83 | 2 | 70 | 10 | 0 | 10 | 20 | 30 |
@@ -234,8 +271,8 @@ El valor de **Amenaza (AZ)** mide la potencia relativa de PNJs, monstruos y jefe
 | **20.0** | 1100 | 429 | 550 | 10 | 480 | 55 | 6 | 500 | 1000 | 2000 |
 
 ### 7.2 Cálculo de la Amenaza Real de una Criatura
-Cuando un enemigo no utiliza valores pregenerados, su nivel de Amenaza se calcula a partir del promedio ponderado de sus 7 componentes clave:
-$$\text{Amenaza Final} = \frac{\text{Tier(PS)} + \text{Tier(AG)} + \text{Tier(RS)} + \text{Tier(DES)} + \text{Tier(DAÑO)} + \text{Tier(AT)} + \text{Tier(RC)}}{7}$$
+Cuando un enemigo no utiliza valores pregenerados, su nivel de Amenaza se calcula a partir del promedio de sus componentes:
+$$\text{Amenaza Final} = \frac{\text{Tier(PS)} + \text{Tier(AG)} + \text{Tier(RS)} + \text{Tier(TEC)} + \text{Tier(DAÑO)} + \text{Tier(AT)} + \text{Tier(RC)}}{7}$$
 * **Multiplicadores de Recompensa de Experiencia (EXP):**
   * $\text{EXP Estándar} = \text{AZ} \times 25$
   * $\text{EXP Élite} = \text{AZ} \times 50$
