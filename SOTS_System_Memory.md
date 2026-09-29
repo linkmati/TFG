@@ -94,3 +94,110 @@
 - **0.13.3 (07/2026)**: CON para sentidos, DES→TEC, Catalización de Resonancia universal, RC inicial = PODER.
 - **0.13.4 (09/2026)**: rework de defensa (bloqueo FUE + Resistir CON), ventaja por iniciativa, clases Arquitecto/Segador, ajustes en Chamán/Forja/Guardián/Lobo/Fénix, Core+EX unificadas, descansos rework.
 - **0.14.α [TBD]**: dados por éxitos, cap de atributos a 9, EE cooperativos, agarres/monturas/combos.
+
+---
+
+# PROFUNDIZACIÓN (análisis detallado del corebook)
+
+## 13. Creación de personaje (método y tiradas)
+
+- **Creación rápida**: partes de los **8 puntos de Atributo del Arquetipo** + **6 puntos adicionales** libres.
+- **Creación completa**: se narran vivencias pasadas y cada decisión modifica atributos finales (arranque de 3 por atributo, total 25 al final según L431; máx 5 por atributo a nv1).
+- **Elección**: arquetipo + clase (**no se cambian** durante la partida). "1ª edición: 4 arquetipos y 20 clases".
+- **Dificultad de clase**: Accesible ⭐ (directa) / Táctico ⭐⭐ (condicional) / Maestro ⭐⭐⭐ (compleja, sinergias).
+- **Familia (d20)**: cultura y lengua materna (20 opciones), modelo familiar (padres/orfanato), NPCs auxiliares (hermano, mentor, mascota…), barrio de nacimiento con modificador (Citadelle/St Jêrome/Lauriers +3/+4 … Arc-en-ciel −3).
+- **Ocupación familiar (d20 + mod. barrio)**: de "Errante Maldito" (nada) a "Árbitro de Político Importante" (3 contactos de alta clase, casas grandes, chófer). Define **patrimonio**: casas (pequeña/mediana/grande → +10%/+20%/+30% curen en descanso), contactos, dinero (écus).
+- **Contactos**: nivel de confianza (DF d20) de −10 (Odio) a +10 (Amor incondicional).
+- **Orígenes (d20 + mod. barrio; se tiran 2 y se elige 1)**: 25 entradas, de **Adicto** (−2, marcas de perla, cambia tipo de daño) a **Patrono de la Sociedad del Amanecer** (23, 70.000 écus, preguntas privadas). Dan modificador + patrimonio (contactos, dinero, casas, vehículos, proficiencias). Nombres clave: Andrew Rose, Sylvie Hyde, Thadeus Lyndon, Malastair, Norah Rose, Saul Carrel, Renée Alison, Singularity, Thomas Chapelle, Astarté, Helios Santana.
+- **Atributos finales**: 25 puntos, máx 5/atributo a nv1 (L431). `Compras de atributo` por EXP después.
+- **Idiomas**: puntos = CAR + MEN (+ mod. barrio); nativo (francés dominante; alemán en Kunst, español en Petite Espagne, árabe en Cité Bleue, inglés en Citadelle/St Jêrome). Lengua Avanzada = 4 pts (sin desventaja); Correcta = 2 pts (desventaja interpersonal).
+
+## 14. Atributos (detalle funcional)
+
+- **CON**: inmunidad/resistencia a cansancio, enfermedad, toxicidad, sangrado; resiste EE *corporales* (Herida, Parálisis, Cansancio, Marca, Fractura); **sentidos** (vista/oído/olfato/tacto) desde 0.13.3.
+- **FUE**: capacidad muscular; daño auxiliar CAC; carga = FUE + 3.
+- **TEC** (ex-DES): uso de armas y certeza de golpes; toda tirada de arma.
+- **AGI**: movimiento; **Evasión = nivel de AGI** (reduce la cifra entrante); esquive, parkour, acrobacias. Movimiento 6 casillas (AP) / 3 (AS).
+- **VOL**: coraza emocional; **Iniciativa**; resiste EE *espirituales* (Terror, Debilidad); resitir manipulación/miedo.
+- **MEN**: intelecto, memoria, deducción; resiste ataques psíquicos; resiste EE *neurológicos* (locura, sueño — aunque el cap. de combate lista Confusión y Aturdimiento → revisar).
+- **CAR**: presencia social; persuadir/seducir/mentir/liderar; órdenes en combate (Intimidar/Provocar).
+- **POD**: atributo celestial **especial, no sube con EXP**; requiere **Esencias de la Creación**; cada nivel da una habilidad activa o pasiva.
+
+## 15. Ciclo y turno de combate
+
+- **Ciclo** = todos los turnos; se renuevan acciones y contador al inicio de cada ciclo.
+- **Turno**: 1) recuperar AG (o PS en el suelo) → 2) reducir cargas de EE → 3) daños/efectos de situación (área permanente, agarrado, desterrado…) → 4) acciones → 5) reducir iniciativa (opcional).
+- **Iniciativa** = tirada de **VOL** fija para todo el combate; empate → atributo más alto/relanzar. **Ventaja de reacción** sobre quien tenga iniciativa inferior. Se puede **bajar la iniciativa** hasta **−VOL** (irreversible, no puede coincidir con otro).
+- **Preparación**: si no hay emboscada, empiezas con una habilidad de 1 acción activada (pagando coste) y armas desenvainadas; consumibles NO.
+- **Emboscada**: atacar tras **sigilo** a desprevenido = acción sin reacción del objetivo.
+- **Acciones**: mínimo 2 por turno = **1 principal** (todos los dados) + **1 secundaria** (mitad de dados, redondeo arriba). **AA (adicionales)**: secundaria = 20 AG, principal = 60 AG; nº de AA según carga (0-1 carga=3, ≤mitad=2, >mitad=1).
+- **Reacciones**: solo cuando ya gastaste la secundaria (o te privaron de ella); **máx 1 reacción por estímulo**; como reacción cuestan 20 AG.
+
+## 16. Acciones, movimientos y defensas (claves)
+
+- **Movimiento**: 6 casillas AP / 3 AS. **Sprint** duplica movimiento (coste **40 AG** en L672, pero **30 AG** en la referencia rápida L909 → inconsistencia). Retirarse: 2 AP/1 AS sin provocar oportunidad. Movimiento complejo = AP + AS.
+- **Flanqueo/espalda**: ataques por retaguardia son **críticos** e **ignoran evasión**; el defensor puede girarse (con desventaja) y al terminar la reacción puede darse la vuelta gratis.
+- **Defensas (rework 0.13.4)**:
+  - **Bloqueo** = tirada de **FUE**; da "daño de bloqueo" salvo con escudo; requiere escudo para distancia/área.
+  - **Esquive** = **AGI**; éxito desplaza 1 casilla (debe haber casilla libre).
+  - **Desvío** = **TEC**, arriesgado: si fallas se anula toda tu tirada; si aciertas, −5 AG al enemigo por hito. No sirve contra áreas.
+  - **Resistir** = **CON**, variante del desvío contra "cualquier ataque que no sea hechizo".
+  - **Rechazar** hechizo/acción física = tirada de atributo (o pasiva).
+- **Tiradas pasivas**: no expuesto → **doble del atributo**; celestiales → **triple**. Válidas para forcejeo, ocultarse, acción social, resistir hechizo. Personajes expuestos/desprevenidos SIEMPRE usan pasiva.
+- **Ataque**: tirada de **TEC** (CAC = competición de TEC). Distancia: dificultad por rango (rango1 = +1/casilla; rango2 = +1/2 casillas; rango0.5 = +2/casilla) + evasión.
+- **Choque**: empate en TEC CAC → tirada de FUE, el perdedor cae (derribo).
+- **Ataque cargado** (20 AG): reduce a 1 los hitos para agravado → impacto siempre básico+agravado.
+- **Otras acciones**: ataque de oportunidad (al salir del CAC), rotar sin coste en tu turno, buscar oculto (MENTE), levantar/lanzar objeto (daño = peso×10), romper objeto/pared, estudiar enemigo (MENTE: cada 4 hitos sobre CAR pasiva revela 1 dato), desenfundar, socorrer aliado, consumible, **respiro** (turno completo: +5 recuperaciones de AG), acciones de CAR (Intimidar/Provocar vs VOL).
+
+## 17. Daño, resistencias y efectos
+
+- **Hitos** = margen de la tirada de TEC. **Daño**: Básico (≥1 hito), Agravado (**≥6 hitos**, se suma al básico), Crítico (**≥12 hitos** o desprevenido/expuesto/espalda, se suma). Cifras: Básico 10 / Agravado 15 / Crítico 20 por grado.
+- **Formas de daño**: Físico, Balístico (desventaja al esquivar), Hechizo (tirada de atributo, ignora evasión y distancia), Área proyectada (esquiva saliendo / bloqueo con escudo), Área invocada (esquiva saliendo o volador; no bloqueo/desvío).
+- **Tipos → recurso**: Cortante/Perforante/Fuego/Hielo/Químico/Arcano dañan **AG** y al agotarse → **1 PS**; Contundente/Eléctrico/Psíquico dañan **AG→1 / PS→2**.
+- **Blindaje y resistencias**: se resta resistencia del objetivo; el **daño imbuido** solo aplica tras superar blindaje con daño nativo; daño doble/mitad se calcula sobre el daño entrante.
+- **Efectos de estado**: se cargan al impactar; al 3er punto se activan y duran hasta vaciarse; −1 carga/turno; **no pueden replicarse estando activos**; cada EE ligado a un atributo que lo resiste (resta el nivel; si ≤0 no computa).
+  - **CON (corporales)**: Herida (mitad del AG perdido → PS), Parálisis, Cansancio (recuperación AG=1), Marca (agravado/crítico a −3 hitos), Fractura (anula resistencias).
+  - **MEN (mentales)**: Confusión (mitad del daño a sí mismo), Aturdimiento (doble AG en reacciones/AA).
+  - **VOL (espirituales)**: Terror (pierdes 1s, 2s y 3s en cualquier dado), Debilidad (mitad del daño neto de tus ataques).
+- **Otros estados**: Derribo, Retroceso, Arrastre, Inmovilizar, Arrolla, Protegido, Cegado, Vuelo/levitación.
+- **Tamaños**: Pequeño (no bloquea, siempre daño básico al esquivar), Mediano (estándar), Grande (2x2, +200 PS, colisión 20/nivel de FUE, CAC alcance +1), Gigante (3x3, +500 PS, colisión 30/nivel, CAC 2 casillas +1 alcance).
+- **Exposición**: a 0 AG quedas **expuesto** (sin mover/atacar/reacciones/evasión; todo ataque = crítico). <20 AG → recuperación de AG tras recibir daño.
+- **Por debajo de 0 PS**: **Umbral de vida = CON×30 + POD×10**. Si el negativo lo supera → estado crítico (ayuda médica o descanso ≥3 días). AG a 0, sin acciones, arrastrarse 2 casillas, +10% del umbral en PS/turno; al superar 0 PS quedas a 1 y ganas recuperación de AG.
+
+## 18. Fuera de combate
+
+- **Sigilo**: juego por turnos paralelo (iniciativa propia). Tirada de **TEC** como AP/AS, requiere cobertura. **Zona de sensibilidad** del enemigo: frontal = **3×MENTE** casillas, trasera = **MENTE** casillas; se compara con la **MENTE pasiva** del objetivo. Opciones oculto: **Emboscada** (turno extra) o **Asesinato** (individual, no defendible, daño crítico; si sobrevive → combate sin emboscada).
+- **Investigación**: turnos de intriga (1 turno = 30 s = 5 turnos de combate); iniciativa con VOL; **puntos de interés**. **Tareas** = acumulativas (sumas hasta superar cifra del DJ); **Retos** = tirada única. Dificultades: Fácil 3, Normal 6, Difícil 12 (+20 EXP), Muy Difícil 18 (+40), Heroica 24 (+60), Legendaria 30 (+80). Tabla dados: nv1=1d6 (máx 6) … nv6=6d6 (máx 36).
+- **Descansos**: **Pausa** (tras combate: AG lleno, EE a 0, consumibles anulados) · **Descanso corto** (≥1 h; +AG, EE, cura = tirada CON × 5, reorganizar inventario; no acumulable) · **Descanso largo** (≥6 h en refugio: +AG, EE, **25% PS**, 1 actividad libre; avanza el tiempo).
+- **Energía de antagonistas**: +1 por día de juego; la usan para fortalecerse o detonar eventos.
+- **Actividades libres**: conseguir información, mejorar/equipar objetos (tareas encadenadas hasta fallar), relacionarse con PNJ, recuperación adicional (+25% PS), comprar materiales, profundizar pistas, usar contactos.
+- **Ventaja especial — Inspiración**: cambia un dado por un 6; sin límite pero solo el mismo día; la concede el DJ por momentos catárticos.
+
+## 19. Clases (lista del capítulo)
+
+Clases 6/6 del capítulo CLASES (bloque duplicado en el doc, 2 veces):
+**Titán, Destructor, Custodio, Guardián, Aberrante, Arquitecto, Fénix, Cazador, Nocturno, Velocista, Tejedor, Lobo, Eléctrico, Futurista, Múltiple, Segador, Psiónico, Chamán, Cronomante, Cósmico, Ilusionista, Forja.**
+- **Mapa arquetipo → estilo (lista narrativa cap. Personajes, "estilo" en homenaje/héroe)**:
+  - **Vanguardia** (6): Titán (Superman), Destructor (Hulk), Futurista (Iron Man), Guardián (Ángel), Simbionte (Venom), Criónico (Iceman).
+  - **Duelista** (5): Lobo (Wolverine), Eléctrico (Storm), Cazador (Terminator), Custodio (Jedi), Fénix (Human Torch).
+  - **Hostigador** (4): Nocturno (Moon Knight), Múltiple (Ultron), Velocista (Flash), Arácnido (Spiderman).
+  - **Estratega** (5): Chamán (invocador), Ilusionista (Loki), Psiónico (Prof. X), Oniromante (Sandman), Cronomante (Dr. Strange).
+- **Taller mecánico de clases** (sección final): Lobo, Fénix, Aberrante, Baile/Ritmo, Pirotécnico, Meca, Elementalista, Reflejo (4/6).
+- **Atributos celestiales**: cada clase tiene uno (FUE/CON/AGI/…), con **pasiva triple** y proficiencia.
+
+## 20. Inconsistencias / cosas a revisar (para el diseñador)
+
+1. **Coste de Sprint**: 40 AG (L672) vs 30 AG (referencia rápida L909).
+2. **Puntos de atributo en creación**: "8 + 6 = 14" (creación rápida, L186) vs "25 puntos" (L431). Cap 3 vss.
+3. **Nº de arquetipos**: texto dice "4 arquetipos y 20 clases" (L194) pero el cap. ARQUETIPOS solo desarrolla 3 (Vanguardia, Duelista, **Especialistas**); la lista narrativa usa **Estratega** como cuarto, no "Especialistas".
+4. **Nombres divergentes** entre lista narrativa y capítulo CLASES: Simbionte↔Aberrante, Criónico↔Cósmico, Arácnido↔Tejedor, Oniromante↔(¿Reflejo?), Pirotécnico/Baile solo en el Taller.
+5. **EE mentales**: atributos (L475) dice "locura y sueño"; combate (L826-830) lista **Confusión** y **Aturdimiento**.
+6. **Cap de atributo**: tabla niveles (máx 3→6) vs 0.14.α (cap 9) vs "máx 5 por atributo a nv1".
+7. **Cabeceras de versión** internas (v0.12 / v0.13.2 / V0.13.4) vs nombre del archivo 0.13.
+8. **Bloque de clases duplicado** (L2825-4609 ≈ L4627-6400) y **Patch Notes** repiten bloques → probable copia-pega en el doc.
+9. **Iniciativa vs Voluntad**: bajar iniciativa hasta −VOL; revisar interacción con "menor iniciativa = ventaja gratis".
+10. **Daño**: "1 grado de daño = X puntos" con Básico 10/Agravado 15/Crítico 20 (columna "Normal" en kit).
+
+## 21. Vocabulario/claves del mundo
+
+- **écus** = moneda. **Celadores** = criaturas/aliados animales. **Aberraciones** = humanos corruptos por perlas. **CSPC** = Comisión de Seguridad Pan Ciudadana (acreditaciones C-2/C-3). **Eagle Armor Group** = seguridad privada. **Vortex Robotics**, **Aumed Vitalics** = corporaciones. **El Limbo** = submundo de peleas. **Los Zetas**, **Feux Bleus**, **Ángeles de Kunst**, **Los Herederos**, **Tríada**, **Bratva Volkovskaya**, **Fauvel**, **Hermandad del Pez Plateado**, **Saqueadores**, **Les jaunes** = facciones/bandas.
