@@ -201,3 +201,48 @@ Clases 6/6 del capítulo CLASES (bloque duplicado en el doc, 2 veces):
 ## 21. Vocabulario/claves del mundo
 
 - **écus** = moneda. **Celadores** = criaturas/aliados animales. **Aberraciones** = humanos corruptos por perlas. **CSPC** = Comisión de Seguridad Pan Ciudadana (acreditaciones C-2/C-3). **Eagle Armor Group** = seguridad privada. **Vortex Robotics**, **Aumed Vitalics** = corporaciones. **El Limbo** = submundo de peleas. **Los Zetas**, **Feux Bleus**, **Ángeles de Kunst**, **Los Herederos**, **Tríada**, **Bratva Volkovskaya**, **Fauvel**, **Hermandad del Pez Plateado**, **Saqueadores**, **Les jaunes** = facciones/bandas.
+
+---
+
+## 22. Carga, posturas y ataque desarmado
+
+- **Carga de equipamiento** = base 3 + FUE (mín 4). **Espacio libre** da +1 recuperación de AG por punto. No se puede exceder la carga máxima.
+- **Consumibles**: base 2; **cinturón** (peso 1) +3; **mochila** (peso 2) +6 (acumulables, no duplicables por tipo).
+- **Posturas**: *a dos manos* (un arma de peso hasta 2×FUE); *doble empuñadura* (alternar sin cambiar); *sin armas* → daño **Básico 10+FUE×2**, **Agravado 15+FUE×5**, **Crítico 20+FUE×2**; si el poder celestial está implicado, **se duplica el multiplicador**.
+
+## 23. Armas, escudos y armaduras (categorías)
+
+- **Atributo de lanzamiento**: **TEC** (salvo poderes celestiales o especialidades).
+- **Armas de alcance**: siempre ataque a distancia; desventaja en CAC salvo peso 1 o rango 0.5; **no imbuibles** salvo las manuales.
+  - **Repetición**: 1 ataque secundario adicional gratis/turno.
+  - **Precisión**: si el objetivo no resiste el tipo o es crítico, **daño completo**.
+  - **Dispersión**: propaga daño a casillas izq/der (hasta 3 objetivos).
+  - **Detonación**: área circular proyectada 1; recarga con AS.
+  - **Alcance manual**: imbuibles de base; **ataques cargados = agravado + crítico garantizados**.
+- **Arrojadizas** (peso 1-3): se lanzan desde inventario, no defienden ni sirven en CAC; duplican daño a expuestos/desprevenidos/espalda; se recogen con AS.
+- **Explosivos**: peso 1, un solo uso, área.
+- **Armas CAC**:
+  - **Marciales** (1-2): potencian el ataque desarmado, cambian su tipo de daño, mantienen estado desarmado.
+  - **Cortas** (1-2): crítico a **9 hitos** (12→9).
+  - **De mano** (2-4): sola, a una mano por mitad de peso; **dual** toma el rasgo del arma de la otra mano.
+  - **De duelo** (2-4): proficiencia en desvíos.
+  - **Látigos** (2-4): CAC+1; no bloquean ni desvían.
+  - **Largas** (2-5): +1 casilla tras ataque, +1 en retirada.
+  - **Dobles** (3-5): proficiencia en contraataques.
+  - **Colosales** (5+): al ser bloqueados drenan 5 AG por punto de peso.
+- **Escudos** (cuentan como arma: carga + FUE en una mano; protegen solo el frente): **pequeños** (1-2, CAC+proyectiles), **medios** (3-4, +áreas proyectadas), **grandes** (5-6, +protegen a un aliado contiguo).
+
+## 24. Consumibles, materiales y mejoras
+
+- **Imbuidos** (solo uno por arma a la vez): aceites/esencias **+50 daño** elemental (5 golpes; dif 15), **Piedra de Afilar +20** / **Gran Piedra +40** básico, **Plata Alquímica** = daño verdadero vs celestiales.
+- **Purificadores**: Solución Metabólica (cuerpo), Solución Alquímica (mente/espíritu).
+- **Fortalecedores**: Adrenalina (+3 recuperaciones AG), Inyección Energizante (50 AG o MENTE×10), Medicina (50 PS o CON×20), Mercurio Alquímico (PS a 1 una vez), Hierro Alquímico (+30 físicos), Plomo (×3 AG), Estaño (AG→PS), Cobre (resistencia celestial), Oro Alquímico (anula coste celestial del ciclo).
+- **Especiales**: **Panacea** (anula todos los EE + cura CON×40), **Perla Escarlata** (moneda + permite usar una habilidad superior de hasta +3 niveles).
+- **Materiales**: Plasma, Metalarvas, Químicos, Componentes Electrónicos, Aleaciones **Alpha/Sigma/Omega**. **Equivalencia: 25 g oro = 1 perla escarlata = 25 EXP**. Fallar la fabricación gasta materiales; superar dif por +10 = 2 copias.
+- **Rareza**: **común** (mejorable), **especial** (trae una mejora irrepetible, transferible → el objeto vuelve a común), **única** (stats mejores + rasgo exclusivo; **no mejorable**).
+- **Mejoras** (Ingeniería/Alquimia; cada arma lleva **1 solo rasgo**): **Calidad I** (dif 20, Aleación Alpha) y **II** (dif 25, Alpha+Sigma); **Calidad III** (dif 30, Aleación Omega) = extraer el rasgo único de un objeto especial. Destacan: *Cañón Cónico*, *Munición Penetrante* (ignora mitad de resistencia), *Sobrecalentar / Golpes Salvajes* (ataque con doble de dados repartible, sin crítico), *Mecanismos Imbuidos* (imbuido permanente 30), *Transmutación Permanente*; escudos: *Caparazón* (bloqueo pasivo por espalda, ataques por espalda nunca críticos), *Bloqueo y contraataque*, *Gran Desvío*; armaduras: *Blindaje* (+10 físicos), *Durabilidad* (+10 elementales), *Adaptabilidad* (+10 especiales), *Escudo Perenne* (ignora 1 golpe), *Soporte Vital* (consumibles sin acción), *Propulsor* (vuelo, +4 movimiento).
+- **Saqueo**: tablas de cofres — Tesoro (100-3000 écus; 20 = perla + reroll), Tecnológico, Biológico, Armería, Alquímico, Botiquín.
+
+### Inconsistencias (objetos)
+- **Reverberación** (II): texto "perforante o perforante" (debería ser contundente/perforante).
+- Posturas: "arma a dos manos = peso ≤ 2×FUE" vs carga = FUE+3.
