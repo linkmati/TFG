@@ -246,3 +246,98 @@ Clases 6/6 del capítulo CLASES (bloque duplicado en el doc, 2 veces):
 ### Inconsistencias (objetos)
 - **Reverberación** (II): texto "perforante o perforante" (debería ser contundente/perforante).
 - Posturas: "arma a dos manos = peso ≤ 2×FUE" vs carga = FUE+3.
+
+---
+
+## 25. Tabla completa de clases (capítulo CLASES 6/6)
+
+Formato: **SAL** base (+/nivel) · **RES** · **AGU** base (+/nivel) · **RC** base (+POD) · **Atributo Celestial** · **Dificultad**. El doc repite el bloque entero dos veces (L2825-4609 ≈ L4627-6400), con los mismos valores.
+
+| Clase | SAL | RES | AGU | RC | At. Celestial | Dificultad | Nativo |
+|---|---|---|---|---|---|---|---|
+| Titán | 250 (+10) | 160 | 120 (+5) | 2 | Fuerza | Accesible ⭐ | Levitación |
+| Destructor | 250 (+10) | 240 | 100 (+3) | 2 | Fuerza | Accesible ⭐ | Armas Improvisadas |
+| Custodio | 150 (+6) | 80 | 150 (+8) | 4 | Mente | Avanzado ⭐⭐ | Posturas de Combate |
+| Guardián | 200 (+8) | 120 | 120 (+5) | 6 | Voluntad | Avanzado ⭐⭐ | Alas Doradas |
+| Aberrante | 350 (+14) | 120 | 100 (+3) | 4 | Constitución | Avanzado ⭐⭐ | Forma Escurridiza |
+| Arquitecto | *(sin stats)* | — | — | — | — | Táctico | Terreno Favorable |
+| Fénix | 250 (+10) | 120 | 100 (+3) | 8 | Constitución | Táctico ⭐⭐ | Resurgir del Fénix |
+| Cazador | 200 (+8) | 120 | 140 (+7) | 2 | Mente | Accesible ⭐ | Reflejos de Cazador |
+| Nocturno | 200 (+8) | 120 | 110 (+4) | 8 | Agilidad | Accesible ⭐ | Manto Cristalino |
+| Velocista | 200 (+8) | 80 | 150 (+8) | 2 | Agilidad | Táctico ⭐⭐ | Hiperactividad |
+| Tejedor | 150 (+6) | 120 | 140 (+7) | 4 | Fuerza | Accesible ⭐ | Movimiento Arácnido |
+| Lobo | 300 (+12) | 40 | 120 (+5) | 6 | Constitución | Avanzado ⭐⭐ | Cuerpo al Límite |
+| Eléctrico | 200 (+8) | 80 | 120 (+5) | 8 | Agilidad | Avanzado ⭐⭐ | Levitación |
+| Futurista | 150 (+6) | 200 | 120 (+5) | 4 | Mente | Maestro ⭐⭐⭐ | Armadura Nativa |
+| Múltiple | 200 (+8) | 160 | 130 (+6) | 2 | Voluntad | Maestro ⭐⭐⭐ | Recuperación Grupal |
+| Segador | 150 (+6) | 40 | 120 (+5) | 6 | Agilidad | Táctico ⭐⭐ | Guadaña |
+| Psiónico | 100 (+4) | 80 | 120 (+5) | 12 | Mente | Avanzado ⭐⭐ | Proyecciones Mentales |
+| Chamán | 200 (+8) | 80 | 130 (+) | 3 | Carisma | Avanzado ⭐⭐ | Tándem |
+| Cronomante | 100 (+6) | 40 | 140 (+7) | 10 | Voluntad | Avanzado ⭐⭐ | Forja Temporal |
+| Cósmico | 150 (+6) | 120 | 110 (+4) | 10 | Voluntad | Táctico ⭐⭐ | Constelación |
+| Ilusionista | 150 (+6) | 120 | 130 (+6) | 6 | Carisma | Táctico ⭐⭐ | Planteamiento |
+| Forja | 200 (+8) | 40 | 120 (+5) | 3 | Mente | Maestro ⭐⭐⭐ | Creador Nato |
+
+- **Observaciones del bloque de clases**: Guardián (L3072) aparece **sin cabecera `## CLASE:`** (probable línea perdida); **Arquitecto (L3236)** no tiene bullets de Salud/Resistencias/Aguante/Resonancia (hueco). El **Lobo del capítulo (300 PS)** es distinto del **Lobo del Taller (300→150 con Regeneración)**.
+- **Nativos por tipo**: RASGO (pasiva), HABILIDAD (activa), TRANSFORMACIÓN (cambio de forma, impide el resto salvo el atributo celestial).
+
+## 26. Atributos celestiales (6 tipos)
+
+Pasiva triple + proficiencia en su tirada:
+- **Fuerza** (Titán, Destructor, Tejedor): duplica el impacto de FUE en daño desarmado y en capacidad de carga.
+- **Constitución** (Aberrante, Fénix, Lobo): duplica CON para medicinas/consumibles y su impacto en el umbral de vida.
+- **Mente** (Custodio, Cazador, Futurista, Psiónico, Forja): (texto repetido por copia-pega; definir pasiva propia).
+- **Voluntad** (Guardián, Múltiple, Cronomante, Cósmico): idem.
+- **Agilidad** (Nocturno, Velocista, Eléctrico, Segador): idem.
+- **Carisma** (Chamán, Ilusionista, Reflejo): presencia sobrehumana; reduce a la mitad las dificultades añadidas con NPCs negativos y duplica bonificadores con NPCs de confianza positiva.
+
+## 27. Efectos de estado (EE) y aflicciones — definiciones del roadmap
+
+- **Resistencia base 9** (no baja de ninguna manera). Los ataques aplican EE (coste ~2-3 hitos, +0 al aplicar, +1 si se repite: "empieza el reloj"). **Bursts**: al cargarse del todo se vacía y produce un efecto particular; duran hasta fin de turno salvo indicación.
+- **EE**: *Parálisis* (inmoviliza, no AGL) · *Marca* (−1 éxito AGR, −1 CRIT) · *Cansancio* (no recuperas AG en tu turno) · *Vulnerabilidad/Herida* (+20 daño recibido) · *Aturdimiento* (sin reacciones) · *Terror* (+1 éxito requerido) · *Debilidad* (no haces daño) · *Fractura* (RES 0) · *Rabia* (solo atacar/moverte para atacar).
+- **Aflicciones**: *Atrapado[x]* (requisito antes de actuar) · *Cegado* (penalización con vista) · *Intimidado* (empuje 1 + desventaja siguiente acción) · *Provocado* (debe enfrentar al provocador) · *Envenenado[x,y]* (x daño durante y turnos) · **Movimiento forzado**: *Retroceso X* (aleja), *Arrastre X* (acerca), *Deslizo X* (libre).
+
+## 28. Roadmap / diseño futuro (secciones To-do, Ideas y Opiniones)
+
+**Sistema de juego (Evolución propuesta):**
+- **Nuevo sistema de éxitos** (sustituir suma 1-6): **Xd6 = STAT**, **4-6 = éxito**; empates se rompen por nº de 6s; tiers de daño **1 = BÁSICO, 2 = AGRAVADO, 4 = CRÍTICO**; distancias cada **6 casillas = −1 hito**; *parries* = **20 AG/hito**; **STAT+** hace que los 3 cuenten como éxito (o los 6 cuentan doble). Ventaja/Desventaja pasan a **rerolls** de fallos/éxitos.
+- **AGL+**: movimiento secundario gratuito; cada éxito esquiva una casilla adicional. **AGL** = sigilo; MOV = AGL/AGL+3.
+- **Cap de stats**: probable subir a **9** (empezar 5, +1 por cada 4 niveles); **mínimo 3 en creación** (con asterisco DM para bajar puntos recompensando con medio punto por punto bajado desde 3).
+- **RC — "fichas de RC"** (físicas): recuperas 1 en respiro, mitad en descanso corto, todas en largo; se canjean por 3 RC. Alternativa: "igualdad de RC" (invertir en RC da ganancia pasiva) + subir costes.
+- **Ánima vs Poder**: "no hay poder, solo Ánima"; el Ánima sube stats y da **10 poderes por clase** (se deshacen variantes y se separan).
+- **Combos** (genérico, DM decide): 1 habilidad principal + inversión de RC de todos + habilidades secundarias; participantes usan **reacción de 40 AG**; por participante 1 modificador: **daño** (+20 básico por RC), **área** (1 RC +1 criatura / 2 RC → área mínima; en área +1 por RC), **efecto** (1 EE por 2 RC del tipo de la clase que ayuda), **ayuda** (ventaja por RC / desventaja a la reacción enemiga), **otros** (no afectar a aliados en área, prolongar bufo 1 ronda).
+- **Paredes** (por material): frágiles / normales (25-100 HP) / pesadas (150+ HP con RES) / inamovibles; atravesarlas como terreno difícil sin daño con **FUE 3+/6+/9+**.
+- **Agarres y lanzamiento**: el estado AGARRADO depende de los hitos del ataque (se reduce con tiradas de FUE/AGL); AGARRE (AP/AS) = tirada de TEC vs reacción/FUE, proficiencia por extremidad libre (piernas = derribado, MOV 0); lanzar = **Retroceso X (hitos restantes / 2)**; **recibos** (bloquear/esquivar/contraatacar como proyectil), **choques** (daño contundente = casillas restantes ×10; objeto lanzado = peso ×4).
+- **Actitudes enemigas** (IA): Manada, Protector, Ambicioso, Táctico, Estratega, Fanático, Muro, Carnicero, Honorable, Médico.
+- **Stats de bichos "pochos"/DM**: 3 stats simplificados (Técnica / Físicos CON-FUE-AGL / Mentales VOL-MEN-CAR); minions: 2 AP, sin reacciones, "AG" = mitad de vida (solo para exponerlos), resistencias por categoría.
+- **Feats celestiales** (20+): Oniromancia, Cambiaformas, Lengua Universal, Espiritismo, Mente Digital, Telepatía, Transhumano, Cuerpo Inorgánico, Visión Verdadera, Percepción Extrasensorial, Sexto Sentido, Hiperlaxitud, Wikipedia, Clarividencia, Dimensión de Bolsillo, Acausalidad, McGuiver, Gaslight, Inconspicuo, Memoria Fotocinética, Intangibilidad Parcial, Suerte Inusual, Zoom, Modulación Emocional, Sello, Crecimiento Vegetal.
+- **Monturas**: criaturas mayores no montan a menores; el jinete no puede hacer acciones con movimiento, recibe *Protegido* (half-cover) de todas direcciones, no puede usar piernas para agarres.
+- **Kits revisados por peso** (P1 cuchillo/pistola/escudo ligero … P6 Rifle V-120 / Lanzacohetes): ver L8455-8497 del corebook.
+- **To-do de alto nivel**: pasear al Core Book el sistema de EE, actitudes enemigas, nuevo sistema de hitos, agarres/lanzamientos, update de paredes; Obsesión por Atributos; combos; AGL+; **min AG para AAP = 30 AG**; re-bloqueo de especialidades por nivel de cap; arquetipos extra; arquetipo recomendado por clase; nomenclatura del Tejedor; atributos celestiales en la hoja "Tabla de Diseño SOTS".
+- **Referencias de diseño**: *Draw Steel* (combate numérico: niveles de poder p.23, kits p.242, perks p.242, complicaciones p.249, combate p.280, negociaciones p.298, proyectos p.308; monstruos: malicia p.13, minions p.14, encounters p.20).
+
+## 29. Taller mecánico de clases (prototipos finales del doc)
+
+Borradores con ideas/nombres en conflicto; más avanzados que el capítulo CLASES:
+- **Lobo 6/6** (300→150 PS con *Regeneración Corporal*): nativo *Regeneración* (150 + 6/Ánima, o curarse CON×10 en vez de recarga de AG); Poderes: *Garras Sangrientas* (imbuido Herida + químico), *Cuerpo al Límite* (pagar AG con PS), *Robustez Inhumana* (reduce EE, +30 PS por punto), *Mutilación* (anula golpe a cambio de lesión 1d4 en extremidad), *Sed de Sangre* (cura el daño Herida/químico que hace), *Aura Sangrienta* (*Estaca Sacrificial* / *Transfusión Vital*); *Inquebrantable* en umbral (×3 regeneración, +1 RC/turno, se levanta gratis).
+- **Fénix 6/6**: nativo *Resurgir del Fénix* (en umbral recupera PS y AG = umbral, coste sube +3 RC por uso). *Piromancia* (*Imbuido Flamígero* / *Orbe de llamas*), *Combustión* (resetea EE y +10 daño fuego por punto), *Dominio de la Llama* (*Golpe del Fénix* / *Catapulta* / *Erupción*), *Llamas Hambrientas* (daño por Confusión), *Aura de Llamas* (roja >50% = +10% PS/turno; azul <50% = +20 daño fuego), *Ascensión* (*Carga Meteórica* / *Incendio* / *Combustión Pura*).
+- **Aberrante 6/6**: nativo *Forma Escurridiza* (transformación; otorga rasgo pero bloquea el resto salvo atributo celestial), *Cuerpo Fluido* (evasión +CON), *Depredación* (devora caídos, CON×10 PS); Poderes: *Tentáculos* (desarmado químico, FUE→CON, +2 alcance con zigzag), *Garras Terribles*, *Pozo Aberrante* (área permanente que redirige EE), *Inmersión*, *Azote de los Apresados* (*Trampa Vórtice* / *Gran Vórtice*), *Calamidad* (forma 2×2, mecánica de enemigos grandes).
+- **Baile/Ritmo 6/6** (concepto): habilidades *turn-sensitive* (Double Time, escalado por turnos transcurridos, sweetspot par/impar, picos en turnos concretos).
+- **Pirotécnico 6/6** (concepto): rocket-jump, bombas con temporizador, gastar vida para amplificar explosiones/barreras, pinchos (pegar bombas al golpear), explosiones diferidas al siguiente turno/ciclo.
+- **Meca n/6** (borrador incompleto): 2 armas de fuego/fusilaje; vida = la del meca (a 1 PS el meca se destruye); nativo *Máquina de Guerra* (4 piezas sin contar carga, cambian en descanso corto) y *Modificación de Fuselaje* (armaduras → SAL/AGU: +2 PS o +1 AG por punto); *Arranque* (pilotar; conductor indefenso tiene 2 de carga); resto de poderes copiados del Fénix (placeholder).
+- **Elementalista 6/6** (concepto): 3 modos (uno por elemento), cambia al usar un elemento; habilidades con 2 grados extra si vienes de un elemento concreto. Poderes placeholder copiados del Fénix.
+- **Reflejo 4/6** (el más desarrollado; dificultad Maestro ⭐⭐⭐, atributo Carisma): nativo *Golpes Cromáticos* (el daño cambia al de otra habilidad; +10 por cada tipo de daño distinto conocido); *Lienzo en Blanco* (imita una habilidad celestial vista, coste RC ≤ Carisma, espacio de imitación), *Retrato* (copia rasgos + 2º espacio), *Expresión del Artista* (cambia daño/EE de lo copiado + 3er espacio), *Reinvención* (copia atributos celestiales + 4º espacio), *Deconstrucción* (absorbe y anula habilidad/rasgo enemigo).
+
+## 30. Kit de creación de poderes (0.12) — escalado por grados
+
+- **Tiers**: Tier 0 = 0 RC → **6 grados** · Tier I = 1 RC → **9** · Tier II = 3 RC → **14** · Tier III = 6 RC → **21**.
+- **Ganan grados**: extra secundaria +1, extra principal +2, final de turno +2, +1 RC +2, daño físico +1, −1 alcance/CAC +1, ataque diferido 1 turno y *no avisado* +4 (avisado +8).
+- **Cuestan grados**: EE nuevo o +1 a EE existente = 1 grado; +1 alcance de rango/CAC = 1 grado.
+- **Matriz de área/niveles de daño** (Tier 0/I/II/III): Lineal 3/5/7/9 · Circular 1/2/3/4 · Semicirc 1/2/3/4 · Cono 2/3/4/5 · Libre 6/8/10/12. Penalizaciones: lineal 3 casillas −3, 5 casillas −4, área libre −3, cono −3, circular −4, semicircular −3, varios proyectiles −2/proyectil, imbuidos −3, golpe múltiple (básico) −4 y −2 por golpe extra.
+- **Tabla p/rc** (nivel de daño según Poder RC `p` × RC gastado `rc`): 1→2, 2→4, 3→7, 4→11, 5→15, 6→21, 7→27, 8→33, 9→39 (aprox., ver imagen L9169).
+
+### Inconsistencias (cierre)
+- **Clases duplicadas** y **Guardián sin cabecera / Arquitecto sin stats**.
+- Nombres de arquetipo divinamente inconsistentes: se dice "4 arquetipos" pero el cap. desarrolla 3; y la lista usa *Estratega* mientras el capítulo usa *Especialistas*.
+- Nomenclatura clase↔estilo héroe divergente: Simbionte↔Aberrante, Arácnido↔Tejedor, Criónico↔Cósmico, Oniromante↔Reflejo(?), Pirotécnico/Baile sin clase en el capítulo.
+- El **Lobo** tiene stats distintos entre capítulo (300 PS) y Taller (300→150 con Regeneración).
