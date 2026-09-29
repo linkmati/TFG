@@ -1,6 +1,6 @@
 # Guía Integral de Combate y Mecánicas del Sistema — Sons of the Sky (SOTS v0.13 / v0.14)
 
-Esta guía documenta exhaustivamente el sistema de resolución, la economía de acciones, el balance numérico oficial y las reglas de enfrentamiento de *Sons of the Sky* (SOTS). Incorpora los datos de la **Tabla de Diseño Oficial**, la **Calculadora de Amenaza (AZ 0.25 a 20)**, el **Sistema de Distribución de Arquetipos (12 Puntos)** y las últimas actualizaciones del Corebook (Parches 0.13.2, 0.13.3 y 0.14.0).
+Esta guía documenta exhaustivamente el sistema de resolución, la economía de acciones, el balance numérico oficial y las reglas de enfrentamiento de *Sons of the Sky* (SOTS). Incorpora los datos de la **Tabla de Diseño Oficial**, la **Calculadora de Amenaza (AZ 0.25 a 20)**, el **Sistema de Distribución de Arquetipos (12 Puntos)** y las últimas actualizaciones del Corebook (Parches 0.13.2 → 0.13.4 y el borrador 0.14.α).
 
 ---
 
@@ -41,6 +41,7 @@ El orden del combate se determina al inicio del primer ciclo mediante una tirada
 * **Ventaja por Iniciativa Superior:** Todo personaje tiene **Ventaja** en sus reacciones defensivas frente a atacantes con una iniciativa inferior a la suya.
 * **Retrasar Turno:** Durante su fase, un personaje puede reducir de forma voluntaria y permanente su iniciativa (hasta un mínimo de su Voluntad negativa, sin solapar con otro combatiente) para actuar más tarde en los siguientes ciclos.
 * **Voluntad Celestial:** Otorga dos Acciones Principales naturales adicionales en el primer turno de combate.
+* **Ventaja gratis por iniciativa (v0.13.4):** Toda criatura que ataca a otra con **menor iniciativa** obtiene una **ventaja gratis** en el ataque. Solo se aplica a ataques realizados durante el propio turno del atacante.
 
 ### 2.2 Fases del Turno
 Cada turno individual sigue una secuencia estricta de 5 pasos:
@@ -84,13 +85,15 @@ Las reacciones se ejecutan fuera del turno propio en respuesta a una provocació
    * **Choque (Empate CAC):** Si ambos obtienen exactamente el mismo valor, se produce un Choque. Se resuelve mediante una tirada enfrentada inmediata de *Fuerza*. El perdedor sufre **Derribo (Prone)**.
    * **Ataque a Distancia:** El atacante tira *Técnica* contra una dificultad base dictada por el alcance del arma ($\text{Rango 1} = +1\text{ por casilla}$; $\text{Rango 2} = +1\text{ cada 2 casillas}$) más la Evasión del defensor. Los ataques a distancia no pueden ser bloqueados ni desviados salvo que se porte un escudo.
 
-### 3.2 Rework de Maniobras Defensivas (Actualización v0.14)
-* **Esquivar (Dodge):** Tirada de *Agilidad (AGL)*. Permite desplazarse 1 casilla fuera de la línea de ataque. Por cada 6 hitos de éxito sobre el ataque, el defensor puede desplazarse 1 casilla adicional libre.
-* **Bloquear (Block):** Tirada de **Fuerza (FUE)** *(rework v0.14, antes Técnica)*. Detiene el impacto físico, pero drena Aguante: el defensor pierde una cantidad de AG igual a $10 \times \text{Peso del arma atacante}$ (mínimo 10 AG). Portar un escudo adecuado anula o mitiga este drenaje.
+### 3.2 Rework de Maniobras Defensivas (Actualización v0.13.4)
+> **Nota de canon (L703-709 del corebook):** bloqueos, esquives, desvíos y resistir pueden realizarse como **acción principal o secundaria** (la secundaria puede ser natural o costar **20 AG**).
+* **Esquivar (Dodge):** Tirada de *Agilidad (AGL)*. Es una variante del bloqueo; al tener éxito te desplazas 1 casilla (imposible si no hay casilla libre). No requiere equipo y sirve contra ataques CAC y a distancia. Las áreas solo se esquivan si al hacerlo se abandona su zona de efecto. Por cada 6 hitos de éxito sobre el ataque, el defensor puede desplazarse 1 casilla adicional libre.
+* **Bloquear (Block):** Tirada de **Fuerza (FUE)** *(rework v0.13.4: antes se hacía con Técnica)*. Frena un ataque entrante. De base (arma o desarmado) solo bloquea ataques **CAC**; ciertos ataques no son bloqueables sin escudo (a distancia, de área). Al vencer, el defensor recibe el **"daño de bloqueo"** (el daño básico del ataque **convertido en contundente**); **bloquear con escudo ignora ese daño**.
 * **Desviar / Parada (Parry):** Tirada de **Técnica (TEC)**. Maniobra de precisión de alto riesgo:
   * *Si el defensor pierde la tirada:* La defensa se anula por completo y recibe el impacto pleno.
-  * *Si el defensor gana la tirada:* El atacante ve repelido su golpe y pierde **5 AG por cada hito** que el defensor haya sacado por encima de su tirada.
-* **Resistir (Nueva Acción v0.14):** Tirada de **Constitución (CON)**. Funciona como un desvío o absorción corporal activa, endureciendo la musculatura o estructura frente al impacto entrante sin depender de armas ni armas finas.
+  * *Si el defensor gana la tirada:* El atacante ve repelido su golpe y pierde **5 AG por cada hito** que el defensor haya sacado por encima de su tirada. No sirve contra áreas y, sin escudo, tampoco contra ataques a distancia.
+* **Resistir (Nueva Acción v0.13.4):** Tirada de **Constitución (CON)**. Variante del desvío que anula el daño de un ataque entrante; se anula con un fallo y **al menos 1 hito anula el daño**. Su ventaja es que puede usarse contra **cualquier ataque que no sea un hechizo**, sin depender de armas.
+* **Inconsistencia detectada:** la tabla resumen de acciones (L930-931) todavía describe *Bloqueo* como "competición de **Técnica**", sin recoger el rework a Fuerza de 0.13.4.
 
 ### 3.3 Reglas Avanzadas de Escudos
 Los escudos aportan absorción táctica según su peso y diseño:
@@ -296,3 +299,29 @@ Los encuentros contra Jefes utilizan:
 1. **Barras Múltiples de AG y PS:** Un Boss posee barras de AG segmentadas (habitualmente 40% a 60% de su capacidad total por fase) y regenera AG al inicio de cada ciclo.
 2. **Reserva Celestial por Turno:** A partir de AZ 1, los Bosses generan entre 1 y 6 puntos de RC por turno de forma pasiva para alimentar sus técnicas de fase.
 3. **Múltiples Formas de Daño:** Los Bosses disponen de una cobertura combinada de tipos de daño (físico + elemental + psíquico/arcano) para castigar tanto el Aguante como la Salud directa de los personajes.
+
+---
+
+## 9. Cambios recientes del Corebook (0.13.3 → 0.14.α)
+
+### 9.1 Parche 0.13.3 (07/2026)
+- **CON** ahora se usa para **sentidos** (compensar con **MEN**).
+- **DES se renombra a TEC (Técnica)**.
+- **Catalización de Resonancia** pasa a ser habilidad de **todos** los arquetipos (sacrificar RC Máximo por RC disponible 1-1, sin acción, en tu turno; el máximo baja hasta un descanso largo). Se empieza el combate con **RC = PODER**.
+- Los **arquetipos son de libre elección** (ya no atados a clases).
+- Cambios de clase: Titán (habilidades 1-3), Destructor (reemplazo de la habilidad de agarre), Velocista (rework de combos + combo breaker), **Forja** (nueva, armas modulares); **Oniromante ELIMINADO**.
+- **Nueva acción de combate:** reacciones de **contraataque por 40 AG**.
+
+### 9.2 Parche 0.13.4 (09/2026)
+- **Core y EX se fusionan** (se verá cuáles son EX más adelante).
+- **Descansos:** se diferencian *pausa* (tras combate) y *descanso corto* (1 hora); se aumenta la curación del descanso corto.
+- **Clases nuevas:** **Arquitecto** (modificación de terreno) y **Segador** (premia el movimiento amplio). Cambios en **Chamán, Forja, Guardián, Lobo y Fénix**.
+- **Rework de defensas:** **Bloquear = Fuerza** y nueva acción **Resistir = Constitución** (ver §3.2).
+- **Iniciativa:** quien ataca a un objetivo con **menor iniciativa** recibe **ventaja gratis** (solo en su turno).
+
+### 9.3 Borrador 0.14.α (TBD) — aún sin cerrar
+- **Cap de atributo sube a 9** (se empieza al 4 o 5; en creación se parte de 3 `[TBD]`).
+- **Cambio al sistema de dados**: propuesta de **sistema de éxitos** (4-6 = éxito, ver §28 del *SOTS_System_Memory.md*).
+- **Sistema de agarres y colisiones**, **kits de creación** (WIP), **monturas** (WIP), **combos** (TBD), **efectos de área a grados** (básico/agravado/crítico).
+- **Nueva Obsesión** por stats individuales (WIP).
+- **Nuevo sistema de EE por cooperación / burst** (WIP).
