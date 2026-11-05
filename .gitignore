@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+papers/pdfs/*.pdf
+papers/txt/*.txt
+*.npy
+.DS_Store
+.env
