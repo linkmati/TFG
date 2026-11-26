@@ -2,6 +2,8 @@
 
 > **Propósito dentro del TFG:** Este documento constituye la base analítica de los Capítulos 4, 7 y 8 de la Memoria del Trabajo de Fin de Grado (*Grado en Ingeniería Matemática en Ciencia de Datos*, Universidad Europea de Madrid). Formaliza axiomáticamente el motor probabilístico y dinámico de **Sons of the Sky (SOTS v0.14 — "The Nostalgic Patch")**, diagnostica matemáticamente las anomalías observadas en su calculadora de Amenaza (`Calculadora AZ`) y en su simulador (`simulador/motor.js`), y establece los modelos de optimización, regresión y procesos estocásticos que resolverán las 15 discrepancias abiertas del sistema.
 
+> **Nota de alcance (kernel de referencia).** El simulador `simulador/motor.js` + `simulador/datos.js` es **externo a este repositorio** (vive en `sots-dev`) y no se versiona aquí. Para que la formalización sea reproducible, este TFG incluye un **kernel portátil de referencia** en [`scraper/sim_kernel.py`](../scraper/sim_kernel.py) (NumPy puro, determinista con semilla) que implementa el truncamiento ReLU de §2.3, la cadena acoplada $(\text{PS}_t,\text{AG}_t)$ de §4 y la transición de fase *Expuesto* de §4.3. La especificación congelada de $\text{AZ}^*$, BO-TPE y MAP-Elites está en [`docs/05_AZstar_Spec_Freeze.md`](05_AZstar_Spec_Freeze.md). Las cifras 0.14 no confirmadas se marcan con `TODO` y remiten a la matriz de §6.
+
 ---
 
 ## 1. Formalización Probabilística del Motor de Resolución (Canon 0.14)

@@ -8,7 +8,13 @@ PDF_DIR, TXT_DIR = DATA_DIR / "pdfs", DATA_DIR / "txt"
 META_PATH, EMBEDDINGS_PATH = DATA_DIR / "meta.json", DATA_DIR / "embeddings.npy"
 CHUNKS_PATH, INDEX_PATH = DATA_DIR / "chunks.jsonl", DATA_DIR / "index.json"
 EMBEDDER_PATH, GAPS_REPORT = DATA_DIR / "embedder.pkl", DATA_DIR / "gaps_report.md"
+SPECTER_PATH, PAPER_IDS_PATH = DATA_DIR / "specter.npy", DATA_DIR / "paper_ids.json"
+UMAP_PATH, UMAP_CSV_PATH = DATA_DIR / "umap.npy", DATA_DIR / "umap.csv"
+CLUSTERS_PATH, TDA_REPORT = DATA_DIR / "clusters.jsonl", DATA_DIR / "tda_report.md"
 ARXIV_MAX = OPENALEX_MAX = 50
+OPENALEX_PER_PAGE, OPENALEX_TARGET = 200, 3000
+SPECTER2_MODEL = "allenai/specter2_base"
+UMAP_N, UMAP_N_NEIGHBORS, HDBSCAN_MIN, TDA_MAXDIM = 2, 15, 15, 1
 S2_MAX, TIMEOUT, REQUEST_DELAY = 25, 20, 0.4
 ARXIV_API = "https://export.arxiv.org/api/query"
 OPENALEX_API = "https://api.openalex.org/works"

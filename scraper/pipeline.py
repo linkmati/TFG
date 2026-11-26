@@ -1,12 +1,14 @@
-"""End-to-end pipeline: search -> download -> parse -> embed -> gap report."""
+"""End-to-end pipeline: search -> download -> parse -> embed -> analysis -> gaps."""
 import argparse, json
 from pathlib import Path
-from .config import DEFAULT_SOURCES, META_PATH
+from .analysis import run_analysis
+from .config import DEFAULT_SOURCES, META_PATH, OPENALEX_TARGET
 from .download import run_download
 from .embed import build_index
+from .embed_specter import build_paper_vectors
 from .gaps import build_report
 from .read_parse import run_parse
-from .search import save_meta, search_all
+from .search import EXPANDED_BULK_QUERIES, save_meta, search_all, search_openalex_bulk
 
 
 def main():
@@ -17,6 +19,12 @@ def main():
     parser.add_argument("--query", action="append", help="override query cluster (repeatable)")
     parser.add_argument("--sources", default=",".join(DEFAULT_SOURCES))
     parser.add_argument("--meta", default=str(META_PATH))
+    parser.add_argument("--bulk", action="store_true",
+                        help="cursor-paginated on-target OpenAlex harvest")
+    parser.add_argument("--target", type=int, default=OPENALEX_TARGET,
+                        help="on-target corpus size for --bulk")
+    parser.add_argument("--use-specter", action="store_true",
+                        help="build paper-level SPECTER2 vectors before analysis")
     parser.add_argument("--skip-search", action="store_true",
                         help="reuse existing meta.json (offline stage testing)")
     args = parser.parse_args()
@@ -27,6 +35,9 @@ def main():
         except (OSError, ValueError):
             records = []
         print(f"[pipeline] using {len(records)} records from {meta_path}")
+    elif args.bulk:
+        records = search_openalex_bulk(args.query or EXPANDED_BULK_QUERIES, args.target,
+                                       args.max or 400, meta_path)
     else:
         per_query = args.max or (min(args.limit, 5) if args.limit else None)
         try:
@@ -34,12 +45,15 @@ def main():
         except Exception as exc:
             print(f"[pipeline] search failed: {exc}")
             records = []
-    if args.limit:
+    if args.limit and not args.bulk:
         save_meta(records[:args.limit], meta_path)
-    stages = (("download", lambda: run_download(meta_path, args.limit)),
+    stages = [("download", lambda: run_download(meta_path, args.limit)),
               ("parse", lambda: run_parse(meta_path, args.limit)),
-              ("embed", lambda: build_index(meta_path, args.limit)),
-              ("gaps", lambda: build_report(meta_path)))
+              ("embed", lambda: build_index(meta_path, args.limit))]
+    if args.use_specter:
+        stages.append(("specter", lambda: build_paper_vectors(meta_path)))
+    stages += [("analysis", lambda: run_analysis(meta_path)),
+               ("gaps", lambda: build_report(meta_path))]
     for label, stage in stages:
         try:
             stage()

@@ -3,8 +3,8 @@
 ## Documento de Definición Académica, Estratégica y Metodológica
 
 **Título del documento:** Propuesta de Trabajo Fin de Grado: Ingeniería Matemática del Equilibrio en Juegos de Rol de Mesa y Calibración del Sistema *Sons of the Sky* (SOTS v0.14)
-**Autor:** [Nombre del estudiante]
-**Tutor académico:** [Nombre del tutor]
+**Autor:** TBD Autor <!-- TODO: sustituir por el nombre legal del estudiante -->
+**Tutor académico:** TBD Tutor <!-- TODO: sustituir por el nombre del tutor asignado por la UEM -->
 **Universidad:** Universidad Europea de Madrid — Escuela STEAM
 **Titulación:** Grado en Ingeniería Matemática en Ciencia de Datos (240 ECTS)
 **Curso académico:** 2026–2027

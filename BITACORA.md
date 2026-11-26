@@ -1,0 +1,354 @@
+# BITÁCORA — TFG SOTS Simulador
+
+Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo, cambio, archivos afectados, veredicto.
+
+## 2026-11-26 — Reglas canónicas de encuentro (TEC por AZ, AZ fraccional, Bosses, 5 formas de AoE), habilidades 100% activas, ML v3 y regla de grupos mixtos en todo combate >1 PJ
+
+**Regla de protocolo fijada (permanente):**
+- **Todo combate con más de 1 PJ (`nA > 1`) es EXCLUSIVAMENTE mixto:** a partir de esta fecha, todos los tests, barridos, validaciones, currículos de entrenamiento y benchmarks con `>1` jugador (`2v2`, `2v4`, `4v1 Boss`, `4v2`, `4v4`, `4v6`, `4v8`, etc.) se ejecutan **exclusivamente con grupos PJ de clases distintas**, salvo que se especifique explícitamente mono-clase (`mono: true`). Aplicado en `ml/train_pilotos.py` (`VAL_BUCKETS` y `sample_train_episodes`), `ml/test_pilotos_ml.js` (`runGroup`), `az/tablas.js` (`barridoGrupo`) y ya vigente en `ml/optimizar_anima.js`.
+
+**Hallazgos:**
+- **Habilidades inactivas / efectos secundarios faltantes (`15/101` + riders):** faltaban implementaciones efectivas de habilidades clave en Carbono y una auditoría 1 a 1 del kit del **Futurista** contra `Classes 0.14.md`.
+- **Desbalance artificial en `4v8` y `2v4`:** se igualaba `TEC enemigo = TEC PJ` incluso contra enemigos de AZ muy inferior, inflando artificialmente el acierto y techo de éxitos de las hordas.
+- **AZ fraccional, presupuesto exacto y Bosses:** faltaba la tabla oficial de `AZ < 1` (`0.25 / 0.5 / 0.75`), el presupuesto estricto `SUM(PJs) = SUM(Enemigos)` y el escalado canónico de Bosses (`AnimaPJ = AZboss`, PS a mitad de AZ, turnos extra en nº de PJs impar y `+100%` stats/cargas EE por cada par de PJs).
+- **Áreas (AoE):** no diferenciaban las 5 geometrías canónicas ni el mínimo de 2 objetivos.
+- **ML frenado en clases complejas (`Futurista`, `Tormenta`, `Cronomante`):**
+  - `obs[27]` colapsaba `imbuidoElectrico || formaTormenta` en 1 bit (cegando a Tormenta respecto a `forma_tormenta`); `sobrecarga` gastaba siempre hasta `3 RC` impidiéndole ahorrar los `6 RC` de `forma_tormenta`.
+  - `Cronomante` no observaba `contadorIniciativa` ni `apExtra`, no tenía bloqueado `anacronismo` (`3 RC`) cuando `contadorIniciativa === 0` (desperdiciando 3 RC en ~9% de decisiones), permitía casts redundantes de `bucle_de_epoca`/`reverberacion`/`aceleracion`/`equinoccio`, y `mask[0]` impedía `PASS` en `paso === 0` bloqueando Sintonizar AP (`+2/+3 RC`).
+  - `Futurista` no leía `u.est.buffs.bonoEEPot` (estaba leyendo `u.est.bonoEEPot`), no observaba auto-Fractura ni progreso de EE enemigo, y tenía 12/21 buckets de `Val(300)` ya en techo 100% con Heurística.
+  - PPO desde pesos aleatorios con recompensa solo terminal (`±1`) y MLP `64×64` colapsaba en kits de 15–20 acciones con combos multi-turno.
+
+**Cambios hechos:**
+- **Habilidades activas y auditoría 1-a-1 de Futurista (`core/motor_runtime.js`, `habilidades_9_carbon.js`):** implementadas las `15/101` habilidades activas faltantes, efectos secundarios/únicos de las 10 clases y revisión 1 a 1 de todas las habilidades de **Futurista** según `Classes 0.14.md` (sin mutar archivos congelados).
+- **Nueva regla de TEC (`core/motor_runtime.js`, `az/tablas.js`):** se rompe `TEC PJ = TEC Enemigo` → cada combatiente usa el **`TEC` correspondiente a su propio AZ / Ánima**.
+- **Tabla AZ fraccional + presupuesto exacto + Bosses (`az/tablas.js`, `grupo/equipo.js`, `grupo/batallaGrupo.js`):**
+  - `AZ 0.25`: `20 PS / 20 AG / 40 RS / DES 1` · `AZ 0.5`: `60 / 40 / 80 / 2` · `AZ 0.75`: `150 / 90 / 120 / 3`.
+  - Presupuesto canónico `SUM(PJs) = SUM(Enemigos)` (`crearEquipoAZPresupuesto`).
+  - Bosses (`crearEquipoBoss`): `AnimaPJ = AZboss`, PS a mitad de AZ (`psAZ = min(20, 2×azBoss)`), `ceil(nPJ / 2)` turnos/ciclo (extra en PJs impares) y multiplicador `1 + floor(nPJ / 2)` a PS, AG, RC y umbral de cargas EE (en PJs pares).
+- **5 geometrías canónicas de AoE (`core/motor_runtime.js`):** Circular `75%`, Semicircular `65%`, Cónico `50%`, Lineal `50%`, Libre `40%`, con **mínimo `2` objetivos** en todas (capeado al nº de enemigos vivos).
+- **Pipeline ML v3 (`ml/piloto_runtime.js`, `ml/rl_worker.js`, `ml/train_pilotos.py`):**
+  - `OBS_DIM: 48 → 56` (retrocompatible por `obs_dim` en cada JSON): separa `imbuidoElectrico` y `formaTormenta`, añade `refuerzoEstado`, `u.est.buffs.bonoEEPot`, auto-Fractura, progreso máx EE rival, `rc/rcMax`, `contadorIniciativa/3`, `ap + apExtra` y `turnosPorCiclo` de Boss.
+  - Gating limpio en `_puedeUsarHabilidadTurno`: `anacronismo` exige `contadorIniciativa > 0` y no estar activo; sin re-casts vacíos de `bucle_de_epoca`/`reverberacion`/`aceleracion`/`equinoccio`/`bonoEEPot`; `sobrecarga` gasta RC proporcional al AG faltante; `PASS` en `paso === 0` habilitado para Especialistas cuando `rc < rcMax`.
+  - Entrenamiento PPO con **warm-start Behavior Cloning (20 épocas desde Heurística)**, **recompensa densa por paso + GAE (`λ=0.95`, `γ=0.97`)**, red **`96×96`**, presión AZ adaptativa para clases en techo, LR post-BC `9e-4 → 1e-4` y **180 iteraciones**.
+- **Regla de grupos mixtos en todo combate `>1 PJ` (`ml/train_pilotos.py`, `ml/test_pilotos_ml.js`, `az/tablas.js`):** todos los formatos con `nA > 1` (`2v2`, `2v4`, `4v1 Boss`, `4v2`, `4v4`, `4v6`, `4v8`) pasan a ser 100% mixtos en `VAL_BUCKETS`, `sample_train_episodes`, `runGroup` y `barridoGrupo` salvo `mono: true`.
+
+**Archivos afectados (en `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/` y TFG):**
+- `core/motor_runtime.js`, `habilidades_9_carbon.js`, `az/tablas.js`, `grupo/equipo.js`, `grupo/batallaGrupo.js`.
+- `ml/piloto_runtime.js`, `ml/rl_worker.js`, `ml/train_pilotos.py`, `ml/test_pilotos_ml.js`.
+- `ml/pesos/{futurista,tormenta,cronomante}.json` (`obs_dim=56`, `96×96`), `ml/pesos/*.json`, `ml/pesos/_resumen_entrenamiento.json`.
+- `test_carbon.js`, `test_nuevos_fixes.js`, `test_spec_usuario.js`.
+- `BITACORA.md` (esta entrada).
+
+**Veredicto y métricas:**
+- **Todas las suites 100% verdes (0 fallas, kits congelados intactos):** `test_carbon.js` (`215/215`), `test_nuevos_fixes.js` (`146/146`), `test_rt_carbon.js` (`163/163`), `test_spec_usuario.js` (`55/55`), `test_sots_system.js` (`18/18`), `ml/test_pilotos_ml.js` (`71/71`, `Heur 88.2% → ML 96.5% (+8.3 pp)` con `4v4` exclusivamente mixto), `auditar_9.js` (`9.68/10`, 0 errores).
+- **Salto ML v3 en las 3 clases complejas (antes → después):**
+  - **Futurista:** `Val(300)` `86.2% → 92.1% (+5.9 pp; +13.8 pp en buckets sin techo, 17/21 al 100%)` · Canónico `SUM=SUM` `96.9% → 100.0%` · Estrés duro fuera de muestra (`210` combates, `AZ = Á+2/+4` + Bosses): **`59.0% → 89.0% (+30.0 pp; A9 Boss +80.0 pp, A9 4v4 AZ11 +66.7 pp)`**.
+  - **Tormenta:** `Val(300)` `54.3% → 64.5% (+10.2 pp, casi 3× el +3.6 pp previo; +12.0 pp sin techo)` · Canónico `SUM=SUM` `76.4% → 84.4% (+8.0 pp; Á9 +10.4 pp)` · Estrés duro: **`8.6% → 22.9% (+14.3 pp, 2.7×; A9 Boss +33.3 pp)`**.
+  - **Cronomante:** `Val(300)` `56.3% → 61.5% (+5.3 pp; A5_4v4 +37.5 pp, A5_4v4_mix +18.8 pp)` · Canónico `SUM=SUM` `66.7% → 69.1% (+2.4 pp; Á9 +6.2 pp)` · Estrés duro: **`2.9% → 11.0% (+8.1 pp, 3.8×; A5 Boss +40.0 pp)`**.
+- **Pendiente opcional:** reentrenar las otras 7 clases (`cazador, destructor, guardian, chaman, segador, aberrante, velocista`) con el pipeline v3 (`56-dim + BC + GAE + 96×96` y `4v4` exclusivamente mixto).
+
+---
+
+## 2026-11-24 — 3 Arquetipos de RC, Futurista RS sobre tope, IA enemiga menos agresiva y Chamán Tándem/Sinergia
+
+**Hallazgos:**
+- El daño absorbido por escudos (`absorbidoEscudo`) estaba otorgando RC por daño; debía contar solo daño real a `PS`.
+- `armadura_dermica` del Futurista se sumaba antes del tope `50/tipo`, impidiendo superar `50` y haciendo que solo necesitara 3 pts de Ánima en vez de 9 pts (`120 + 9×20 = 300` hasta `50/tipo`, y `+20` dérmicos por encima hasta `70/tipo`).
+- La IA enemiga compraba un 3er ataque (`AA`) en casi todos los turnos (`2.59–2.71` ataques/turno), dejando a los enemigos sin `AG` para defenderse (`24%–37%` tasa de defensa).
+- Bug en **Chamán (`Tándem` + `Sinergia`)**: el código cobraba `0 RC` con `Sinergia` en vez de `1 RC` (solo el coste de la habilidad sin el recargo `+1 RC` de Tándem; sin Sinergia `2 RC`), y el piloto ML entrenado en 1v1 nunca lanzaba `Aullido Profano` (`3 RC`, área) en combates de grupo (`4v4`–`4v8`), dejando su gasto en `1.8 RC/combate` frente a `14.3 RC` en heurística.
+
+**Cambios hechos:**
+- **Escudos no dan RC (`core/motor_runtime.js`):** `acumularRCPorDano` cuenta solo `res.aPS > 0`.
+- **Futurista RS (`core/motor_runtime.js`):** `repartirRSCarbon(rsBase + rsAnima)` capeado a `50/tipo` (`300` total = `120` base + `9` pts Ánima) y luego `sumarRSTodas(..., 20)` por `armadura_dermica` (hasta `70/tipo`).
+- **3 Arquetipos de RC (`core/motor_runtime.js`, `ml/piloto_runtime.js`):**
+  - `Vanguardia`: `+1 RC` cada vez que recibe un ataque enemigo (impacte o no).
+  - `Duelista`: `+1 RC` por daño real infligido a `PS` (sin escudos ni daño verdadero).
+  - `Especialista`: **doble regeneración pasiva (`×2`)** + acción **Sintonizar** (`AS +1 RC`, `AP +3 RC`).
+- **IA enemiga menos agresiva (`core/motor_runtime.js`):** reserva `≥ 40 AG` tras pagar `AA` y solo compra 3er ataque para rematar objetivos `≤ 25% PS`. Baja de `2.63` → **`2.02–2.16` ataques/turno** y sube la defensa enemiga de `24%–37%` → **`37%–58%`**.
+- **Chamán (`core/motor_runtime.js`, `ml/piloto_runtime.js`, `test_carbon.js`):** `Tándem` cuesta `costeHab + 1 = 2 RC` sin `Sinergia` y **`1 RC`** con `Sinergia` (según `Classes 0.14.md`), más uso de `Aullido Profano` (`3 RC` área) en grupo (`≥ 2` enemigos vivos). El gasto de RC de Chamán sube de `1.9` → **`10.8 RC/combate`**.
+
+**Veredicto y diagnóstico profundo (arquetipos y clases):**
+- **4/4 suites verdes:** `test_carbon.js` (`188/188 OK`), `test_rt_carbon.js` (`163/163`), `test_az.js` (`36/36`), `ml/test_pilotos_ml.js` (`71/71`, `91.6%` WR ML).
+- **Diagnóstico real de los 3 arquetipos RC (`10,800` cadenas pareadas por formato, posición y tier):**
+  - **Superávit estructural de RC:** el aparente empate global (`±0.1–0.6 pp`) se debe en gran parte a que **sobra RC**: `%turnos con RC ≤ 1` es solo `0%–3%` en las 10 clases, mientras **`%turnos con RC al tope (desperdiciado)` es `25%–65%`** (`56%–62%` en `Á1`, `53%–58%` para Vanguardia en hordas `4v8/2v4`). Solo `Tormenta` (`9%` tope) y el tier `Á9` (`9%–24%` tope) tensionan de verdad la economía de RC.
+  - **🛡️ Vanguardia (`+1 RC`/ataque recibido):** excele en **hordas (`4v6/4v8/2v4`: `+9.9–12.2 RC`)**, **tanques de frente (`Futurista +12.1`, `Guardián +8.8`)** y **`Á9` (`31.5%`, #1)**; falla en **jefes `4v2` (`+1.4 RC`, el peor)** y desborda el tope en `Á1`/hordas.
+  - **⚔️ Duelista (`+1 RC`/daño real a PS sin escudos):** el más consistente (**gana 4/6 formatos: `4v4`, `4v6`, `4v8`, `2v4`**, `front 50.7%` y `Á5 54.0%`), excele en DPS/bruisers (`Destructor +10.1`, `Futurista +9.5`, `Aberrante +8.4`); falla en clases de bajo daño directo (`Cronomante +3.3`, `Tormenta +5.2`) y contra jefes/escudos (`4v2 +2.0`).
+  - **🧠 Especialista (`×2` pasiva + Sintonizar):** el único inmune al nº de enemigos (**#1 en generación en `4v2` jefes: `+2.9 RC`** vs `+1.4` Vang / `+2.0` Duel), **`0%` sequía de RC en las 10 clases**, ideal en clases de `rcMax ≥ 12` (`Tormenta +6.4`, `Chamán +6.2`, `Segador +5.8`); falla en **`Á9` (`29.1%`, `-2.4 pp`)** y clases de `rcRegen=1` donde `Sintonizar AS` quema un ataque por `+1 RC`, y escala peor en hordas (`+5.6–7.1`).
+- **Diagnóstico de las 10 clases (brecha de `21.8 pp` entre #1 y #10):**
+  - **Outlier por arriba:** **`Futurista` (`62.5%`)** combina #1 aguante (`22.2` ataques recibidos, `76%` vivo C1 por `armadura_dermica` hasta `70` RS/tipo) con #2 daño (`577`, `14.7 RC` gastado); **`Destructor` (`56.1%`)** es #1 daño (`632`) con `75%` supervivencia.
+  - **Bloque medio (`44.3%–49.0%`):** `Cazador` (`49.0%`, fuerte en `2v2 81%`, débil en `4v8 5%`), `Velocista` (`49.0%`, daño sólido `454` pero apenas usa habilidades: `1.4` habs / `3.9 RC` / `59%` tope), `Guardián` (`48.2%`, #1 PS restante `84%` y fuerte en `Á9 36%`, pero daño bajo `295` y débil en `2v4 4%`), `Segador` (`45.8%`, buen sustain `67` cura / `75%` PS, flojo en hordas y `Á9 28%`), `Chamán` (`45.0%`, buen sustain `62` y AoE `4v6 38%`, cae en `2v2 63%` y `Á9 24%`), `Aberrante` (`44.7%`, cae fuerte en `Á9 24%`), `Tormenta` (`44.3%`, la más sedienta de RC `13.8` / `9%` tope, pero frágil `47%` vivo C1 y `4v2 81%`).
+  - **Outlier por abajo:** **`Cronomante` (`40.7%`)** sufre por mínima supervivencia (`31%` vivo C1, `49%` PS), menor daño del juego (`288`), `0` cura/escudo y solo `2.9` habs/combate (`4v8 1%`, `2v4 5%`, `Á9 24%`).
+- **Auditoría completa de las `101` habilidades activas (`Á9 · 4v4 · 30 combates/clase`):**
+  - **Cobertura real:** `86/101` (`85%`) implementadas y `15/101` (`15%`) sin efecto en el simulador (`NO_IMPL`), pero los pilotos ML solo lanzan **`27/101` (`27%`)** y la heurística **`35/101` (`35%`)**. **Esa es la causa principal de que sobre RC (`25%–65%` turnos al tope).**
+  - **4 causas concretas del sub-uso:**
+    1. **Sin efecto implementado (`15` habs):** destacan **5/9 del Chamán** (`fusion_espiritual` 6 RC, `gran_espiritu` 6 RC, `camada` 3 RC, `apoptosis`, `aullido`), **3/10 del Aberrante** (`calamidad` 6 RC, `pozo_aberrante`, `pozo_protector`), `ultimatum` (6 RC Destructor), `transmigracion_del_alma` (6 RC Segador), `matriz_de_ejecucion` (6 RC Futurista), `trampa_improvisada` (3 RC Cazador), `aceleracion` (1 RC Velocista).
+    2. **Daño igual o inferior al arma básica gratis:** `Velocista` (`combinacion_luminica`, `gancho`, `flujo` 1 RC y `tag` 3 RC hacen `30/45/60`, igual que el ataque básico; no gasta RC hasta `finisher` 6 RC en Á9), `Cazador` (`impacto_decisivo` 6 RC = `30/45/60`), `Tormenta` (`chispa` `40/15/20`, `golpe_sobrecarga` 6 RC = `60/30/20`), `Guardián` (`dies_irae` 6 RC = `30/60/20`).
+    3. **Pilotos ML entrenados en 1v1 ignoran áreas de `3–6 RC` en grupo:** `Destructor` (`pisoton_sismico`, `palmada_sonica`, `calcificacion` = `0.00/c`), `Aberrante` (`aberrante_ii_7`, `gran_vortice`, `tsunami` = `0.00/c`), `Guardián` (`omnipresencia`, `justicia_desde_el_cielo` = `0.00/c`), mientras `Futurista` sí lanza `infraestructura_de_red` (`3 RC` área, `3.43/c`), explicando buena parte de su ventaja.
+    4. **Reacciones/defensivas usadas en Heurística pero ignoradas en ML:** `fronteras_del_eden` (`3.33/c`), `santuario` (`1.13/c`), `dia_del_juicio` (`2.10/c`), `defensas_adaptativas` (`3.20/c`), `bucle_de_epoca` (`0.30/c`), `reloj_de_bolsillo` (`0.30/c`).
+  - **Costes de RC:** `95/101` exactos; `6` con rango `[1,3]`/`[3,6]` usan siempre el mínimo en `rcDeCoste(h)` (excepto `sobrecarga` y `canalizacion_magnetica` de Tormenta); `3` piezas/aspectos (`alas_doradas`, `prototipos_de_robotica`, `polimeros_aeroespaciales`) cuestan `0 RC` por regla.
+- **Potencia estadística y suficiencia muestral (empírica sobre semillas pareadas):**
+  - **Varianza pareada entre arquetipos:** `sd_pareada = 9.9 pp` (`Vang-Duel`, solo `3.8%` de cadenas cambian resultado) y `14.8–15.3 pp` (`Vang/Duel vs Esp`, `8.4–8.9%` cambian).
+  - **Suficiente (`p < 0.001`):** comparación **global de arquetipos** (`N=4,320` pares → `IC95 = ±0.30–0.46 pp`, `MDE 80% = 0.42–0.65 pp`: `Vang ≈ Duel` y `Esp -1.1 pp` real), **extremos de clase** (`Futurista 62.5%` vs `Cronomante 40.7%`: `z=7.3, p<10⁻¹⁰`), y **economía de RC / uso de habilidades** (`IC95 ±0.8 RC`).
+  - **Insuficiente para diferencias finas:** elegir "ganador" de arquetipo para **una sola clase** cuando la diferencia es `< 1.5 pp` (`N=432` pares/clase → `IC95 = ±0.93–1.44 pp`, `MDE 80% = 1.33–2.06 pp`; harían falta `N ≈ 1,730` para `±1.0 pp` y `N ≈ 6,900` para `±0.5 pp`), y ordenar las 7 clases del bloque medio `44–49%` entre sí (`IC95 = ±4.1–4.5 pp`).
+
+---
+
+## 2026-11-23 — Nuevo sistema de Ánima, pilotos ML, modelo AZ Carbono (`danoUsual`/`danoMax`) y optimización de stats
+
+**Hallazgos:**
+- En combate grupal sin reparto de objetivos, el focus fire producía derrotas artificiales al 0% en varias clases; además el daño enemigo estaba fijado al `100%` como `contundente` (`agPrimero: true`), vaciando el AG en cada golpe e inflando artificialmente el valor de invertir en `AG` frente a `PS`.
+- Al auditar `valoresEnemigo` (`2:3:4`) sobre `AZ20` (`dano = 80 + 20×AZ`), a partir de AZ10 el daño básico enemigo superaba el tope de `60` (hasta `107 BAS / 160 AGR / 213 CRIT` en AZ20).
+- Diagnóstico de `RS` en el simulador: al repartir la `RS` uniformemente entre los 9 tipos de daño, `+15 RS` por punto de Ánima solo mitiga `+1.67` por golpe frente a `+40 PS` (en pruebas con daño fijo, concentrar `RS` en 3 tipos sube el WR de `42.5–55%` a `70–92.5%` y en 1 tipo al `100%`).
+- `armadura_dermica` del Futurista otorgaba menos RS de la canónica: en reglas da `+20` a cada una de las 9 resistencias (`+180` RS total).
+
+**Cambios hechos:**
+- **Pilotos ML por clase:** motor ligero de decisión por clase en JS puro (`~450 KB` los 10 modelos, `~1 ms/batalla`), más reparto geométrico de golpes en grupo (`50% / 25% / 12.5% / …`).
+- **Nuevo sistema de stats de Ánima (Carbono):**
+  - Base (`0` pts): `160 PS`, `120 AG`, **`0 RS`**, `6 RC max`.
+  - Por punto (`0..6` inicial de clase + `0..9` en partida, máx `15`, tabla de 22 clases): `+40 PS`, `+10 AG` (`+1 AG/turno` de recuperación), **`+20 RS`** (`0 → 300` pts), `+1 RC max`.
+  - `RC` pasiva `Math.floor(rcMax / 6)` (`1/2/3`, Guardián tope `1`) y **`RC inicial = Math.ceil(rcMax / 2)`**.
+  - Reparto configurable (`--inv=<spec|ml|proporcional|equilibrado>`) en CLIs y worker ML.
+- **Futurista `armadura_dermica`:** `sumarRSTodas(rsSplit, 20)` aplica `+20` a las 9 resistencias (`+180` RS) antes del reparto de sus `120` pts iniciales (`6×20`): queda en `47/47/46` físicos y `34/33` no físicos (`340` RS efectiva en Á0, todavía con margen hasta el tope `50`).
+- **Nuevo modelo de combate enemigo y resistencias Carbono (`core/motor_runtime.js`):**
+  - **Golpes enemigos `2/3` físicos · `1/3` no físicos** manteniendo exactamente **`1/3` AG (`agPrimero`) · `2/3` PS**: `2/3` sorteo uniforme entre `{contundente, cortante, perforante}` (`1/3` AG) y `1/3` entre `{electrico, psiquico, fuego, hielo, quimico, arcano}` (`2/6 = 1/3` AG).
+  - **Reparto de RS Carbono (`repartirRSCarbon`) con `×2` en no físicos y tope `50` por tipo** (`proporcional_2_1` por defecto: `2/3` pts en físicos `1:1` y `1/3` pts en no físicos `×2`, con rebose automático al tope `50`; a `n_rs = 15` / `300` pts se llenan exactas las 9 resistencias a `50` sin llegar a inmunidad frente al básico de `60`).
+  - **AS = `DES − 2` dados** verificado para enemigos y jugadores (heurística y ML).
+  - Nueva tabla `AZ20_CARBON`: `danoUsual` con crecimiento suave desde **`110` en AZ1** hasta tope estricto **`270` (`60 BAS / 90 AGR / 120 CRIT`) en AZ20**, más `danoMax = max(danoUsual, 80 + 20×AZ)` (`110 → 480`, puede superar `60/90/120`) disparado en AP cada **3er turno** o **al borde de morir (`PS ≤ 35%`, 1 vez)**.
+  - 3 arquetipos enemigos (`equilibrado`, `constante` con normal fuerte `+25%` ≤ `270` = su máx, `explosivo` con normal `-25%` y pico `+25%`, por defecto `mixto`), resueltos por tirada probabilística directa.
+- **Optimizador continuo de Ánima (`ml/optimizar_anima.js` → `ml/anima_builds.json`):**
+  - Reescrito como **beam search estrictamente monótono `Á1 → Á9` (sin respec)** y paralelizado en varios núcleos. Sustituido Hamilton por **D'Hondt secuencial** en `core/motor_runtime.js` para eliminar la paradoja de Alabama también en `--inv=proporcional`.
+  - Evaluado en **equipos de clases aleatorias** (vanguardia→retaguardia por dureza natural, targeting enemigo `50%/25%/12.5%/6.25%` en `grupo/batallaGrupo.js`) sobre los **6 formatos canónicos (`2v2, 4v4, 4v6, 4v8, 2v4, 4v2`)** con **1–2 combates seguidos** donde al acabar el combate 1 se **restablece todo menos la vida (`PS`)** (`N=80 × 6 = 480` cadenas / `~800` batallas por candidato).
+  - **Resultado limpio (`RS = 0 + 20/pt`, tope `50/tipo`, 6 formatos × 1–2 combates):** **`PS 43.3%` (`39/90`) · `RS 37.8%` (`34/90`) · `AG 16.7%` (`15/90`) · `RC 2.2%` (`2/90`)** — `PS` y `RS` quedan casi empatadas y cada arquetipo converge a su identidad natural: Segador `[0,1,8,0]` (sustain+RS), Guardián `[1,1,7,0]` (tanque RS), Chamán `[2,1,6,0]` (sustain+RS), Destructor `[2,3,4,0]` / Aberrante `[3,2,4,0]` (bruisers), Futurista `[3,3,3,0]` (exactamente `+3 RS` para capear las 9 a `50` + `3 AG` + `3 PS`), y backlines en `PS` (`Cazador [8,0,1,0]`, `Cronomante/Velocista [7,2,0,0]`, `Tormenta [6,0,1,2]`).
+
+**Archivos afectados (en `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/`):**
+- `core/motor_runtime.js` (stats de Ánima con `RS 0+20/pt`, `rcInicial`, D'Hondt monótono, prefijo `orden` en `resolverInversionAnima`, `repartirRSCarbon` `×2`/tope `50`, `AZ20_CARBON`, `perfilDanoAZCarbon`, `2/3` físico · `1/3` no físico + `1/3` AG · `2/3` PS, habilidad `danoMax` en `turnoIA`).
+- `grupo/batallaGrupo.js` (targeting enemigo vanguardia→retaguardia `50%/25%/12.5%/6.25%` sobre grupos PJ).
+- `az/tablas.js`, `az_vs_9.js` (54 L), `az_grupo.js` (64 L) (`--inv` sin romper límites de líneas de `test_az.js`).
+- `ml/optimizar_anima.js` (6 formatos × 1–2 combates seguidos, paralelo), `ml/anima_builds.json`, `ml/rl_worker.js`, `ml/test_pilotos_ml.js`, `ml/pesos/*.json`.
+- `test_carbon.js` (`184` aserciones, añadiendo contratos de Ánima, continuidad estricta `Á1→Á9` ML y proporcional, `repartirRSCarbon` `×2`/tope `50`, `armadura_dermica`, `rcInicial`, `AZ20_CARBON`, trigger T3/low-PS y proporción conjunta `2/3` físico + `1/3` AG).
+- `BITACORA.md` (esta entrada).
+
+**Veredicto:**
+- **10/10 suites core verdes** (`test_carbon.js` `184/184`, `test_rt_carbon.js` `163` contratos `0` fallas, `test_az.js`, `test_sots_system.js`, `test_ttrpg_metricas.js`, etc.) + `auditar_9.js` (Contrato `10.0`, Fidelidad `10.0`, integridad byte-a-byte intacta de `datos.js` y `habilidades_9.js`).
+- Benchmark independiente con builds 6-formatos × 1–2 combates (`ml/test_pilotos_ml.js 50 --inv=ml`, `8.000` batallas, `71 ok / 0 fallas`): **Heur `87.9%` → ML `92.3%` (+4.4 pp)**. Único stat rezagado: `RC` (`2.2%`, solo Tormenta `+2`), porque al reiniciarse entre combates y durar ~5 turnos sobra en el resto de clases. Pendiente opcional: re-entrenar pesos ML con estas reglas finales.
+---
+
+## 2026-11-23 — Evaluación auditoría 9 (baseline vs carbono)
+
+**Hallazgos (verificados contra archivos originales en `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/`):**
+- `reporte_auditoria_9.json` (1487 líneas): global baseline 7.32 vs carbono 9.18 (+1.86).
+- Contrato 9.99 (1649/1650, 1 fail `t3.aberrante`) vs 10.00 (1688/1688).
+- Fidelidad 7.73 (367/475, 108 fails) vs 9.92 (471/475, 4 fails).
+- Runtime 4.09 (61/149, 88 fails) vs 7.38 (110/149, 39 fails = 35 rasgos sin hook + 4 coste).
+- 4 residuales carbono (fidelidad+runtime): `cronomante/reverberacion, reloj_de_bolsillo, pausa + aberrante/pozo_protector` — doc AP/AS vs kit `alternativa:true + ap:1 + as:1`. `accionCoincide` ignora `alternativa`, fallan de forma conservadora (deflactan ~0.034pt global).
+- `auditar_9.js` (~711 líneas, fórmula `0.30*contrato + 0.40*fidelidad + 0.30*runtime`, checks peso igual `10*pass/total`): aritmética honesta, determinista, sin RNG. Carbon no forzado a ganar.
+- Crítico: `limitacionesEstructurales` (9: Semillas, Piezas, Combo, Familiar, Pozo, Iniciativa, Inmunidades, Ira, Rebote/Marca) es metadato inerte (def L91-101, uso solo L698), peso 0. No penaliza Fidelidad.
+- Asimetría runtime: baseline por regex sobre `motor.js` vs carbono por autodeclaración `CAPACIDADES_CARBON_9`. No se ejecuta ninguna habilidad. El +3.29 mezcla mejora + cambio de método.
+- Veredicto: 9.18 = conformidad declarativa kit↔doc, no fidelidad mecánica 1v1. Para hacerlo académicamente sólido: renombrar dimensión, reportar cobertura 0/9 por separado, simetrizar runtime con smoke-test.
+
+**Cambios hechos:**
+- Ningún cambio de código en esta sesión. Solo lectura y verificación.
+- Creación de este archivo BITACORA.md como registro.
+
+**Archivos inspeccionados:**
+- `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/reporte_auditoria_9.json`
+- `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/auditar_9.js`
+---
+
+## 2026-11-18 — Log de cambios Fase 7 (con contexto Fases 0-6)
+
+**Referencia:** `docs/LOG_CAMBIOS_FASE7.md` — 662 líneas; cubre Fases 0-7, winrates antes/después, decisiones canónicas y estado consolidado de tests.
+
+**Resumen (10 líneas):**
+1. Fase 0 — línea base congelada: auditoría Carbono 9.68/10, fidelidad 472/472, 248 parches, runtime 133/149.
+2. Fase 1 — utilidades puras (`core/rng.js`, `core/dice.js`, `transcripts/sink.js`) con consumidores deduplicados.
+3. Fase 2 — 163 contratos (001-163) en 8 manifiestos; indirección sin mover cuerpos.
+4. Fase 3 — extracción física intermedia; continuidad declarada por Fase 4.
+5. Fase 4 — `systems/sots/`: 24 archivos UMD, 149 habilidades, 196 OPS + 52 OPS_CAT_DOC, 248 parches.
+6. Fase 5 — `az/`: CLIs de 517→53 L y 463→60 L; CSV byte a byte idénticos.
+7. Fase 6 — `core/` + contratos de sistema y transcripts: `motor_carbon.js` 64 L, runtime 5.067 L, `_interface` + 4 stubs, 441 comprobaciones.
+8. Fase 7.0-7.1 — interfaz TTRPG (tupla de 9 campos; Brier/ECE/MAE/Wilson/Sobol; +40 checks) y progresión z1-20 con generador AZ* (bisección 30 iteraciones con CRN, PAVA isotónica).
+9. Fase 7.2 — BO-TPE acotado: 15 Sobol + 35 TPE, K=2000, validación K=10000 seeds 42-46, `val_loss` 0.090126; `w_AZ1` 1.000 y `w_AZ20` 0.242.
+10. Veredicto: refactor con deriva cero (goldens idénticos, 0.0 pp en winrates), 8 suites verdes + `test_ttrpg_metricas` (481 checks); deuda registrada: ECE 0.0758 > umbral 0.05 del freeze.
+
+**Cambios hechos:**
+- Ningún cambio de código. Solo se añade esta entrada de bitácora apuntando al log.
+
+**Archivos:**
+- `docs/LOG_CAMBIOS_FASE7.md` (leído, 662 líneas)
+- `BITACORA.md` (esta entrada)
+
+---
+
+## 2026-11-24 — Olas 1–3: 15 habilidades activas faltantes, efectos secundarios/únicos y reacciones `[REAC]` en Carbono
+
+- **Hallazgo:**
+  - En el simulador Carbono (`/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon`) faltaban `15/101` habilidades activas sin efecto en runtime, varias habilidades compartían daño base con el arma sin sus efectos secundarios canónicos (`Velocista`, `Cazador`, `Guardián`, `Tormenta`) y las habilidades `[REAC]` no estaban expuestas al piloto ML (quedaban en `0.00/c`), además de existir un parche temporal de `aullido_profano` en `ml/piloto_runtime.js`.
+- **Cambio:**
+  - **Plumbing de equipo grupal (`grupo/equipo.js`, `grupo/batallaGrupo.js`):** se expone `u.est.aliadosUnidades` y `reglas._aliadosGrupo` junto a `reglas._rivalesGrupo` para que todas las habilidades de área/soporte operen sobre aliados y rivales vivos reales.
+  - **Ola 1 (`core/motor_runtime.js`):** implementadas las 15 habilidades activas previamente `NO_IMPL` sin mutar archivos congelados ni añadir ramas por `clase.id`: Chamán (`apoptosis`, `aullido`, `camada`, `fusion_espiritual`, `gran_espiritu`), Aberrante (`pozo_aberrante`, `pozo_protector`, `calamidad`), Destructor (`fuerza_colosal`, `ultimatum`), Segador (`vendaval`, `transmigracion_del_alma`), Cazador (`trampa_improvisada`), Futurista (`matriz_de_ejecucion`) y Velocista (`aceleracion`).
+  - **Olas 2–3 (`core/motor_runtime.js`):** implementados efectos secundarios y mecánicas únicas de Velocista (cadena de combo hasta 8, `combinacion_luminica`, `gancho`, `flujo`, `tag`, `patada_quebradora`, `cierre`, `tiempo_en_una_botella`, `finisher`), Cazador (`impacto_decisivo`, `fuego_de_apoyo`, `vision_remota`, `trampa_improvisada`, `fijar_objetivo`, `ataque_penetrante`, `infierno_balistico`), Guardián (`esquirla_luminosa`, `dies_irae`, `justicia_desde_el_cielo`, `via_crucis`, `tentacion_oscura`, `golpe_del_juicio`, `aleteo_majestuoso`, `alas_doradas`, `fronteras_del_eden`, `santuario` con Debilidad 3 + 50 PS al romperse inmunidad, `omnipresencia`), Tormenta (`chispa`, `invocacion_rayo`, `electricidad_dirigida`, `golpe_sobrecarga`, `forma_tormenta`, rebote real multi-objetivo de `canalizacion_electrica`), Destructor (`golpe_brutal` 6 RC execute, `arremetida_imparable`, `calcificacion`, `palmada_sonica`), Segador (`forma_eterea`, `renovacion_animica`, `nigromancia`), Futurista (`piezas_de_armadura` Anti-Proyectil, `prototipos_de_robotica` con torreta automática, `polimeros_aeroespaciales`, `armamento_pesado`, `infraestructura_de_red`, `deus_ex_machina`), Cronomante (`reloj_de_bolsillo`, `en_punto`, `oxidacion`, `bucle_de_epoca`, `prorroga`), Aberrante (`depredacion`, `cuerpo_fluido`) y Chamán (`caverna`, multi-Tándem por `camada`).
+  - **Reacciones `[REAC]` para Heurística y ML (`core/motor_runtime.js`, `ml/piloto_runtime.js`):** nuevo despachador `_elegirReaccionCarbon` conectado a pre-defensa, post-defensa, curación, `al_matar` e `inicioTurno`, y nueva función exportada `elegirReaccion` en `ml/piloto_runtime.js` usando `obs[5] = 0.5` (manteniendo `OBS_DIM = 48` y los catálogos `nAct` intactos). Retirado el parche temporal de `aullido_profano`.
+  - **Tests (`test_carbon.js`):** añadidas 22 aserciones unitarias cubriendo las 15 habilidades activas, secundarios clave y disparo de reacciones ML con `mode === "reac"`.
+- **Archivos:**
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/grupo/equipo.js`
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/grupo/batallaGrupo.js`
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/core/motor_runtime.js`
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/ml/piloto_runtime.js`
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/test_carbon.js`
+- **Veredicto:** 6/6 suites en verde (`test_sots_system.js` 18/18, `test_carbon.js` 210/210 con 1.395/1.395 legacy, `test_rt_carbon.js` 8/8 · 163 contratos, `test_az.js` 36/36, `auditar_9.js` 9.68/10 con 0 errores, `ml/test_pilotos_ml.js` 71/71 — baseline pre-reentrenamiento: Heur 88.6% vs ML antiguo 94.6% en 9.600 batallas). Listo para Ola 4 (reentrenamiento PPO en 4v4).
+
+---
+
+## 2026-11-24 — Ola 4: Reentrenamiento PPO de los 10 pilotos ML en combate grupal 4v4 (mono + mixto) y reacciones `[REAC]`
+
+- **Hallazgo:**
+  - Los modelos ML anteriores (`ml/pesos/*.json`) habían sido entrenados antes de implementar las 15 habilidades activas faltantes, los secundarios/únicos de las 10 clases, las reacciones `[REAC]` (`mode === "reac"`) y el combate grupal `4v4` con equipos mixtos multi-clase (pre-reentrenamiento: `94.6%` en el benchmark independiente de 9.600 batallas, con caídas en `aberrante`, `guardian` A9_4v4 y `chaman`).
+- **Cambio:**
+  - **`ml/piloto_runtime.js`:** `_decidir` permite que `_pilotoMLHook` devuelva `-2` para delegar decisiones de aliados de otras clases a su modelo `ml/pesos/<clase>.json` durante rollouts mixtos.
+  - **`ml/rl_worker.js`:** soporte de `ep.allies` y `ep.allyML` en `runEpisode` para equipos `4v4` mixtos multi-clase, recogiendo transiciones PPO exclusivamente de `msg.clase` (incluyendo decisiones `mode === "reac"`) y reportando `reac_used`/`reac_total`.
+  - **`ml/train_pilotos.py`:** currículo `4v4_group_mixed_v2` (50% `4v4` — 25% mono-clase + 25% mixto multi-clase —, 15% `4v2`, 10% `4v8`, 10% `2v2`, 15% `1v1`, Á0–Á9) y suite de validación ampliada con buckets `A4_4v4_mix`, `A6_4v4_mix` y `A9_4v4_mix`. Entrenadas las 10 clases (`iters=140`, `batch=96`, `workers=5`, `OMP_NUM_THREADS=1`).
+- **Resultados (benchmark independiente `ml/test_pilotos_ml.js`, N=60/celda, 9.600 batallas, seeds 880000+):**
+  - **Media global:** Heurística **88.6%** → ML anterior **94.6%** → **ML reentrenado 4v4: 97.4%** (**+8.8 pp** vs Heurística, **+2.8 pp** vs ML anterior). **10/10 clases** igualan o superan a la heurística sin regresiones.
+  - Por clase (Heur → ML): `cazador` 90.2→**96.0%**, `destructor` 99.4→**99.4%**, `guardian` 99.4→**99.6%** (A9_4v4: 87→**100%**), `cronomante` 89.8→**96.0%** (A9_1v1: 68→**97%**), `futurista` 97.1→**99.2%**, `chaman` 50.4→**96.7%** (**+46.3 pp**), `segador` 95.0→**98.3%** (A9_4v4: 88→**100%**), `aberrante` 91.0→**95.8%**, `velocista` 92.9→**97.3%**, `tormenta` 81.0→**96.0%**.
+  - Validación `Val(300)` con `4v4` mixto: Heur **82.3%** → ML **91.2%** (**+8.8 pp**). Peso total 10 modelos: `451.2 KB` (`1.33 ms/batalla`).
+- **Archivos:**
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/ml/piloto_runtime.js`
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/ml/rl_worker.js`
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/ml/train_pilotos.py`
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/ml/pesos/*.json` (10 modelos + `_resumen_entrenamiento.json`)
+- **Veredicto:** `ml/test_pilotos_ml.js` 71/71 OK, `test_sots_system.js` 18/18, `test_rt_carbon.js` 8/8, `test_az.js` 36/36, `auditar_9.js` 9.68/10. En curso Ola 5 (reauditoría integral de 101 habilidades, economía RC, balance 10 clases y 3 arquetipos).
+
+---
+
+## 2026-11-24 — Ola 5: Reauditoría integral (101 habilidades, `[REAC]`, economía RC, 3 arquetipos y balance 10 clases en 4v4)
+
+- **Hallazgo y métricas finales (pilotos ML reentrenados en 4v4 vs Heurística):**
+  - **Cobertura de las 15 habilidades previamente `NO_IMPL`:** `15/15` implementadas y cubiertas por tests unitarios en `test_carbon.js` (0 `NO_IMPL` restantes); `13/15` se disparan orgánicamente en combate `4v4 Á9` real (solo `aberrante:calamidad` [6 RC] y `futurista:matriz_de_ejecucion` quedan como situacionales no preferidas por la política greedy, ambas verificadas unitariamente).
+  - **Cobertura del catálogo activo (9 clases, 97 activas) en `4v4 Á9`:** ML utiliza **74/97 (76.3%)** frente a **53/97 (54.6%)** de la Heurística (unión **85/97 · 87.6%**); Tormenta ejecuta `3.80` habilidades/ciclo con sus helpers dedicados.
+  - **Reacciones `[REAC]` vivas en ambos pilotos:** en la batería completa de 8 escenarios (`N=40/celda`), ML dispara **7.089 reacciones (`0.74/unidad`)** frente a **7.576 (`0.79/unidad`)** de Heurística — destacan `alas_doradas` (934 ML), `prorroga` (110 ML), `nigromancia` (117 ML), `esquive_perfecto` (43 ML) y `calcificacion` (1 ML / 34 Heur).
+  - **Balance 10 clases en 8 escenarios exigentes (`A4_1v1`, `A6_1v1`, `A6_2v2`, `A6_4v4`, `A9_4v4 AZ10`, `A9_4v4_mix AZ10`, `A6_4v2 AZ13`, `A6_4v8 AZ4`, N=40/celda):**
+    - **Media global:** Heur **71.5%** → **ML 84.1%** (**+12.6 pp**).
+    - **4v4 mixto `A9_4v4_mix` (AZ10):** todas las clases (10/10) suben entre +10 y +40 pp (`cazador` 50→88%, `destructor` 63→88%, `guardian` 57→83%, `cronomante` 63→75%, `futurista` 53→80%, `chaman` 53→68%, `segador` 63→75%, `aberrante` 50→63%, `velocista` 45→85%, `tormenta` 43→75%).
+    - **Notas de balance para futuras iteraciones:** `A6_4v8` (horda AZ4) sigue siendo punitivo para clases sin mitigación masiva/AoE (`cronomante`, `chaman`, `aberrante`, `tormenta` en 0–3% vs `futurista` 100%, `destructor` 78%, `segador` 63%, `guardian` 55%).
+  - **Economía de RC por clase (ML, 4v4 Á6/Á9):** gasto entre `9.05` (`cazador`) y `18.48` (`guardian`) RC/ciclo; generación por arquetipo `3.71–7.86` RC/ciclo; `3.80–11.05` habilidades/ciclo.
+  - **Balance de los 3 arquetipos RC (`4v4 Á6 AZ7`, 300 batallas/arquetipo, ML):**
+    - `Duelista`: **90.7%** WR (`11.97` RC gast/c · `5.14` arq/c · `5.63` habs/c)
+    - `Vanguardia`: **92.0%** WR (`11.12` RC gast/c · `4.20` arq/c · `5.39` habs/c)
+    - `Especialista`: **89.0%** WR (`12.77` RC gast/c · `5.82` arq/c · `6.14` habs/c)
+    - Dispersión total de apenas **3.0 pp** entre los 3 arquetipos.
+- **Veredicto final (6/6 suites en verde y cero mutaciones en archivos congelados):**
+  - `test_sots_system.js`: **18/18 ok** (SHA-256 canónicos intactos)
+  - `test_carbon.js`: **210/210 ok** (1.395/1.395 legacy, 0 ramas por `clase.id`, 0 funciones duplicadas, `datos.js`/`habilidades_9.js`/`motor.js` intactos)
+  - `test_rt_carbon.js`: **8/8 ok** (`163/163` contratos)
+  - `test_az.js`: **36/36 ok** (límites CLI preservados)
+  - `auditar_9.js`: **9.68/10** (contrato 10, fidelidad 10, runtime 8.93, 0 errores)
+  - `ml/test_pilotos_ml.js`: **71/71 ok** (media global **97.4%** ML vs **88.6%** Heur en 9.600 batallas independientes, 10/10 clases ≥ heurística)
+
+---
+
+## 2026-11-25 — Re-optimización de Ánima (`ml/anima_builds.json`) y estudio estadístico pareado post-Olas 1–4 (`12.960` cadenas)
+
+- **Paso 1 — Re-optimización monótona `Á1→Á9` (`ml/optimizar_anima.js`, `N=64` × 6 formatos × 1–2 combates, `beam=4`, pilotos ML 4v4):**
+  - **Reparto global (`90` pts):** **`RS 42 (46.7%) · PS 34 (37.8%) · AG 9 (10.0%) · RC 5 (5.6%)`** (antes: `PS 43.3% · RS 37.8% · AG 16.7% · RC 2.2%`).
+  - **`RC` más que se duplica (`2.2% → 5.6%`)** y pasa de 1 sola clase (`tormenta`) a **4 clases** (`segador +2`, `destructor +1`, `chaman +1`, `tormenta +1`) gracias a la tensión real de RC tras las Olas 1–4.
+  - Builds `Á9 [PS,AG,RS,RC]`: `cazador [3,2,4,0]`, `destructor [3,0,5,1]`, `guardian [0,0,9,0]`, `cronomante [7,1,1,0]`, `futurista [2,1,6,0]` (sube de 3→6 RS tras el fix de `armadura_dermica` sobre tope `50`), `chaman [2,1,5,1]`, `segador [7,0,0,2]`, `aberrante [1,1,7,0]`, `velocista [3,2,4,0]`, `tormenta [6,1,1,1]`.
+- **Paso 2 — Estudio pareado de 10 clases × 3 arquetipos RC × 6 formatos (`2v2/4v4/4v6/4v8/2v4/4v2`) × `Á1/Á5/Á9` (`4.320` triples pareados = `12.960` cadenas de 1–2 combates):**
+  - **Desaparece el superávit estructural de RC:** `%turnos con RC al tope` cae de **`25%–65%` → `3.1%–4.8%`** (`1%–2%` en `Á5/Á9`), mientras `%turnos con RC ≤ 1` sube de **`0%–3%` → `31.2%–37.1%`** (`46%–55%` en `Á9`). El porcentaje de cadenas cuyo resultado cambia según el arquetipo pasa de `3.8%–8.9%` → **`12.4%–15.7%`**.
+  - **3 Arquetipos RC (IC 95% pareado, todas `p < 0.003`):**
+    - `Vanguardia`: **61.55%** (`±1.20`) · `+7.52 RC/c` · `12.76` RC gast/c · `3.1%` tope — #1 en hordas (`4v8 21.4%`, `2v4 26.6%`, `+12.7/+14.4 RC/c`), `2v2` (`84.7%`), `Á5/Á9` (`71.2%/51.2%`) y front (`Futurista 80.1%`, `Guardián 63.4%`).
+    - `Duelista`: **60.47%** (`±1.21`) · `+6.06 RC/c` · `11.95` RC gast/c · `3.1%` tope — #1 en `4v4` (`83.3%`) y DPS sostenidos (`Cazador 61.5%`, `Chamán 60.8%`, `Aberrante 56.9%`).
+    - `Especialista`: **59.54%** (`±1.21`) · `+6.20 RC/c` · `12.60` RC gast/c · `4.8%` tope — menor sequía RC (`31.2%`), #1 generación en jefes `4v2` (`+3.2 RC/c` vs `+1.6` Vang / `+2.0` Duel) y mejor en `Segador` (`62.5%`), `Destructor` (`62.2%`) y `Cronomante` (`56.5%`).
+    - Diferencias pareadas: `Vang − Duel = +1.08 pp (±0.54, z=3.88)`, `Vang − Esp = +2.01 pp (±0.62, z=6.37)`, `Duel − Esp = +0.94 pp (±0.61, z=3.00)`.
+  - **Balance de las 10 clases (antes vs. después):**
+    - **9/10 clases (#2–#10) comprimidas en apenas `8.4 pp`:** `segador 62.2%`, `destructor 61.6%`, `chaman 60.2%` (+15.2 pp vs pre-Olas), `cazador 59.9%`, `guardian 59.4%` (`3.60` reac/c), `velocista 58.8%` (`8.4` habs/c), `aberrante 56.5%`, `cronomante 55.4%` (+14.7 pp vs pre-Olas, aunque `Vivo C1 = 29%`), `tormenta 53.8%` (rezagada en `Á9 40%` y `4v6/4v8`).
+    - **Único outlier real:** **`Futurista` en `77.3% (±2.8)`** — **+15.1 pp** sobre el #2 (`segador 62.2%`), combinando #1 daño (`829/c`, +44% sobre `destructor 575`), #1 supervivencia (`81%` vivo C1 con `armadura_dermica` hasta `70 RS/tipo`) y dominio en hordas (`4v8 46%`, `2v4 62%`, `4v6 77%`).
+- **Archivos:** `ml/anima_builds.json`, `BITACORA.md`.
+- **Veredicto:** 5/5 suites de regresión en verde tras actualizar `ml/anima_builds.json` (`test_sots_system.js` 18/18, `test_carbon.js` 210/210, `test_rt_carbon.js` 8/8, `test_az.js` 36/36, `ml/test_pilotos_ml.js` 71/71 con **97.3%** ML vs **88.4%** Heur).
+
+---
+
+## 2026-11-25 — Diagnóstico cuantitativo de hordas (`4v8` y `2v4`) y palancas de diseño
+
+- **Hallazgo 0 (bug de ruta en `_cargarAnimaBuildsML`):** al auditar la divergencia entre el estudio de 12.960 cadenas y el script diagnóstico, se detectó que `_cargarAnimaBuildsML()` (`core/motor_runtime.js:588-620`) devuelve `{}` cuando un script carga el motor vía `vm.runInThisContext` desde fuera del directorio `nuevo_sim_carbon/` (`__dirname` es `undefined` y `process.cwd()` no contiene `ml/anima_builds.json`). Por ello el estudio Step 2 corrió en realidad con `proporcional` en vez de las builds optimizadas `ml/anima_builds.json`. Solo usar las builds reales sube `4v8` de **23.8% → 38.1–41.0%** (`C1 42% → 58–63%`), `2v4` de **27.3% → 37.3%** (`C1 43% → 55–57%`) y `4v4` de **80.2% → 87.3–90.8%**.
+- **Hallazgo 1 (por qué `4v8` y `2v4` siguen ~50 pp por debajo de `4v4` incluso con builds ML reales):**
+  1. **Intercepto gigante de `AZ20` (`PS = 180+20·AZ`, `AG = 117+8·AZ`, `Daño = 80+20·AZ`) sin AZ fraccionarias:** dividir `AZ` por 2 (`ceil(azBase/2)`) con el doble de enemigos multiplica el presupuesto total en vez de conservarlo (`PS_EN/PJ = 1.34×` vs `0.80×` en `4v4`; `AG_EN/PJ = 1.86×` vs `1.05×`). En `Á1` (`8×AZ1` vs `4×AZ2`) son `+82%` PS y `+67%` daño bruto, hundiendo `Á1` a `Sc 16–22%` (`C1+2 = 3–5%`).
+  2. **Doble economía de acciones (Lanchester) + drenaje defensivo de AG:** cada enemigo hace `~2.0–2.1` ataques/turno (`Atk_EN/Atk_PJ = 1.37×` en `4v8`, `1.43×` en `2v4` vs `0.49×` en `4v4`). La vanguardia `#1` recibe `3.27–3.63` ataques/ciclo; el **`70.2–70.4%`** de ataques enemigos impactan con el PJ sin AG para defender (`< 20 AG`, frente a `47.5%` en `4v4`), y `#1` entra en `AG=0` en el `86–88%` de combates.
+  3. **Efecto cascada C1→C2 (sin curación de PS):** ganar C1 deja al grupo al `42–48%` PS y con bajas (`3.07/4` en `4v8`, `1.65/2` en `2v4`). Entrar a C2 con ≥1 baja reduce la victoria en C2 al **`10–12%`** (vs `47–65%` sin bajas), colapsando `C1+2` al `18–19%`.
+  4. **Outlier `Futurista` en hordas (`54–79%` vs `33–36%` resto):** doble ventaja amplificada por golpes pequeños (`~60` bruto) — reducción plana RS ReLU (`7.1` neto/hit y **`64–65%` golpes anulados a 0** vs `29.6–31.1` neto/hit y `19–20%` en el resto) + DPS AoE/sostenido (`1.273` daño en `4v8` vs `~450–700`, `87%` vivo en C1). Poner tope `RS=50` solo recorta `2–4 pp`, confirmando que su ventaja es RS base + blindaje + DPS AoE.
+  5. **Bajar coste de defensa (`20 → 10 AG`) apenas ayuda (`+2.1/+2.7 pp`):** el cuello de botella es el exceso de PS/AG/acciones enemigas, no solo el coste de defender.
+- **Contrafactuales medidos (mismas semillas, builds ML reales, sin mutar simulador):**
+  - *Esbirro 1 atk/turno (sin AS, mismos stats `ceil(b/2)`):* `4v8` **64.2%** (`C1 87%`, `C1+2 42%`), `2v4` **53.1%** (`C1 77%`, `C1+2 29%`).
+  - *Esbirro `PS/AG × 0.70` + 1 atk/turno (sobre `ceil(b/2)`):* `4v8` **80.0%** (`C1 98%`, `C1+2 62%`, `Δ Fut = +6 pp`), `2v4` **74.4%** (`C1 93%`, `C1+2 56%`).
+  - *Esbirro puro sobre `AZ base` (`PS/AG × 0.50`, `daño × 0.85`, 1 atk/turno — espejo exacto de la fórmula de Jefe §1.2):* `4v8` **79.6%** (`A1 85% / A5 87% / A9 67%`), `2v4` **80.2%** (`A1 90% / A5 83% / A9 68%`) — elimina el muro de `Á1` sin requerir AZ fraccionarias.
+  - *Solo `PS/AG × 0.60` (manteniendo 2 atk/turno):* `4v8` **63.8%**, `2v4` **65.4%**.
+- **Cambio:** Ningún archivo del simulador mutado (fase de diagnóstico). Scripts en scratch del agente (`diagnostico_hordas.js`, `diagnostico_hordas_v2.js`). Pendiente decisión del diseñador sobre qué regla de horda/esbirro adoptar y arreglar `_cargarAnimaBuildsML`.
+- **Archivos:** `BITACORA.md`.
+- **Veredicto:** Diagnóstico cerrado con evidencia cuantitativa; pendiente elección de palanca de diseño.
+
+---
+
+## 2026-11-26 — Estratega/Especialista: regeneración pasiva `1 RC` cada `3 RC máx` (`floor(rcMax / 3)`)
+
+- **Hallazgo:**
+  - En el estudio pareado previo (`12.960` cadenas), el arquetipo `Especialista` (`×2` sobre `floor(rcMax / 6)`) quedaba rezagado (`59.54%` frente a `Vanguardia 61.55%` y `Duelista 60.47%`; `Vang − Esp = +2.01 pp`, `Duel − Esp = +0.94 pp`) y saltaba a escalones bruscos cada 6 puntos de `rcMax` (`6→2, 12→4, 18→6`).
+- **Cambio:**
+  - **`core/motor_runtime.js`:** añadido `rcRegenDivEspecialista: 3` en `ANIMA_STATS_CONFIG`; en `inicioTurno()`, los `Especialista` / `Estratega` sustituyen el multiplicador `×2` por `Math.max(1, Math.floor(rcMax / 3))` (`6→2, 9→3, 12→4, 15→5, 18→6, 21→7`), acreditando el diferencial sobre la renta base en `u.est.stats.rcGanadoArquetipo` (en adición a Sintonizar `AS +1 / AP +3`). `arquetipoRCDe()` acepta también el alias `"Estratega"` mapeándolo a `"Especialista"`.
+  - **`test_carbon.js`:** actualizados y ampliados los tests unitarios del arquetipo comprobando la progresión `floor(rcMax / 3)` en `rcMax = 6, 10, 15, 18` y el alias `"Estratega"` (`211/211` aserciones).
+- **Impacto medido (mismo estudio pareado `4.320` triples = `12.960` cadenas, mismas semillas):**
+  - `Especialista/Estratega` sube **`59.54% → 60.66%` (`+1.12 pp`)**, pasando de `+6.20 → +7.49 RC arq/c` (a la par de `Vanguardia +7.51`) y `12.60 → 13.65 RC gast/c`, bajando sequía `RC ≤ 1` (`31.2% → 29.5%`) con `RC = max` controlado (`5.7%`, `2%` en `Á5/Á9`).
+  - **Brecha entre los 3 arquetipos comprimida a `< 1 pp`:** `Vanguardia 61.61%`, `Duelista 60.78%`, `Estratega 60.66%` (`Vang − Esp = +0.95 pp ±0.58`; `Duel − Esp = +0.12 pp ±0.62`, `z = 0.36`, empate técnico).
+  - `Estratega` pasa a liderar `4v8` (`21.7%`), la generación en jefes `4v2` (`+3.9 RC/c`) y 4 clases (`Segador`, `Destructor`, `Aberrante`, `Tormenta`).
+- **Archivos:**
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/core/motor_runtime.js`
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/test_carbon.js`
+  - `/Users/matiasbay/Documents/ProyectosLearn/TFG/BITACORA.md`
+- **Veredicto:** 6/6 suites en verde (`test_sots_system.js` 18/18, `test_carbon.js` 211/211, `test_rt_carbon.js` 8/8, `test_az.js` 36/36, `auditar_9.js` 9.68/10, `ml/test_pilotos_ml.js` 71/71 con **97.5%** ML vs **88.5%** Heur, 0 archivos congelados mutados).
+
+---
+
+## 2026-11-26 — Fix crítico `_cargarAnimaBuildsML` + nueva regla `TEC = TEC AZ correspondiente` (ruptura de igualación PJ = Enemigo)
+
+- **Hallazgo:**
+  1. **Bug crítico de ruta en `_cargarAnimaBuildsML()`:** cuando el runtime se cargaba vía `vm.runInThisContext` desde fuera de `nuevo_sim_carbon/`, `animaInv: "ml"` fallaba silenciosamente y caía en `proporcional`.
+  2. **Error conceptual en `igualarTECDueloCarbon` y `aplicarContratoGrupo`:** se forzaba `TEC_PJ = TEC_EN = max(...)` en todos los combates. En hordas (`4v8`, `2v4`, `4v6`), esto recortaba a los PJs a la TEC inferior de los enemigos (o subía a los enemigos de menor AZ a la TEC del PJ); en jefes (`4v2`), inflaba artificialmente la TEC de los PJs hasta `7` (`Á5 vs AZ10`) y `9` (`Á9 vs AZ18`), falseando la dificultad real.
+- **Cambio:**
+  - **`systems/sots/index.js` y `ml/piloto_runtime.js`:** publican `globalThis.SOTS_SIM_DIR` con la raíz de `nuevo_sim_carbon` al cargarse en Node.
+  - **`core/motor_runtime.js`:**
+    - `_cargarAnimaBuildsML()` resuelve `ml/anima_builds.json` vía `SOTS_ANIMA_BUILDS`, `SOTS_SIM_DIR`, `require.cache`, `__dirname`, `argv[1]` y `cwd`, sin cachear `{}` en fallo temprano.
+    - Nuevos helpers `tecDeAZCarbon(az)` y `aplicarTECAZCarbon(u)` usando la tabla canónica `AZ20` (`AZ 1–3 → 4`, `4–6 → 5`, `7–9 → 6`, `10–12 → 7`, `13–15 → 8`, `16–20 → 9`).
+    - `crearPJCarbon()` inicializa `TEC` por defecto a `tecDeAZCarbon(max(1, anima))` (y alinea `CON` en Aberrante / `MEN` en Futurista si no se especifican en `cfg.atrs`).
+    - `igualarTECDueloCarbon(uA, uB)` conserva su firma por compatibilidad, pero rompe la igualación: aplica a cada combatiente su propia TEC según su AZ (`PJ → Ánima`, `Enemigo → AZ`).
+  - **`grupo/equipo.js` y `systems/sots/ttrpg_adapter.js`:** `aplicarContratoGrupo()` asigna a cada PJ su TEC de `AZ20[Ánima]` (con `CON`/`MEN` para Aberrante/Futurista) y conserva la TEC de `AZ20[AZ]` de cada enemigo sin igualarlos.
+  - **`az/amenaza.js`, `test_nuevos_fixes.js` y `test_carbon.js`:** actualizados los contratos de grupo/duelo y añadidas 4 aserciones de regresión en `test_carbon.js` (carga real de `animaInv: "ml"` desde `cwd=/tmp`, `crearPJCarbon` Á1/Á5/Á9, `4v8` Á9 vs AZ5 y `4v2` Á5 vs AZ10).
+- **Impacto medido (benchmark 6 formatos × Á1/Á5/Á9, `N=80` cadenas/celda, `animaInv: "ml"` real + `TEC = TEC_AZ`):**
+  - **Piloto ML (C1 / C2):**
+    - `2v2`: **97.9% / 79.6%** (`Á1 97.5/92.5`, `Á5 98.8/81.3`, `Á9 97.5/65.0`)
+    - `4v4`: **99.6% / 85.0%** (`Á1 100/96.3`, `Á5 100/95.0`, `Á9 98.8/63.8`)
+    - `4v6`: **97.1% / 67.5%** (`Á1 91.3/33.8`, `Á5 100/98.8`, `Á9 100/70.0`)
+    - `4v8`: **69.6% / 35.0%** (`Á1 21.3/2.5` con `4v4`, **`Á5 98.8/58.8`** con `5v4`, **`Á9 88.8/43.8`** con `6v5`)
+    - `2v4`: **75.0% / 31.3%** (`Á1 41.3/6.3` con `4v4`, **`Á5 95.0/46.3`** con `5v4`, **`Á9 88.8/41.3`** con `6v5`)
+    - `4v2`: **84.6% / 57.5%** (`Á1 100/100` con `4v5`, `Á5 97.5/67.5` con `5v7`, **`Á9 56.3/5.0`** con `6v9` — jefes `AZ18` ya suponen reto real)
+  - **Piloto Heurístico (C1 / C2):** `2v2 88.8/61.7%`, `4v4 95.4/67.5%`, `4v6 94.2/51.7%`, `4v8 65.0/15.4%` (`Á5 96.3%`, `Á9 66.3%`), `2v4 54.6/17.9%` (`Á5 80.0%`, `Á9 52.5%`), `4v2 76.7/50.8%` (`Á9 40.0%`).
+  - **Observación clave:** `Á5` y `Á9` en `4v8`/`2v4` pasan de ~20–40% a **88.8–98.8% C1** al recibir su ventaja real de `+1` dado de TEC (`5v4` y `6v5`). Solo `Á1` sigue duro (`21–41%` C1) porque en `AZ20` tanto `AZ1` como `AZ2` tienen `DES=4` (`4v4` TEC).
+- **Archivos:**
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/systems/sots/index.js`
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/ml/piloto_runtime.js`
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/core/motor_runtime.js`
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/grupo/equipo.js`
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/systems/sots/ttrpg_adapter.js`
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/az/amenaza.js`
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/test_carbon.js`
+  - `/Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/test_nuevos_fixes.js`
+  - `/Users/matiasbay/Documents/ProyectosLearn/TFG/BITACORA.md`
+- **Veredicto:** Todas las suites canónicas en verde (`test_sots_system.js` 18/18, `test_carbon.js` **215/215**, `test_rt_carbon.js` 8/8 · 163/163 contratos, `test_az.js` 36/36, `test_spec_usuario.js` 55/55, `test_ttrpg_metricas.js` 40/40, `auditar_9.js` 9.68/10, `ml/test_pilotos_ml.js` 71/71 con **96.6%** ML vs **86.2%** Heur; 0 archivos congelados mutados).
+
+
+---
+
+Plantilla para próximas entradas:
+## AAAA-MM-DD — Título
+- Hallazgo:
+- Cambio:
+- Archivos:
+- Veredicto:
