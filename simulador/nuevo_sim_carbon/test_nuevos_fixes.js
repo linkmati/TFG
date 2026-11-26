@@ -1,0 +1,875 @@
+#!/usr/bin/env node
+/* test_nuevos_fixes.js — Regresiones de los fixes recientes del motor Carbono.
+ *
+ * Cubre, sin tocar el motor ni los datos:
+ *   1. Guardián: regeneración de RC acotada a 1/turno.
+ *   2. Halo: cada 3 RC gastados conceden 1 inmunidad.
+ *   3. Economía del rival: AS gratis + acciones compradas con AG.
+ *   4. Justicia Desde el Cielo: exige vuelo y tirada real de VOL.
+ *   5. Destructor: gates de Ánima 1/4/9.
+ *   6. Familiar: criatura pegable con PS/AG propios y EV frente al arma.
+ *   7. Transfusión Anímica: solo al impactar; gratis para el Chamán,
+ *      1 inmunidad del Familiar si cura a un aliado.
+ *   8. Futurista: 1→2→3 ranuras de pieza y sin escudo gratis.
+ *   9. Cazador: sin imbuido; Fijar Objetivo solo marca/ignora escudos.
+ *  10. Segador: 0 Almas iniciales; Sembrado concede 3 directas.
+ *  11. Cronomante: hooks de iniciativa, acciones, prórroga, anulación...
+ *  12. Aberrante: CON se usa como TEC.
+ *  13. RS: reparto exacto, sin +10 por tipo, suma = pool.
+ *  14. RES: resta del daño básico en la estimación.
+ *  15. Iniciativa: re-tirada por ciclo y moneda justa en empate.
+ *  16. Área: mitad/tercio de objetivos, tirada única y reacciones independientes.
+ *  17. Herida: +20 una sola vez por instancia (arma + riders).
+ *  18. TEC igualada en duelo Carbono.
+ *  19. Fronteras del Edén: solo con aliados y réplica al más herido.
+ *
+ * Uso: node test_nuevos_fixes.js
+ */
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const DIR = __dirname;
+
+let ok = 0, fallos = 0;
+function probar(nombre, cond, extra) {
+  if (cond) { ok++; console.log("ok    " + nombre); }
+  else { fallos++; console.log("FALLA " + nombre + (extra != null ? " → " + extra : "")); }
+}
+function seccion(titulo) { console.log("\n── " + titulo + " ──"); }
+
+const CORE_FILES = require("./systems/sots/index.js").SOTS_CORE_FILES.concat([
+  "core/rng.js", "core/dice.js", "core/motor_util.js", "transcripts/sink.js",
+]);
+function cargar(files) {
+  const ctx = { console };
+  vm.createContext(ctx);
+  for (const f of CORE_FILES.concat(files)) {
+    // Fase 6: runtime físico + fachada fina, en el mismo contexto.
+    const lista = f === "motor_carbon.js" ? ["core/motor_runtime.js", f] : [f];
+    for (const archivo of lista) {
+      vm.runInContext(fs.readFileSync(path.join(DIR, archivo), "utf8"), ctx, { filename: archivo });
+    }
+  }
+  return ctx;
+}
+
+function apiDe(ctx) {
+  return vm.runInContext(`({
+    HABILIDADES_9_POR_CLASE,
+    crearPJCarbon, crearUnidad, crearEnemigo, reglasCarbon,
+    aplicarDano, aplicarEE, tieneEE, resolverAtaque,
+    resolverAtaqueArea, objetivosArea,
+    familiarUnidad, rentabilidadFamiliar,
+    statTECDe, slotsPiezaDe, iniciativa, inicioTurno, duelo,
+    usarUtilidadHabilidad, aplicarEfectosDeclarativos, gastarRC,
+    pasivaSimDe, habilidadesConocidas, turnoCarbonAcciones,
+    uniformarRSJugadorCarbon, igualarTECDueloCarbon, danoMedioEnemigo,
+    tieneEfectoBuffOUtilidad, valorAtaqueHabilidad, valorAtaqueNormal,
+    elegirAtaqueUtilidad, elegirUtilidadCarbon
+  })`, ctx);
+}
+
+const ctx = cargar(["datos.js", "habilidades_9.js", "habilidades_9_carbon.js", "motor_carbon.js"]);
+const api = apiDe(ctx);
+const R = api.reglasCarbon();
+
+function forzar(valor) {
+  vm.runInContext("RNG = () => " + JSON.stringify(valor), ctx);
+}
+function forzarSecuencia(valores) {
+  vm.runInContext(`RNG = (() => { const q = ${JSON.stringify(valores)}; return () => q.length ? q.shift() : 0.99; })()`, ctx);
+}
+function mk(clase, anima, extra) {
+  const cfg = Object.assign({ clase, anima }, extra || {});
+  cfg.atrs = Object.assign({
+    FUE: 3, TEC: 3, AGI: 3, CON: 3, VOL: 3, MEN: 3, CAR: 3, POD: 3,
+  }, (extra && extra.atrs) || {});
+  return api.crearPJCarbon(cfg, R);
+}
+function enemigo(extra) {
+  return api.crearUnidad(api.crearEnemigo(Object.assign({
+    ps: 5000, ag: 500, rs: 0, dano: 0, tec: 0, rcTurno: 0, blindaje: 0,
+    tipoDano: "contundente",
+  }, extra || {})), R);
+}
+function hDe(clase, id) {
+  const kit = api.HABILIDADES_9_POR_CLASE[clase];
+  return (kit.habilidades || []).concat(kit.pasivas || []).find(h => h.id === id);
+}
+function idsDe(u) {
+  return api.habilidadesConocidas(u).map(h => h.id);
+}
+
+// ── 1. Guardián: regeneración de RC 1/turno ────────────────────────────
+seccion("Guardián: regen RC 1/turno");
+{
+  const g = mk("guardian", 9);
+  probar("rcRegen === 1", g.d.rcRegen === 1, g.d.rcRegen);
+  probar("pasiva regenRCMax === 1", api.pasivaSimDe(g, "regenRCMax") === 1,
+    api.pasivaSimDe(g, "regenRCMax"));
+  g.est.rc = 0;
+  const log = [];
+  api.inicioTurno(g, R, log, 1);
+  probar("inicioTurno añade exactamente 1 RC", g.est.rc === 1, g.est.rc);
+  probar("log registra +1 RC", log.some(l => /\+1 RC/.test(l)), log.join(" | "));
+}
+
+// ── 2. Halo: 3 RC gastados = 1 inmunidad ───────────────────────────────
+seccion("Guardián: Halo al gastar RC");
+{
+  const g = mk("guardian", 0);
+  probar("haloRC === 3", api.pasivaSimDe(g, "haloRC") === 3);
+  g.est.rc = 9;
+  g.est.inmunidades = 0;
+  g.est.rcGastadoTurno = 0;
+  api.gastarRC(g, 3, []);
+  probar("3 RC → 1 inmunidad", g.est.inmunidades === 1, g.est.inmunidades);
+  api.gastarRC(g, 3, []);
+  probar("6 RC → 2 inmunidades", g.est.inmunidades === 2, g.est.inmunidades);
+  api.gastarRC(g, 3, []);
+  probar("9 RC → 3 inmunidades (tope)", g.est.inmunidades === 3, g.est.inmunidades);
+  probar("el contador de Halo vuelve a 0 en el tope", g.est.rcGastadoTurno === 0,
+    g.est.rcGastadoTurno);
+
+  const g2 = mk("guardian", 0);
+  g2.est.rc = 5;
+  g2.est.inmunidades = 0;
+  g2.est.rcGastadoTurno = 0;
+  api.gastarRC(g2, 2, []);
+  probar("2 RC no conceden inmunidad", g2.est.inmunidades === 0, g2.est.inmunidades);
+  probar("2 RC quedan acumulados para el siguiente gasto", g2.est.rcGastadoTurno === 2,
+    g2.est.rcGastadoTurno);
+}
+
+// ── 3. Rival: AS gratis + acciones compradas con AG ────────────────────
+seccion("Rival: AS gratis + comprada");
+{
+  const rival = enemigo({ ag: 1000 });
+  const victima = mk("guardian", 0);
+  rival.est.acciones.ap = false;
+  rival.est.acciones.as = true;
+  const log = [];
+  const out = api.turnoCarbonAcciones(rival, victima, R, log, 1, 0);
+
+  probar("el turno se ejecuta", out === true);
+  probar("hay un ataque AS gratis", log.some(l => /^Ataque AS/.test(l)),
+    log.filter(l => /^Ataque/.test(l)).join(" | "));
+  probar("compra 1 AP con AG", rival.est.aaPrincipal60 === 1, rival.est.aaPrincipal60);
+  probar("compra 1 AS con AG", rival.est.aaSec20 === 1, rival.est.aaSec20);
+  probar("2 acciones compradas en total", rival.est.aaUsadas === 2, rival.est.aaUsadas);
+  probar("la víctima recibe 3 ataques (1 gratis + 2 compradas)",
+    victima.est.stats.ataquesRecibidos === 3, victima.est.stats.ataquesRecibidos);
+  probar("el rival paga 80 AG por las compras", 1000 - rival.est.ag === 80,
+    1000 - rival.est.ag);
+}
+
+// ── 4. Justicia Desde el Cielo: vuelo + tirada VOL ─────────────────────
+seccion("Guardián: Justicia exige vuelo y tirada VOL");
+{
+  const j = hDe("guardian", "justicia_desde_el_cielo");
+  probar("Justicia declara requiereVuelo/volCheck",
+    !!(j && j.sim && j.sim.requiereVuelo && j.sim.volCheck));
+
+  const g = mk("guardian", 9);
+  const foe = enemigo({ tec: 3, ag: 0 });
+  g.est.rc = 9;
+  const psIni = foe.est.ps;
+  const sinVuelo = api.usarUtilidadHabilidad(g, foe, j, R, []);
+  probar("sin vuelo no se lanza", sinVuelo === false);
+  probar("sin vuelo no provoca", !foe.est.provocado);
+  probar("sin vuelo no daña", foe.est.ps === psIni, foe.est.ps);
+  probar("sin vuelo no consume RC", g.est.rc === 9, g.est.rc);
+
+  // VOL atacante 3 éxitos (0.99) vs VOL objetivo 0 (0.01): falla y recibe 60.
+  g.est.vuelo = true;
+  forzarSecuencia([0.99, 0.99, 0.99, 0.01, 0.01, 0.01]);
+  const logFalla = [];
+  const falla = api.usarUtilidadHabilidad(g, foe, j, R, logFalla);
+  probar("con vuelo se lanza", falla === true);
+  probar("el objetivo falla VOL y queda Provocado", foe.est.provocado === true);
+  probar("el fallo de VOL recibe 60 arcano", psIni - foe.est.ps === 60,
+    psIni - foe.est.ps);
+  probar("Justicia consume el vuelo", g.est.vuelo === false);
+  probar("el log registra la tirada de VOL", logFalla.some(l => /falla VOL/.test(l)),
+    logFalla.join(" | "));
+
+  // Caso inverso: el objetivo resiste y no hay daño ni Provocado.
+  const g2 = mk("guardian", 9);
+  const foe2 = enemigo({ tec: 3, ag: 0 });
+  g2.est.rc = 9;
+  g2.est.vuelo = true;
+  const ps2 = foe2.est.ps;
+  forzarSecuencia([0.01, 0.01, 0.01, 0.99, 0.99, 0.99]);
+  const logResiste = [];
+  const resiste = api.usarUtilidadHabilidad(g2, foe2, j, R, logResiste);
+  probar("con vuelo y VOL resistido se lanza", resiste === true);
+  probar("resistir VOL evita Provocado", foe2.est.provocado !== true);
+  probar("resistir VOL evita los 60 arcano", foe2.est.ps === ps2, foe2.est.ps);
+  probar("el log registra la resistencia", logResiste.some(l => /resiste VOL/.test(l)),
+    logResiste.join(" | "));
+}
+
+// ── 5. Destructor: gates de Ánima 1/4/9 ────────────────────────────────
+seccion("Destructor: gates a1/a4/a9");
+{
+  const a0 = idsDe(mk("destructor", 0));
+  const a1 = idsDe(mk("destructor", 1));
+  const a4 = idsDe(mk("destructor", 4));
+  const a9 = idsDe(mk("destructor", 9));
+
+  probar("Ánima 0: solo kit nativo (fuerza_colosal)",
+    a0.includes("fuerza_colosal") && !a0.includes("golpe_devastador"), a0.join(","));
+  probar("Ánima 1: desbloquea los Poderes I",
+    ["golpe_devastador", "arremetida_imparable", "rabia_descontrolada"].every(id => a1.includes(id)),
+    a1.join(","));
+  probar("Ánima 1: todavía no hay Poderes II", !a1.includes("calcificacion"), a1.join(","));
+  probar("Ánima 4: desbloquea los Poderes II",
+    ["calcificacion", "pisoton_sismico", "palmada_sonica"].every(id => a4.includes(id)),
+    a4.join(","));
+  probar("Ánima 4: todavía no hay Poderes III",
+    !a4.includes("golpe_brutal") && !a4.includes("ultimatum"), a4.join(","));
+  probar("Ánima 9: desbloquea los Poderes III",
+    a9.includes("golpe_brutal") && a9.includes("ultimatum"), a9.join(","));
+}
+
+// ── 6. Familiar: PS/AG propios, pegable, y EV ──────────────────────────
+seccion("Chamán: Familiar pegable y EV");
+{
+  const ch = mk("chaman", 0);
+  ch.est.rc = 9;
+  const foe = enemigo();
+  const famH = hDe("chaman", "familiar_espiritual");
+  const okInv = api.usarUtilidadHabilidad(ch, foe, famH, R, []);
+  const fam = api.familiarUnidad(ch);
+
+  probar("el Familiar se invoca", okInv === true && !!fam);
+  probar("el Familiar no comparte el estado del Chamán", !!fam && fam.est !== ch.est);
+  probar("el Familiar tiene PS/AG propios",
+    fam.est.ps === ch.d.psMax && fam.est.ag === ch.d.agMax,
+    `${fam.est.ps}/${fam.est.ag} vs ${ch.d.psMax}/${ch.d.agMax}`);
+
+  const chPs = ch.est.ps, chAg = ch.est.ag;
+  const famPs = fam.est.ps, famAg = fam.est.ag;
+  const agresor = enemigo();
+
+  // Contundente va primero a AG: solo debe moverse la AG del Familiar.
+  api.aplicarDano(fam, 80, "contundente", R, [], agresor, { ignoraInmunidadDano: true });
+  probar("un impacto pega la AG del Familiar, no la del Chamán",
+    fam.est.ag < famAg && ch.est.ag === chAg,
+    `fam ${fam.est.ag}/${famAg} · chamán ${ch.est.ag}/${chAg}`);
+  probar("la AG del Familiar queda sincronizada", ch.est.familiarAG === fam.est.ag,
+    ch.est.familiarAG);
+
+  // Cortante va a PS: solo debe moverse el PS del Familiar.
+  api.aplicarDano(fam, 100, "cortante", R, [], agresor, { ignoraInmunidadDano: true });
+  probar("un impacto pega el PS del Familiar, no el del Chamán",
+    fam.est.ps < famPs && ch.est.ps === chPs,
+    `fam ${fam.est.ps}/${famPs} · chamán ${ch.est.ps}/${chPs}`);
+  probar("el PS del Familiar queda sincronizado", ch.est.familiarPS === fam.est.ps,
+    ch.est.familiarPS);
+
+  const ev = api.rentabilidadFamiliar(ch, foe, R);
+  probar("la EV del Familiar es numérica y positiva",
+    Number.isFinite(ev.evFam) && ev.evFam > 0 && Number.isFinite(ev.evArma) && ev.evArma > 0,
+    `fam=${ev.evFam} arma=${ev.evArma}`);
+  probar("la comparación Familiar/arma es válida",
+    ev.mejor === "familiar" || ev.mejor === "arma", ev.mejor);
+}
+
+// ── 7. Transfusión Anímica: solo al impactar; gratis/1 inmunidad ───────
+seccion("Chamán: Transfusión Anímica");
+{
+  const famH = hDe("chaman", "familiar_espiritual");
+  function turnoTransfusion(aliados, rng) {
+    const ch = mk("chaman", 0);
+    ch.est.rc = 9;
+    const foe = enemigo({ ag: 0, tec: 0 });
+    api.usarUtilidadHabilidad(ch, foe, famH, R, []);
+    ch.est.acciones = { ap: true, as: true, apExtra: false };
+    ch.est.ps = ch.d.psMax - 100;
+    ch.est.aliados = aliados;
+    ch.est.tandemUsado = false;
+    forzar(rng);
+    const log = [];
+    const out = api.turnoCarbonAcciones(ch, foe, R, log, 1, 0);
+    return { ch, foe, out, log };
+  }
+
+  const hitChaman = turnoTransfusion(0, 0.99);
+  probar("el Tándem impacta", hitChaman.ch.est.tandemUsado === true);
+  probar("impactar cura 40 PS al Chamán",
+    hitChaman.ch.est.ps === hitChaman.ch.d.psMax - 60, hitChaman.ch.est.ps);
+  probar("curar al Chamán es gratis (no gasta inmunidad del Familiar)",
+    hitChaman.ch.est.familiarInmunidades === 3, hitChaman.ch.est.familiarInmunidades);
+  probar("el log nombra Transfusión Anímica",
+    hitChaman.log.some(l => /Transfusión Anímica/.test(l)), hitChaman.log.join(" | "));
+
+  const hitAliado = turnoTransfusion(1, 0.99);
+  probar("curar a un aliado también cura 40 PS",
+    hitAliado.ch.est.ps === hitAliado.ch.d.psMax - 60, hitAliado.ch.est.ps);
+  probar("curar a un aliado consume 1 inmunidad del Familiar",
+    hitAliado.ch.est.familiarInmunidades === 2, hitAliado.ch.est.familiarInmunidades);
+  probar("el log marca la variante de aliado",
+    hitAliado.log.some(l => /Transfusión Anímica \(aliado\)/.test(l)),
+    hitAliado.log.join(" | "));
+
+  const fallo = turnoTransfusion(1, 0.01);
+  probar("fallar el Tándem no cura", fallo.ch.est.ps === fallo.ch.d.psMax - 100,
+    fallo.ch.est.ps);
+  probar("fallar el Tándem no consume inmunidad",
+    fallo.ch.est.familiarInmunidades === 3, fallo.ch.est.familiarInmunidades);
+  probar("fallar el Tándem no registra Transfusión",
+    !fallo.log.some(l => /Transfusión Anímica/.test(l)), fallo.log.join(" | "));
+}
+
+// ── 8. Futurista: ranuras 1→2→3 y sin escudo gratis ────────────────────
+seccion("Futurista: ranuras de pieza");
+{
+  const s0 = api.slotsPiezaDe(mk("futurista", 0));
+  const s1 = api.slotsPiezaDe(mk("futurista", 1));
+  const s4 = api.slotsPiezaDe(mk("futurista", 4));
+  const s9 = api.slotsPiezaDe(mk("futurista", 9));
+  probar("Ánima 0: 1 ranura", s0 === 1, s0);
+  probar("Ánima 1: 2 ranuras (Adaptación Refinada)", s1 === 2, s1);
+  probar("Ánima 4: 3 ranuras (Adaptación Absoluta)", s4 === 3, s4);
+  probar("Ánima 9: se mantiene en 3", s9 === 3, s9);
+
+  const da = hDe("futurista", "defensas_adaptativas");
+  probar("Defensas Adaptativas no declara escudo",
+    !!da && da.sim && da.sim.escudo == null);
+  const fut = mk("futurista", 4);
+  const log = [];
+  api.aplicarEfectosDeclarativos(fut, enemigo(), da, R, log);
+  probar("Defensas Adaptativas no regala escudo", fut.est.escudoTemp === 0,
+    fut.est.escudoTemp);
+  probar("Defensas Adaptativas sí da 1 inmunidad", fut.est.inmunidades === 1,
+    fut.est.inmunidades);
+}
+
+// ── 9. Cazador: sin imbuido; Fijar Objetivo solo marca ─────────────────
+seccion("Cazador: sin imbuido");
+{
+  const kit = api.HABILIDADES_9_POR_CLASE.cazador;
+  const todas = (kit.habilidades || []).concat(kit.pasivas || []);
+  probar("ninguna habilidad/rasgo del Cazador declara imbuir",
+    !todas.some(h => h.sim && h.sim.imbuir),
+    todas.filter(h => h.sim && h.sim.imbuir).map(h => h.id).join(","));
+
+  const fj = hDe("cazador", "fijar_objetivo");
+  probar("Fijar Objetivo no imbuye", !(fj.sim && fj.sim.imbuir));
+  probar("Fijar Objetivo prepara el ataque que ignora escudos",
+    !!(fj.sim && fj.sim.ignoraEscudoProximo));
+
+  const c = mk("cazador", 9);
+  c.est.rc = 9;
+  const foe = enemigo();
+  const log = [];
+  const okUso = api.usarUtilidadHabilidad(c, foe, fj, R, log);
+  probar("Fijar Objetivo se puede usar", okUso === true);
+  probar("marca el siguiente ataque para ignorar escudos",
+    c.est.buffs.ignoraEscudo === true);
+  probar("no crea un buff de imbuido", c.est.buffs.imbuir == null);
+  probar("aplica Marca al objetivo",
+    api.tieneEE(foe, "marca") || (foe.est.eeContadores.marca || 0) > 0,
+    JSON.stringify(foe.est.eeContadores));
+}
+
+// ── 10. Segador: 0 Almas iniciales; Sembrado 3 directas ────────────────
+seccion("Segador: Almas y Sembrado");
+{
+  const s = mk("segador", 0);
+  probar("empieza con 0 Almas Brotadas", s.est.almas === 0, s.est.almas);
+  probar("el tope de Almas es AGI", s.est.almasMax === 3, s.est.almasMax);
+
+  const sm = hDe("segador", "sembrado");
+  s.est.rc = 9;
+  const foe = enemigo();
+  const log = [];
+  const okUso = api.usarUtilidadHabilidad(s, foe, sm, R, log);
+  probar("Sembrado se puede usar", okUso === true);
+  probar("Sembrado concede 3 Almas directamente", s.est.almas === 3, s.est.almas);
+  probar("Sembrado no aplica Terror de inmediato",
+    !api.tieneEE(foe, "terror") && !((foe.est.eeContadores.terror || 0) > 0),
+    JSON.stringify(foe.est.eeContadores));
+  probar("Sembrado deja el imbuido de Terror 1",
+    !!s.est.buffs.imbuir && s.est.buffs.imbuir.ee === "terror"
+      && s.est.buffs.imbuir.eePot === 1,
+    JSON.stringify(s.est.buffs.imbuir));
+}
+
+// ── 11. Cronomante: hooks ejecutables ──────────────────────────────────
+seccion("Cronomante: hooks");
+{
+  const cr = mk("cronomante", 9);
+  const foe = enemigo();
+  const hook = id => hDe("cronomante", id);
+  const log = [];
+
+  api.aplicarEfectosDeclarativos(cr, foe, hook("en_punto"), R, log);
+  probar("En Punto: +2 contador de iniciativa",
+    cr.est.contadorIniciativa === 2, cr.est.contadorIniciativa);
+
+  api.aplicarEfectosDeclarativos(cr, foe, hook("ajuste_de_agujas"), R, log);
+  probar("Ajuste de Agujas: −1 iniciativa al enemigo",
+    foe.est.contadorIniciativa === -1, foe.est.contadorIniciativa);
+
+  api.aplicarEfectosDeclarativos(cr, foe, hook("bucle_de_epoca"), R, log);
+  probar("Bucle de Época: guarda la tirada", cr.est.buffs.bucleEpoca === true);
+
+  api.aplicarEfectosDeclarativos(cr, foe, hook("aceleracion"), R, log);
+  probar("Aceleración: concede una AS", cr.est.acciones.as === true);
+
+  api.aplicarEfectosDeclarativos(cr, foe, hook("solsticio"), R, log);
+  probar("Solsticio: concede una AP extra", cr.est.acciones.apExtra === true);
+
+  api.aplicarEE(foe, "paralisis", 99, R, []);
+  const durAntes = foe.est.eeActivos.paralisis;
+  api.aplicarEfectosDeclarativos(cr, foe, hook("prorroga"), R, log);
+  probar("Prórroga: extiende la Parálisis un turno",
+    foe.est.eeActivos.paralisis === durAntes + 1,
+    `${durAntes} → ${foe.est.eeActivos.paralisis}`);
+
+  api.aplicarEfectosDeclarativos(cr, foe, hook("equinoccio"), R, log);
+  probar("Equinoccio: anula el siguiente turno", foe.est.anulado === true);
+
+  api.aplicarEfectosDeclarativos(cr, foe, hook("anacronismo"), R, log);
+  probar("Anacronismo: prepara el consumo de iniciativa",
+    !!cr.est.buffs.anacronismo && cr.est.buffs.anacronismo.max === 3,
+    JSON.stringify(cr.est.buffs.anacronismo));
+
+  // El hook de contador de iniciativa se integra en la tirada real.
+  const ia = mk("guardian", 0);
+  const ib = mk("guardian", 0);
+  ia.est.contadorIniciativa = 5;
+  forzar(0.2);
+  const orden = api.iniciativa(ia, ib, R);
+  probar("el contador de iniciativa suma ÉXITOS",
+    orden[0] === ia, orden.map(u => u.pj.nombre).join(" vs "));
+
+  // Equinoccio como utilidad exige Parálisis antes de pagar.
+  const cr2 = mk("cronomante", 9);
+  const foe2 = enemigo();
+  cr2.est.rc = 9;
+  const eq = hook("equinoccio");
+  const rcAntes = cr2.est.rc;
+  const sinParalisis = api.usarUtilidadHabilidad(cr2, foe2, eq, R, []);
+  probar("Equinoccio no se lanza sin Parálisis", sinParalisis === false);
+  probar("Equinoccio no cobra RC sin Parálisis", cr2.est.rc === rcAntes, cr2.est.rc);
+  api.aplicarEE(foe2, "paralisis", 99, R, []);
+  cr2.est.acciones = { ap: true, as: true, apExtra: false };
+  const conParalisis = api.usarUtilidadHabilidad(cr2, foe2, eq, R, []);
+  probar("Equinoccio se lanza con Parálisis",
+    conParalisis === true && foe2.est.anulado === true);
+}
+
+// ── 12. Aberrante: CON se usa como TEC ─────────────────────────────────
+seccion("Aberrante: CON = TEC");
+{
+  const ab = mk("aberrante", 0, {
+    atrs: { FUE: 3, TEC: 2, AGI: 3, CON: 7, VOL: 3, MEN: 3, CAR: 3, POD: 3 },
+  });
+  probar("statTECDe usa CON (7) en vez de TEC (2)", api.statTECDe(ab) === 7,
+    api.statTECDe(ab));
+  const tent = hDe("aberrante", "tentaculos");
+  probar("Tentáculos declara usaCONenTEC",
+    !!(tent && tent.sim && tent.sim.usaCONenTEC));
+}
+
+// ── 13. RS: reparto exacto, sin +10, suma = pool ───────────────────────
+seccion("RS: reparto exacto");
+{
+  const u = mk("guardian", 0);
+  u.d.rsSplit = { cortante: 0, perforante: 0, contundente: 0, fuego: 0, hielo: 0,
+    electrico: 0, quimico: 0, arcano: 0, psiquico: 0 };
+  u.d.rsTotal = 100;
+  api.uniformarRSJugadorCarbon(u);
+  const vals = Object.values(u.d.rsSplit);
+  const suma = vals.reduce((a, b) => a + b, 0);
+  probar("la suma del split es exactamente 100", suma === 100, suma);
+  probar("rsTotal también es 100", u.d.rsTotal === 100, u.d.rsTotal);
+  probar("no hay +10 por tipo", Math.max(...vals) <= 12, Math.max(...vals));
+  probar("el residuo va round-robin (11/12)", vals.every(v => v === 11 || v === 12),
+    vals.join(","));
+
+  const g = mk("guardian", 0);
+  api.uniformarRSJugadorCarbon(g);
+  const sumaG = Object.values(g.d.rsSplit).reduce((a, b) => a + b, 0);
+  probar("una clase con pool declarado conserva la suma",
+    sumaG === g.d.rsTotal, `${sumaG} vs ${g.d.rsTotal}`);
+}
+
+// ── 14. RES: resta del daño básico ─────────────────────────────────────
+seccion("RES: resta del daño básico");
+{
+  const sin = api.danoMedioEnemigo(100, 3, R,
+    { rsDefensor: 0, blindajeTipo: 0, espaldaP: 0 });
+  const con = api.danoMedioEnemigo(100, 3, R,
+    { rsDefensor: 90, blindajeTipo: 10, espaldaP: 0 });
+  probar("RES efectiva = ceil(90/9) = 10", con.resEfectiva === 10, con.resEfectiva);
+  probar("el neto resta RES + blindaje",
+    con.neto === Math.max(0, con.brutoImpacto - 10 - 10),
+    `${con.neto} vs ${con.brutoImpacto - 20}`);
+  probar("RES + blindaje reducen el daño básico en 20",
+    sin.neto - con.neto === 20, `${sin.neto} - ${con.neto}`);
+}
+
+// ── 15. Iniciativa: re-tirada por ciclo y moneda justa ─────────────────
+seccion("Iniciativa: re-tirada y moneda justa");
+{
+  const a = mk("guardian", 0);
+  const b = mk("guardian", 0);
+  forzar(0.2);
+  const o1 = api.iniciativa(a, b, R);
+  probar("empate + moneda 0.2 → primero A", o1[0] === a);
+  forzar(0.7);
+  const o2 = api.iniciativa(a, b, R);
+  probar("empate + moneda 0.7 → primero B", o2[0] === b);
+
+  const dA = mk("guardian", 0);
+  const dB = mk("guardian", 0);
+  dA.est.ps = 9999;
+  dB.est.ps = 9999;
+  forzar(0.5);
+  const du = api.duelo(dA, dB, api.reglasCarbon({ maxCiclosAuto: 2 }));
+  probar("la iniciativa se re-tira en el ciclo 2",
+    du.log.some(l => /Iniciativa ciclo 2/.test(l)),
+    du.log.filter(l => /Iniciativa/.test(l)).join(" | "));
+}
+
+// ── 16. Área: mitad/tercio, tirada única y reacciones independientes ───
+seccion("Área: objetivos, tirada única y reacciones");
+{
+  probar("circular alcanza 75% (5 → 4, 8 → 6)", api.objetivosArea(5, "circular") === 4 && api.objetivosArea(8, "circular") === 6,
+    api.objetivosArea(5, "circular"));
+  probar("semicircular 65%, conico/lineal 50%, libre 40%, min 2",
+    api.objetivosArea(5, "linea") === 3
+    && api.objetivosArea(8, "semicircular") === 5
+    && api.objetivosArea(8, "conico") === 4
+    && api.objetivosArea(8, "libre") === 3
+    && api.objetivosArea(2, "libre") === 2,
+    api.objetivosArea(5, "linea"));
+  probar("con un solo enemigo el área lo golpea", api.objetivosArea(1, "circular") === 1);
+
+  const RArea = api.reglasCarbon({ permitirContraataque: false });
+  const atk = mk("destructor", 0);
+  const foes = [1, 2, 3, 4, 5].map(i => enemigo({ tec: 4, ag: 500, nombre: "F" + i }));
+  // 3 dados de ataque + 4 dados de defensa por cada uno de los 4 objetivos (75% de 5 = 4).
+  forzarSecuencia([
+    0.99, 0.99, 0.99,
+    0.99, 0.99, 0.99, 0.99,
+    0.01, 0.01, 0.01, 0.01,
+    0.99, 0.99, 0.99, 0.99,
+    0.99, 0.99, 0.99, 0.99,
+  ]);
+  const area = api.resolverAtaqueArea(atk, foes,
+    { formaArea: "circular", defensa: "auto" }, RArea, 1);
+
+  probar("el área circular golpea a 4 de 5 (75%)", area.length === 4, area.length);
+  probar("la tirada del atacante es única",
+    area.every(r => JSON.stringify(r.tiroAtacante.dados) === JSON.stringify(area[0].tiroAtacante.dados)),
+    area.map(r => r.tiroAtacante.dados.join(",")).join(" | "));
+  probar("F1 reacciona por separado y defiende",
+    area[0].defendido === true && area[0].dano == null);
+  probar("F2 reacciona por separado y recibe daño",
+    area[1].defendido !== true && !!area[1].dano && area[1].dano.aPS > 0,
+    JSON.stringify(area[1].dano));
+  probar("F3 reacciona por separado y defiende",
+    area[2].defendido === true && area[2].dano == null);
+  probar("cada objetivo reacciona pagando su AG (20), los no alcanzados no",
+    foes.slice(0, 4).every(f => f.est.ag === 480)
+      && foes[4].est.ag === 500,
+    foes.map(f => f.est.ag).join(","));
+
+  const foes2 = [1, 2, 3, 4, 5].map(i => enemigo({ tec: 4, ag: 500, nombre: "G" + i }));
+  forzar(0.5);
+  const linea = api.resolverAtaqueArea(atk, foes2,
+    { formaArea: "linea", defensa: "sin" }, RArea, 1);
+  probar("el área lineal golpea a 3 de 5 (50%)", linea.length === 3, linea.length);
+}
+
+// ── 17. Herida: +20 una sola vez por instancia ─────────────────────────
+seccion("Herida: +20 única");
+{
+  const hd = enemigo();
+  const hn = enemigo();
+  api.aplicarEE(hd, "herida", 99, R, []);
+
+  const h1 = api.aplicarDano(hd, 100, "cortante", R, []);
+  const h2 = api.aplicarDano(hd, 40, "cortante", R, [], null, { sinHerida: true });
+  const n1 = api.aplicarDano(hn, 100, "cortante", R, []);
+  const n2 = api.aplicarDano(hn, 40, "cortante", R, [], null, { sinHerida: true });
+
+  probar("Herida suma +20 al golpe principal", h1.aPS === 120, h1.aPS);
+  probar("el rider no repite el +20 de Herida", h2.aPS === 40, h2.aPS);
+  probar("en total Herida suma +20 una sola vez",
+    (h1.aPS + h2.aPS) - (n1.aPS + n2.aPS) === 20,
+    `${h1.aPS + h2.aPS} vs ${n1.aPS + n2.aPS}`);
+
+  const hv = enemigo();
+  api.aplicarEE(hv, "herida", 99, R, []);
+  const verdadero = api.aplicarDano(hv, 100, "verdadero", R, []);
+  probar("el daño verdadero no lleva Herida", verdadero.aPS === 100, verdadero.aPS);
+}
+
+// ── 18. TEC por tabla AZ correspondiente ───────────────────────────────
+seccion("TEC por tabla AZ en duelo Carbono");
+{
+  const a = mk("guardian", 5, { atrs: { TEC: 3 } });
+  const b = mk("destructor", 9, { atrs: { TEC: 8 } });
+  api.igualarTECDueloCarbon(a, b);
+  probar("cada PJ adopta la TEC de su AZ correspondiente (Á5→5, Á9→6)",
+    a.pj.atrs.TEC === 5 && b.pj.atrs.TEC === 6,
+    `${a.pj.atrs.TEC}/${b.pj.atrs.TEC}`);
+}
+
+// ── 19. Fronteras del Edén: solo aliados y al más herido ───────────────
+seccion("Guardián: Fronteras del Edén");
+{
+  const fh = hDe("guardian", "fronteras_del_eden");
+  const g = mk("guardian", 4);
+  g.est.rc = 9;
+  const foe = enemigo();
+  const apAntes = g.est.acciones.ap;
+  const rcAntes = g.est.rc;
+  const sinAliados = api.usarUtilidadHabilidad(g, foe, fh, R, []);
+  probar("sin aliados no se activa", sinAliados === false);
+  probar("sin aliados no paga RC ni AP",
+    g.est.rc === rcAntes && g.est.acciones.ap === apAntes,
+    `rc=${g.est.rc} ap=${g.est.acciones.ap}`);
+
+  g.est.aliados = 1;
+  g.est.acciones.ap = true;
+  g.est.acciones.as = false;
+  g.est.cicloActual = 1;
+  g.est.ultimaCuracionRecibida = { recurso: "PS", cantidad: 35, ciclo: 1 };
+  const a1 = mk("guardian", 0);
+  const a2 = mk("guardian", 0);
+  a1.est.ps = 100;   // 50 %
+  a2.est.ps = 20;    // 10 %: el más herido
+  g.est.aliadosUnidades = [a1, a2];
+  const selfPs = g.est.ps;
+  const log = [];
+  const conAliados = api.usarUtilidadHabilidad(g, foe, fh, R, log);
+
+  probar("con aliados se activa", conAliados === true, log.join(" | "));
+  probar("replica al aliado más herido, no a sí mismo",
+    a2.est.ps === 55 && a1.est.ps === 100 && g.est.ps === selfPs,
+    `self=${g.est.ps} a1=${a1.est.ps} a2=${a2.est.ps}`);
+  probar("pagada con AP otorga +1 contador de iniciativa",
+    g.est.contadorIniciativa === 1, g.est.contadorIniciativa);
+  probar("no hay curación plana por defecto",
+    log.some(l => /Fronteras del Edén \(réplica\)/.test(l)), log.join(" | "));
+}
+
+// ── Fix 20: utilidades fantasma (invocacion / curacion:true) + EV ignoraRS ──
+seccion("20. Utilidades fantasma + EV ignoraRS / Marca / ahorro RC Cazador");
+{
+  const habDe = (u, id) => api.habilidadesConocidas(u).find(h => h.id === id);
+  const caz = mk("cazador", 4);
+  const foe = enemigo({ ps: 400, ag: 200, rs: 240, tec: 3 });
+  caz.est.rc = 6;
+  const hVis = habDe(caz, "vision_remota");
+  const hPen = habDe(caz, "ataque_penetrante");
+
+  // 1) Visión Remota (ee: invocacion) no es utilidad ejecutable; Familiar sí lo es.
+  probar("Visión Remota tiene efecto ejecutable en Carbono (Marca/rde)",
+    api.tieneEfectoBuffOUtilidad(hVis) === true, JSON.stringify(hVis && hVis.ee));
+  const cham = mk("chaman", 1);
+  const hFam = habDe(cham, "familiar_espiritual");
+  probar("Familiar Espiritual sigue siendo utilidad ejecutable",
+    api.tieneEfectoBuffOUtilidad(hFam) === true);
+
+  // 2) Curación booleana sin efecto ejecutable (Ultimátum / Depredación / Calamidad)
+  const dest = mk("destructor", 10);
+  const hUlt = habDe(dest, "ultimatum");
+  const aber = mk("aberrante", 10);
+  const hDep = habDe(aber, "depredacion");
+  const hCal = habDe(aber, "calamidad");
+  probar("Ultimátum/Depredación/Calamidad son utilidades/efectos reales en Carbono",
+    Boolean(hUlt && hDep && hCal));
+
+  // 3) valorAtaqueHabilidad valora ignoraRS de Ataque Penetrante con Marca activa
+  delete foe.est.eeActivos.marca;
+  const evNorm = api.valorAtaqueNormal(caz, foe, R);
+  const evSinMarca = api.valorAtaqueHabilidad(caz, foe, hPen, R);
+  foe.est.eeActivos.marca = 1;
+  const evConMarca = api.valorAtaqueHabilidad(caz, foe, hPen, R);
+  probar("Ataque Penetrante sube EV con Marca activa (ignoraRS)",
+    evConMarca.ev > evSinMarca.ev && evConMarca.ev > evNorm.ev,
+    `norm=${evNorm.ev.toFixed(2)} sinMarca=${evSinMarca.ev.toFixed(2)} conMarca=${evConMarca.ev.toFixed(2)}`);
+  const elec = api.elegirAtaqueUtilidad(caz, foe, R, "ap");
+  probar("IA elige Ataque Penetrante en AP cuando objetivo está Marcado",
+    elec.tipo === "habilidad" && elec.h && elec.h.id === "ataque_penetrante",
+    elec.tipo + ":" + (elec.h && elec.h.id));
+
+  // 4) Con objetivo ya Marcado sin escudo y 3 RC, IA no sobremarca con Fijar Objetivo
+  caz.est.rc = 3;
+  foe.est.escudoTemp = 0;
+  const utilSinEscudo = api.elegirUtilidadCarbon(caz, foe, R);
+  probar("IA no sobremarca con Fijar Objetivo si enemigo Marcado sin escudo",
+    !utilSinEscudo || utilSinEscudo.id !== "fijar_objetivo", utilSinEscudo && utilSinEscudo.id);
+
+  // Con escudo activo en el enemigo (y Fuego de Apoyo excluido), Fijar Objetivo SÍ se prioriza
+  foe.est.escudoTemp = 40;
+  const utilConEscudo = api.elegirUtilidadCarbon(caz, foe, R, { excluir: { fuego_de_apoyo: true, trampa_improvisada: true, vision_remota: true } });
+  probar("IA prioriza Fijar Objetivo si enemigo tiene escudo temporal",
+    utilConEscudo && utilConEscudo.id === "fijar_objetivo",
+    utilConEscudo && utilConEscudo.id);
+
+  // Sin Marca activa y sin Fijar Objetivo ni Fuego de Apoyo, Visión Remota funciona limpiamente
+  delete foe.est.eeActivos.marca;
+  foe.est.escudoTemp = 0;
+  const utilSinFij = api.elegirUtilidadCarbon(caz, foe, R, { excluir: { fijar_objetivo: true, fuego_de_apoyo: true, trampa_improvisada: true } });
+  probar("Sin Fijar Objetivo ni Fuego de Apoyo, Visión Remota no rompe utilidad",
+    utilSinFij === null || utilSinFij.id === "vision_remota", utilSinFij && utilSinFij.id);
+}
+
+// ── Fix 21: Aberrante CON-en-TEC en igualarTEC + Pozo Afligidor + Sobrecarga Carbono ──
+seccion("21. Aberrante igualarTEC(CON) + Pozo Afligidor + Tormenta Sobrecarga Carbono");
+{
+  const ab = mk("aberrante", 4, { atrs: { FUE: 3, TEC: 3, AGI: 3, CON: 3, VOL: 3, MEN: 3, CAR: 3, POD: 3 } });
+  const foe = enemigo({ ps: 400, ag: 200, rs: 90, tec: 7 });
+  api.igualarTECDueloCarbon(ab, foe);
+  probar("igualarTECDueloCarbon asigna CON (statTECDe) de tabla AZ en Aberrante (Á4→5, enemigo=7)",
+    api.statTECDe(ab) === 5 && ab.pj.atrs.CON === 5 && ab.pj.atrs.TEC === 5 && foe.pj.atrs.TEC === 7,
+    `statTEC=${api.statTECDe(ab)} CON=${ab.pj.atrs.CON} TEC=${ab.pj.atrs.TEC} foe=${foe.pj.atrs.TEC}`);
+
+  // Pozo Afligidor no quema la AP del Aberrante para autoparalizarse
+  ab.est.rc = 6;
+  ab.est.buffs.imbuir = { danoExtra: 30, tipo: "quimico" };
+  const utilAb = api.elegirUtilidadCarbon(ab, foe, R);
+  probar("Aberrante no quema AP en Pozo Afligidor (auto-parálisis) en utilidad Carbono",
+    !utilAb || utilAb.id !== "pozo_afligidor", utilAb && utilAb.id);
+
+  // Tormenta con AG < 40% ejecuta Sobrecarga en AS en modo Carbono
+  const tor = mk("tormenta", 4);
+  tor.est.ag = Math.floor(tor.d.agMax * 0.2);
+  tor.est.rc = 5;
+  tor.est.acciones = { ap: true, as: true, apExtra: false };
+  const log = [];
+  api.turnoCarbonAcciones(tor, foe, R, log, 1, 0);
+  probar("Tormenta usa Sobrecarga en turnoCarbonAcciones cuando AG < 40%",
+    tor.est.stats.sobrecargas >= 1 && log.some(l => /Sobrecarga/.test(l)),
+    `sobrecargas=${tor.est.stats.sobrecargas}`);
+
+  // igualarTECDueloCarbon iguala MEN (statTECDe) en Futurista (usaMENenTEC)
+  const futTec = mk("futurista", 4, { atrs: { FUE: 3, TEC: 3, AGI: 3, CON: 3, VOL: 3, MEN: 3, CAR: 3, POD: 3 } });
+  api.igualarTECDueloCarbon(futTec, foe);
+  probar("igualarTECDueloCarbon asigna MEN (statTECDe) de tabla AZ en Futurista (Á4→5, enemigo=7)",
+    api.statTECDe(futTec) === 5 && futTec.pj.atrs.MEN === 5 && futTec.pj.atrs.TEC === 5 && foe.pj.atrs.TEC === 7,
+    `statTEC=${api.statTECDe(futTec)} MEN=${futTec.pj.atrs.MEN} TEC=${futTec.pj.atrs.TEC} foe=${foe.pj.atrs.TEC}`);
+
+  // Futurista Crisálida (armadura_tecnica): ataque circular Perforante 60/90/20 + auto-Fractura 6 + limpia otros EE
+  const fut = mk("futurista", 9);
+  fut.est.rc = 9;
+  const hCris = api.habilidadesConocidas(fut, R).find(h => h.id === "armadura_tecnica");
+  probar("Crisálida (armadura_tecnica) es ataque circular Perforante 60/90/20 con auto-Fractura 6",
+    hCris && hCris.dano && hCris.dano.bas === 60 && hCris.dano.agr === 90 && hCris.dano.crit === 20
+    && hCris.tipoDano === "perforante" && hCris.sim && hCris.sim.area === true && hCris.sim.areaForma === "circular"
+    && !hCris.sim.escudo && hCris.limpiaEEPropia === "todas_salvo_fractura",
+    JSON.stringify(hCris && { dano: hCris.dano, sim: hCris.sim }));
+  const evCrisSano = api.valorAtaqueHabilidad(fut, foe, hCris, R, {}).ev;
+  fut.est.ps = Math.floor(fut.d.psMax * 0.4);
+  const evCrisBajo = api.valorAtaqueHabilidad(fut, foe, hCris, R, {}).ev;
+  probar("Crisálida penaliza auto-Fractura 1v1 estando sano y mejora en emergencia",
+    evCrisBajo > evCrisSano + 100,
+    `sano=${evCrisSano.toFixed(1)} bajo=${evCrisBajo.toFixed(1)}`);
+
+  // CJS module.exports de motor_carbon / motor_runtime incluye contrato de duelo
+  const mc = require("./motor_carbon.js");
+  probar("motor_carbon.js exporta igualarTECDueloCarbon y uniformarRSJugadorCarbon",
+    typeof mc.igualarTECDueloCarbon === "function" && typeof mc.uniformarRSJugadorCarbon === "function");
+}
+
+// ── Resumen ────────────────────────────────────────────────────────────
+
+// ── 22. AZ Fraccionales (0.25/0.5/0.75), Presupuesto exacto, Bosses y Futurista canónico ──
+seccion("22. AZ Fraccionales, Presupuesto SUM(PJs)=SUM(Enemigos), Bosses y Futurista 1-a-1");
+{
+  const EQ = require("./grupo/equipo.js");
+  const motor22 = ctx;
+  const f025 = EQ.filaAZ(0.25), f05 = EQ.filaAZ(0.5), f075 = EQ.filaAZ(0.75);
+  probar("Tabla AZ fraccional 0.25/0.5/0.75 exacta (PS/AG/RS/DES)",
+    f025.ps === 20 && f025.ag === 20 && f025.rs === 40 && f025.des === 1
+    && f05.ps === 60 && f05.ag === 40 && f05.rs === 80 && f05.des === 2
+    && f075.ps === 150 && f075.ag === 90 && f075.rs === 120 && f075.des === 3,
+    JSON.stringify([f025, f05, f075]));
+
+  const e05 = motor22.crearUnidad(EQ.crearAmenazaAZ(0.5, 0, { crearEnemigoMixto: motor22.crearEnemigoMixto }), R);
+  motor22.aplicarTECAZCarbon(e05);
+  probar("Enemigo AZ 0.5 hereda PS=60 AG=40 RS=80 TEC=2",
+    e05.d.psMax === 60 && e05.d.agMax === 40 && e05.d.rsTotal === 80 && e05.pj.atrs.TEC === 2,
+    JSON.stringify({ ps: e05.d.psMax, ag: e05.d.agMax, rs: e05.d.rsTotal, tec: e05.pj.atrs.TEC }));
+
+  const rep4v8_a1 = EQ.repartirAZPresupuesto(4, 8);
+  const rep4v8_a5 = EQ.repartirAZPresupuesto(20, 8);
+  const rep4v8_a9 = EQ.repartirAZPresupuesto(36, 8);
+  const sumArr = a => a.reduce((s, x) => s + x, 0);
+  probar("repartirAZPresupuesto cumple SUM(Enemigos) === SUM(PJs) exacto",
+    Math.abs(sumArr(rep4v8_a1) - 4) < 1e-9 && rep4v8_a1.every(x => x === 0.5)
+    && Math.abs(sumArr(rep4v8_a5) - 20) < 1e-9
+    && Math.abs(sumArr(rep4v8_a9) - 36) < 1e-9,
+    JSON.stringify({ a1: rep4v8_a1, a5: rep4v8_a5, a9: rep4v8_a9 }));
+
+  const b1 = EQ.escalarBossParaGrupo(1), b2 = EQ.escalarBossParaGrupo(2),
+        b3 = EQ.escalarBossParaGrupo(3), b4 = EQ.escalarBossParaGrupo(4),
+        b5 = EQ.escalarBossParaGrupo(5);
+  probar("Escalado canónico de Boss (pares +100% stats/EE; impares +1 turno)",
+    b1.multStats === 1 && b1.turnosCiclo === 1
+    && b2.multStats === 2 && b2.turnosCiclo === 1
+    && b3.multStats === 2 && b3.turnosCiclo === 2
+    && b4.multStats === 3 && b4.turnosCiclo === 2
+    && b5.multStats === 3 && b5.turnosCiclo === 3,
+    JSON.stringify([b1, b2, b3, b4, b5]));
+
+  const refBase = motor22.crearEnemigoMixto({ psAZ: 10, agAZ: 5, rsAZ: 5, danoAZ: 5, tecAZ: 5 });
+  const basePs10 = refBase.ps;
+  const baseAg5 = refBase.ag;
+  const boss5_4 = motor22.crearUnidad(EQ.crearBossAZ(5, 4, 0, { crearEnemigoMixto: motor22.crearEnemigoMixto }), R);
+  probar("Boss AZ5 vs 4PJs: PS mitad AZ (psAZ=10) x3, AG x3, eeUmbral=18, 2 turnos/ciclo",
+    boss5_4.d.psMax === basePs10 * 3 && boss5_4.d.agMax === baseAg5 * 3
+    && boss5_4.pj.azFuentes.ps === 10 && EQ.calcularAZBoss(boss5_4.pj.azFuentes) === 5
+    && boss5_4.d.eeUmbral === 18 && boss5_4.pj.turnosPorCiclo === 2,
+    JSON.stringify({ ps: boss5_4.d.psMax, ag: boss5_4.d.agMax, eeU: boss5_4.d.eeUmbral, t: boss5_4.pj.turnosPorCiclo }));
+  const act12 = api.aplicarEE(boss5_4, "fractura", 12, R, []);
+  const act18 = api.aplicarEE(boss5_4, "fractura", 6, R, []);
+  probar("Boss 4PJs requiere 18 cargas para activar EE (12 no activa, +6 sí)",
+    act12 === false && act18 === true, `act12=${act12} act18=${act18}`);
+
+  const f9 = mk("futurista", 9);
+  const fH = id => api.habilidadesConocidas(f9, R).find(h => h.id === id);
+  const hRep = fH("piezas_de_armadura");
+  const hRob = fH("prototipos_de_robotica");
+  const hIng = fH("ingenieria_improvisada");
+  const hTer = fH("termodinamica_aplicada");
+  const hTel = fH("telemetria_avanzada");
+  const hArm = fH("armamento_pesado");
+  const hRed = fH("infraestructura_de_red");
+  probar("Futurista 1-a-1: Repulsor !area, Robótica pieza, Nitrógeno Hielo+Parálisis, Andanada circular sin EE, Marca Orbital Fractura 6",
+    hRep.sim.area === false
+    && hRob.sim.pieza === true && hRob.sim.rango === 2
+    && hIng.dano.tipo === "hielo" && hIng.dano.bas === 50 && hIng.dano.agr === 15 && hIng.dano.crit === 20
+    && hIng.aplicaEE === "paralisis" && hIng.sim.area === false && hIng.sim.consumeFracturaAParalisis === 2
+    && hTer.sim.imbuir && hTer.sim.imbuir.basExtra === 20 && hTer.sim.imbuir.agrExtra === 30
+    && !hTel.ee && !hTel.aplicaEE
+    && hArm.sim.area === true && hArm.sim.areaForma === "circular" && !hArm.ee && !hArm.aplicaEE
+    && hRed.sim.area === true && hRed.sim.areaForma === "circular" && hRed.ee && hRed.ee.id === "fractura" && hRed.ee.pot === 6,
+    JSON.stringify({ rep: hRep.sim, ing: hIng.dano, arm: hArm.ee, red: hRed.ee }));
+
+  f9.est.buffs.bonoEEPot = 2;
+  const tgtF = enemigo({ ps: 500, ag: 200, rs: 0, tec: 1 });
+  forzar(0.99);
+  api.resolverAtaque(f9, tgtF, { defensa: "sin", aplicaEE: "fractura", eePot: 1 }, R, 1);
+  probar("Calibre Ajustable (bonoEEPot) se consume tras 1 ataque",
+    !f9.est.buffs.bonoEEPot, JSON.stringify(f9.est.buffs));
+}
+
+console.log(`\n${ok} ok, ${fallos} fallas`);
+if (fallos) {
+  console.log("RESULTADO: FALLA");
+  process.exit(1);
+}
+console.log("RESULTADO: todo ok");

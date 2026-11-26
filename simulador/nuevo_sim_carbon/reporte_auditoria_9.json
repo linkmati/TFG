@@ -1,0 +1,1562 @@
+{
+  "meta": {
+    "titulo": "Auditoría 0.14 — 9 clases (baseline vs carbono)",
+    "generado": "2026-11-26T16:26:10.915Z",
+    "documento": "/Users/matiasbay/Documents/ProyectosLearn/TFG/design/Classes 0.14.md",
+    "pesos": {
+      "contrato": 0.3,
+      "fidelidad": 0.4,
+      "runtime": 0.3
+    },
+    "formula": "notaGlobal = 0.30*contrato + 0.40*fidelidad + 0.30*runtime (cada dimensión 0-10)",
+    "fuentes": {
+      "baseline": {
+        "datos": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/datos.js",
+        "motor": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/motor.js",
+        "hab9": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/habilidades_9.js"
+      },
+      "carbon": {
+        "datos": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/datos.js",
+        "motor": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/motor_carbon.js",
+        "hab9": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/habilidades_9_carbon.js",
+        "habBase": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/habilidades_9.js"
+      }
+    }
+  },
+  "doc": {
+    "archivo": "/Users/matiasbay/Documents/ProyectosLearn/TFG/design/Classes 0.14.md",
+    "clases": 9,
+    "entradas": 149,
+    "habilidadesYTransformaciones": 97,
+    "rasgos": 52,
+    "incidencias": [
+      "guardian: doc 13 habilidades/transformaciones + 3 rasgos",
+      "destructor: doc 9 habilidades/transformaciones + 6 rasgos",
+      "cazador: doc 7 habilidades/transformaciones + 9 rasgos",
+      "cronomante: doc 13 habilidades/transformaciones + 4 rasgos",
+      "futurista: doc 13 habilidades/transformaciones + 4 rasgos",
+      "chaman: doc 9 habilidades/transformaciones + 8 rasgos",
+      "segador: doc 12 habilidades/transformaciones + 6 rasgos",
+      "aberrante: doc 11 habilidades/transformaciones + 6 rasgos",
+      "velocista: doc 10 habilidades/transformaciones + 6 rasgos"
+    ]
+  },
+  "baseline": {
+    "notaGlobal": 7.41,
+    "dimensiones": {
+      "contrato": {
+        "nota": 9.99,
+        "pass": 1649,
+        "fail": 1,
+        "total": 1650,
+        "fallos": [
+          {
+            "check": "t3.aberrante",
+            "detalle": "T3=0"
+          }
+        ],
+        "conteos": {
+          "habilidades": 97,
+          "pasivas": 52,
+          "total": 149
+        },
+        "validacion": [],
+        "aliasNormalizados": {
+          "vulnerabilidad": 2,
+          "invocacion": 2
+        }
+      },
+      "fidelidad": {
+        "nota": 7.8,
+        "pass": 368,
+        "fail": 104,
+        "total": 472,
+        "fallos": [
+          {
+            "check": "fidelidad.ee.cazador/fijar_objetivo",
+            "detalle": "aplicaEE=undefined"
+          },
+          {
+            "check": "fidelidad.accion.cazador/vision_remota",
+            "detalle": "doc=AS coste={\"as\":1,\"rc\":1,\"ap\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.accion.cazador/fuego_de_apoyo",
+            "detalle": "doc=AS coste={\"as\":1,\"rc\":3,\"ap\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.tier.cazador/precision_sobrehumana",
+            "detalle": "doc=nativa kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.cazador/maestro_de_dagas",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.cazador/arsenal_andante",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.cazador/marca_del_cazador",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.cazador/reflejos_de_cazador",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.cazador/refuerzo_balistico",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.cazador/refuerzo_de_tirador",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.cazador/flanco_debil",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.cazador/ojo_de_rapaz",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.imbuido.destructor/golpe_devastador",
+            "detalle": "dano={\"tipo\":\"perforante\",\"bas\":30,\"agr\":45,\"crit\":60} imbuir=undefined"
+          },
+          {
+            "check": "fidelidad.trigger.destructor/rabia_descontrolada",
+            "detalle": "doc=al_quedar_expuesto kit=undefined"
+          },
+          {
+            "check": "fidelidad.rabia.destructor/rabia_descontrolada",
+            "detalle": "sim=undefined"
+          },
+          {
+            "check": "fidelidad.accion.destructor/pisoton_sismico",
+            "detalle": "doc=AP coste={\"ap\":1,\"rc\":3,\"as\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.accion.destructor/golpe_brutal",
+            "detalle": "doc=AP coste={\"ap\":1,\"rc\":[4,6],\"as\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.rc.destructor/golpe_brutal",
+            "detalle": "doc=3-3 kit=[4,6]"
+          },
+          {
+            "check": "fidelidad.tier.destructor/demoledor",
+            "detalle": "doc=nativa kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.destructor/imparable",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.destructor/quebradizo",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.destructor/artesano_de_la_destruccion",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.destructor/ricochet",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.destructor/ira_acumulada",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.imbuido.guardian/golpe_del_juicio",
+            "detalle": "dano={\"tipo\":\"arcano\",\"bas\":30,\"agr\":45,\"crit\":60} imbuir=undefined"
+          },
+          {
+            "check": "fidelidad.accion.guardian/omnipresencia",
+            "detalle": "doc=AS coste={\"as\":1,\"rc\":3,\"ap\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.accion.guardian/via_crucis",
+            "detalle": "doc=AP coste={\"ap\":1,\"rc\":3,\"as\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.accion.guardian/el_sandwich_de_la_doble_muerte_de_historias_corrientes",
+            "detalle": "doc=AP coste={\"ap\":1,\"rc\":3,\"as\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.accion.guardian/dies_irae",
+            "detalle": "doc=AP coste={\"ap\":1,\"rc\":6,\"as\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.accion.guardian/santuario",
+            "detalle": "doc=AP coste={\"ap\":1,\"rc\":6,\"as\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.tier.guardian/aureola",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.guardian/halo",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.guardian/providencia",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.accion.cronomante/bucle_de_epoca",
+            "detalle": "doc=AS coste={\"as\":1,\"rc\":1,\"ap\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.accion.cronomante/aceleracion",
+            "detalle": "doc=AP coste={\"ap\":1,\"rc\":1,\"as\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.accion.cronomante/crescendo",
+            "detalle": "doc=AP coste={\"ap\":1,\"rc\":1,\"as\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.accion.cronomante/ajuste_de_agujas",
+            "detalle": "doc=AS coste={\"as\":1,\"rc\":1,\"ap\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.accion.cronomante/reverberacion",
+            "detalle": "doc=AS coste={\"as\":1,\"rc\":0,\"ap\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.rc.cronomante/reverberacion",
+            "detalle": "doc=3-3 kit=0"
+          },
+          {
+            "check": "fidelidad.accion.cronomante/reloj_de_bolsillo",
+            "detalle": "doc=AP coste={\"ap\":2,\"rc\":3,\"as\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.accion.cronomante/pausa",
+            "detalle": "doc=AS coste={\"ap\":1,\"as\":1,\"rc\":3,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.ee.cronomante/pausa",
+            "detalle": "ee.pot=1"
+          },
+          {
+            "check": "fidelidad.trigger.cronomante/pausa",
+            "detalle": "doc=al_aplicar_paralisis kit=undefined"
+          },
+          {
+            "check": "fidelidad.accion.cronomante/solsticio",
+            "detalle": "doc=AS coste={\"as\":1,\"rc\":6,\"ap\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.tier.cronomante/estasis",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.cronomante/fisura",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.cronomante/fundicion_temporal",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.cronomante/tempo",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.imbuido.futurista/termodinamica_aplicada",
+            "detalle": "dano={\"tipo\":\"contundente\",\"bas\":30,\"agr\":45,\"crit\":60} imbuir=undefined"
+          },
+          {
+            "check": "fidelidad.accion.futurista/implantes_biotecnologicos",
+            "detalle": "doc=AP coste={\"ap\":1,\"rc\":3,\"as\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.utilidad.futurista/implantes_biotecnologicos",
+            "detalle": "dano={\"tipo\":\"verdadero\",\"plano\":120}"
+          },
+          {
+            "check": "fidelidad.ee.futurista/implantes_biotecnologicos",
+            "detalle": "aplicaEE enemigo espurio: fractura"
+          },
+          {
+            "check": "fidelidad.ee.futurista/armadura_tecnica",
+            "detalle": "ees=null"
+          },
+          {
+            "check": "fidelidad.tier.futurista/armadura_dermica",
+            "detalle": "doc=nativa kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.futurista/adaptacion_refinada",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.futurista/adaptacion_absoluta",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.futurista/prototipo_inestable",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.accion.chaman/camada",
+            "detalle": "doc=AP coste={\"ap\":1,\"rc\":3,\"as\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.accion.chaman/gran_espiritu",
+            "detalle": "doc=AP coste={\"ap\":1,\"rc\":6,\"as\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.tier.chaman/tandem",
+            "detalle": "doc=nativa kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.chaman/extension_espiritual",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.chaman/transfusion_animica",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.chaman/sinergia",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.chaman/pneuma",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.chaman/elementalismo",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.chaman/transposicion",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.chaman/apoyo_efectivo",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.utilidad.segador/sembrado",
+            "detalle": "dano={\"tipo\":\"quimico\",\"bas\":30,\"agr\":45,\"crit\":60}"
+          },
+          {
+            "check": "fidelidad.imbuido.segador/filo_mortuorio",
+            "detalle": "dano={\"tipo\":\"quimico\",\"bas\":30,\"agr\":45,\"crit\":60} imbuir=undefined"
+          },
+          {
+            "check": "fidelidad.accion.segador/vendaval",
+            "detalle": "doc=AP coste={\"ap\":1,\"rc\":1,\"as\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.accion.segador/nigromancia",
+            "detalle": "doc=AS coste={\"as\":1,\"rc\":3,\"ap\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.accion.segador/transmigracion_del_alma",
+            "detalle": "doc=AP coste={\"ap\":1,\"rc\":6,\"as\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.tier.segador/corte_del_segador",
+            "detalle": "doc=nativa kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.segador/hambre_espectral",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.segador/almud",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.segador/cosecha_circular",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.segador/necropolis",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.segador/psicopompo",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.accion.aberrante/pozo_aberrante",
+            "detalle": "doc=AS coste={\"as\":1,\"rc\":1,\"ap\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.accion.aberrante/depredacion",
+            "detalle": "doc=AP coste={\"ap\":1,\"rc\":1,\"as\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.imbuido.aberrante/garras_terribles",
+            "detalle": "dano={\"tipo\":\"quimico\",\"bas\":30,\"agr\":45,\"crit\":60} imbuir=undefined"
+          },
+          {
+            "check": "fidelidad.ee.aberrante/garras_terribles",
+            "detalle": "aplicaEE=undefined"
+          },
+          {
+            "check": "fidelidad.accion.aberrante/pozo_protector",
+            "detalle": "doc=AS coste={\"as\":1,\"rc\":1,\"ap\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.accion.aberrante/pozo_afligidor",
+            "detalle": "doc=AP coste={\"ap\":1,\"rc\":1,\"as\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.ee.aberrante/pozo_afligidor",
+            "detalle": "ees=null"
+          },
+          {
+            "check": "fidelidad.ee.aberrante/aberrante_ii_7",
+            "detalle": "aplicaEE=undefined"
+          },
+          {
+            "check": "fidelidad.tier.aberrante/tsunami",
+            "detalle": "doc=t3 kit=t2"
+          },
+          {
+            "check": "fidelidad.accion.aberrante/tsunami",
+            "detalle": "doc=AP coste={\"ap\":1,\"rc\":6,\"as\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.utilidad.aberrante/tsunami",
+            "detalle": "dano={\"tipo\":\"contundente\",\"plano\":30}"
+          },
+          {
+            "check": "fidelidad.ee.aberrante/tsunami",
+            "detalle": "limpiaEEPropia=undefined"
+          },
+          {
+            "check": "fidelidad.tier.aberrante/calamidad",
+            "detalle": "doc=t3 kit=t2"
+          },
+          {
+            "check": "fidelidad.tier.aberrante/tentaculos",
+            "detalle": "doc=nativa kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.aberrante/pozo_de_manos",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.aberrante/contagio",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.aberrante/rastro_aterrador",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.aberrante/inmersion",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.aberrante/forma_monstruosa",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.accion.velocista/tiempo_en_una_botella",
+            "detalle": "doc=AS coste={\"as\":1,\"rc\":6,\"ap\":1,\"alternativa\":true}"
+          },
+          {
+            "check": "fidelidad.tier.velocista/vibracion",
+            "detalle": "doc=nativa kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.velocista/hiperactividad",
+            "detalle": "doc=t1 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.velocista/elegancia",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.velocista/juego_de_pies",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.velocista/celeridad_imposible",
+            "detalle": "doc=t2 kit=undefined"
+          },
+          {
+            "check": "fidelidad.tier.velocista/c_c_c_combo_breaker",
+            "detalle": "doc=t2 kit=undefined"
+          }
+        ],
+        "ancladas": 149,
+        "sinAncla": 0
+      },
+      "runtime": {
+        "nota": 4.3,
+        "pass": 64,
+        "fail": 85,
+        "total": 149,
+        "fallos": [
+          {
+            "check": "runtime.cazador/vision_remota",
+            "detalle": "AP espurio para AS-only"
+          },
+          {
+            "check": "runtime.cazador/fuego_de_apoyo",
+            "detalle": "AP espurio para AS-only"
+          },
+          {
+            "check": "runtime.cazador/precision_sobrehumana",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.cazador/maestro_de_dagas",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.cazador/arsenal_andante",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.cazador/marca_del_cazador",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.cazador/refuerzo_balistico",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.cazador/refuerzo_de_tirador",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.cazador/flanco_debil",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.cazador/ojo_de_rapaz",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.destructor/golpe_devastador",
+            "detalle": "imbuir no ejecutable; ataque standalone en vez de imbuido"
+          },
+          {
+            "check": "runtime.destructor/pisoton_sismico",
+            "detalle": "AS espurio para AP-only"
+          },
+          {
+            "check": "runtime.destructor/golpe_brutal",
+            "detalle": "AS espurio para AP-only"
+          },
+          {
+            "check": "runtime.destructor/ultimatum",
+            "detalle": "AP+AS no exigidas por el motor"
+          },
+          {
+            "check": "runtime.destructor/demoledor",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.destructor/imparable",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.destructor/quebradizo",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.destructor/artesano_de_la_destruccion",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.destructor/ricochet",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.destructor/ira_acumulada",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.guardian/golpe_del_juicio",
+            "detalle": "imbuir no ejecutable; ataque standalone en vez de imbuido"
+          },
+          {
+            "check": "runtime.guardian/omnipresencia",
+            "detalle": "AP espurio para AS-only"
+          },
+          {
+            "check": "runtime.guardian/via_crucis",
+            "detalle": "AS espurio para AP-only"
+          },
+          {
+            "check": "runtime.guardian/el_sandwich_de_la_doble_muerte_de_historias_corrientes",
+            "detalle": "AS espurio para AP-only"
+          },
+          {
+            "check": "runtime.guardian/dies_irae",
+            "detalle": "AS espurio para AP-only"
+          },
+          {
+            "check": "runtime.guardian/santuario",
+            "detalle": "AS espurio para AP-only"
+          },
+          {
+            "check": "runtime.guardian/aureola",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.guardian/halo",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.guardian/providencia",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.cronomante/bucle_de_epoca",
+            "detalle": "AP espurio para AS-only"
+          },
+          {
+            "check": "runtime.cronomante/aceleracion",
+            "detalle": "AS espurio para AP-only"
+          },
+          {
+            "check": "runtime.cronomante/crescendo",
+            "detalle": "AS espurio para AP-only"
+          },
+          {
+            "check": "runtime.cronomante/ajuste_de_agujas",
+            "detalle": "AP espurio para AS-only"
+          },
+          {
+            "check": "runtime.cronomante/reverberacion",
+            "detalle": "AP espurio para AS-only"
+          },
+          {
+            "check": "runtime.cronomante/reloj_de_bolsillo",
+            "detalle": "AS espurio para AP-only"
+          },
+          {
+            "check": "runtime.cronomante/pausa",
+            "detalle": "AP espurio para AS-only"
+          },
+          {
+            "check": "runtime.cronomante/solsticio",
+            "detalle": "AP espurio para AS-only"
+          },
+          {
+            "check": "runtime.cronomante/estasis",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.cronomante/fisura",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.cronomante/fundicion_temporal",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.cronomante/tempo",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.futurista/termodinamica_aplicada",
+            "detalle": "imbuir no ejecutable; ataque standalone en vez de imbuido"
+          },
+          {
+            "check": "runtime.futurista/implantes_biotecnologicos",
+            "detalle": "AS espurio para AP-only; ataque fantasma en utilidad"
+          },
+          {
+            "check": "runtime.futurista/armadura_dermica",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.futurista/adaptacion_refinada",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.futurista/adaptacion_absoluta",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.futurista/prototipo_inestable",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.chaman/camada",
+            "detalle": "AS espurio para AP-only"
+          },
+          {
+            "check": "runtime.chaman/gran_espiritu",
+            "detalle": "AS espurio para AP-only"
+          },
+          {
+            "check": "runtime.chaman/tandem",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.chaman/transfusion_animica",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.chaman/sinergia",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.chaman/pneuma",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.chaman/elementalismo",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.chaman/transposicion",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.segador/sembrado",
+            "detalle": "ataque fantasma en utilidad"
+          },
+          {
+            "check": "runtime.segador/filo_mortuorio",
+            "detalle": "imbuir no ejecutable; ataque standalone en vez de imbuido"
+          },
+          {
+            "check": "runtime.segador/vendaval",
+            "detalle": "AS espurio para AP-only"
+          },
+          {
+            "check": "runtime.segador/nigromancia",
+            "detalle": "AP espurio para AS-only"
+          },
+          {
+            "check": "runtime.segador/transmigracion_del_alma",
+            "detalle": "AS espurio para AP-only"
+          },
+          {
+            "check": "runtime.segador/dia_del_juicio",
+            "detalle": "AP+AS no exigidas por el motor"
+          },
+          {
+            "check": "runtime.segador/corte_del_segador",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.segador/hambre_espectral",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.segador/almud",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.segador/cosecha_circular",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.segador/psicopompo",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.aberrante/pozo_aberrante",
+            "detalle": "AP espurio para AS-only"
+          },
+          {
+            "check": "runtime.aberrante/depredacion",
+            "detalle": "AS espurio para AP-only"
+          },
+          {
+            "check": "runtime.aberrante/garras_terribles",
+            "detalle": "imbuir no ejecutable; ataque standalone en vez de imbuido"
+          },
+          {
+            "check": "runtime.aberrante/pozo_protector",
+            "detalle": "AP espurio para AS-only"
+          },
+          {
+            "check": "runtime.aberrante/pozo_afligidor",
+            "detalle": "AS espurio para AP-only"
+          },
+          {
+            "check": "runtime.aberrante/tsunami",
+            "detalle": "AS espurio para AP-only; ataque fantasma en utilidad; utilidad sin hook ejecutable"
+          },
+          {
+            "check": "runtime.aberrante/calamidad",
+            "detalle": "AP+AS no exigidas por el motor"
+          },
+          {
+            "check": "runtime.aberrante/tentaculos",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.aberrante/pozo_de_manos",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.aberrante/contagio",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.aberrante/inmersion",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.aberrante/forma_monstruosa",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.velocista/tiempo_en_una_botella",
+            "detalle": "AP espurio para AS-only"
+          },
+          {
+            "check": "runtime.velocista/vibracion",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.velocista/hiperactividad",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.velocista/elegancia",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.velocista/juego_de_pies",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.velocista/celeridad_imposible",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.velocista/c_c_c_combo_breaker",
+            "detalle": "rasgo sin hook vivo"
+          }
+        ],
+        "capacidades": {
+          "fuente": "motor.js (detección estática)",
+          "costes": {
+            "ap": true,
+            "as": true,
+            "alternativa": false,
+            "rc": true,
+            "requiereAPyAS": false
+          },
+          "dano": true,
+          "danoVerdadero": true,
+          "sim": {
+            "area": true,
+            "escudo": false,
+            "curacion": false,
+            "imbuir": false,
+            "limpiaEEPropia": false,
+            "ees": false,
+            "invocacion": false,
+            "terror": false,
+            "reaccion": false,
+            "potenciable": false,
+            "rango": false,
+            "derribo": false,
+            "inmoviliza": false,
+            "proficiencia": true,
+            "critUmbralMenos": false,
+            "marcaEnCritico": false,
+            "bonoIniciativa": false
+          },
+          "ee": {
+            "aplicaEE": true,
+            "ee": true,
+            "ees": false,
+            "limpiaEEPropia": false
+          },
+          "rasgos": {
+            "proficiencia": true,
+            "critUmbralMenos": false,
+            "marcaEnCritico": false,
+            "bonoIniciativa": false
+          },
+          "triggers": [
+            "esquivar_cac",
+            "aturdir",
+            "aturdir_paralizar_exponer",
+            "impacto_electrico_aturdido",
+            "instantaneo"
+          ]
+        }
+      }
+    },
+    "conteos": {
+      "habilidades": 97,
+      "pasivas": 52,
+      "total": 149
+    },
+    "validacion": {
+      "errores": [],
+      "total": 0
+    },
+    "fuentes": {
+      "datos": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/datos.js",
+      "motor": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/motor.js",
+      "hab9": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/habilidades_9.js"
+    },
+    "cargas": {
+      "ok": [
+        "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/datos.js",
+        "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/habilidades_9.js",
+        "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/motor.js"
+      ],
+      "errores": []
+    },
+    "parches": 0,
+    "parchesMuestra": [],
+    "capacidades": {
+      "fuente": "motor.js (detección estática)",
+      "costes": {
+        "ap": true,
+        "as": true,
+        "alternativa": false,
+        "rc": true,
+        "requiereAPyAS": false
+      },
+      "dano": true,
+      "danoVerdadero": true,
+      "sim": {
+        "area": true,
+        "escudo": false,
+        "curacion": false,
+        "imbuir": false,
+        "limpiaEEPropia": false,
+        "ees": false,
+        "invocacion": false,
+        "terror": false,
+        "reaccion": false,
+        "potenciable": false,
+        "rango": false,
+        "derribo": false,
+        "inmoviliza": false,
+        "proficiencia": true,
+        "critUmbralMenos": false,
+        "marcaEnCritico": false,
+        "bonoIniciativa": false
+      },
+      "ee": {
+        "aplicaEE": true,
+        "ee": true,
+        "ees": false,
+        "limpiaEEPropia": false
+      },
+      "rasgos": {
+        "proficiencia": true,
+        "critUmbralMenos": false,
+        "marcaEnCritico": false,
+        "bonoIniciativa": false
+      },
+      "triggers": [
+        "esquivar_cac",
+        "aturdir",
+        "aturdir_paralizar_exponer",
+        "impacto_electrico_aturdido",
+        "instantaneo"
+      ]
+    }
+  },
+  "carbon": {
+    "notaGlobal": 9.68,
+    "dimensiones": {
+      "contrato": {
+        "nota": 10,
+        "pass": 1687,
+        "fail": 0,
+        "total": 1687,
+        "fallos": [],
+        "conteos": {
+          "habilidades": 97,
+          "pasivas": 52,
+          "total": 149
+        },
+        "validacion": [],
+        "aliasNormalizados": {
+          "vulnerabilidad": 2,
+          "invocacion": 2
+        }
+      },
+      "fidelidad": {
+        "nota": 10,
+        "pass": 472,
+        "fail": 0,
+        "total": 472,
+        "fallos": [],
+        "ancladas": 149,
+        "sinAncla": 0
+      },
+      "runtime": {
+        "nota": 8.93,
+        "pass": 133,
+        "fail": 16,
+        "total": 149,
+        "fallos": [
+          {
+            "check": "runtime.cazador/maestro_de_dagas",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.cazador/refuerzo_balistico",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.cazador/flanco_debil",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.destructor/demoledor",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.destructor/quebradizo",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.destructor/artesano_de_la_destruccion",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.destructor/ricochet",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.futurista/prototipo_inestable",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.chaman/pneuma",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.chaman/elementalismo",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.chaman/transposicion",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.segador/corte_del_segador",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.segador/cosecha_circular",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.aberrante/pozo_de_manos",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.aberrante/forma_monstruosa",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.velocista/celeridad_imposible",
+            "detalle": "rasgo sin hook vivo"
+          }
+        ],
+        "capacidades": {
+          "fuente": "habilidades_9_carbon.js (contrato declarativo para motor_carbon)",
+          "costes": {
+            "ap": true,
+            "as": true,
+            "alternativa": true,
+            "rc": true,
+            "requiereAPyAS": true
+          },
+          "dano": true,
+          "danoVerdadero": true,
+          "sim": {
+            "area": true,
+            "escudo": true,
+            "curacion": true,
+            "imbuir": true,
+            "limpiaEEPropia": true,
+            "ees": true,
+            "invocacion": true,
+            "terror": true,
+            "reaccion": true,
+            "potenciable": true,
+            "rango": true,
+            "derribo": true,
+            "inmoviliza": true,
+            "proficiencia": true,
+            "critUmbralMenos": true,
+            "marcaEnCritico": true,
+            "bonoIniciativa": true,
+            "inmunidad": true,
+            "ventajaDef": true,
+            "destruyeInmunidad": true,
+            "haloRC": true,
+            "iraPorImpacto": true,
+            "inmuneDerribo": true,
+            "ojoDeRapaz": true,
+            "refuerzoTirador": true,
+            "tempoPar": true,
+            "fisuraParalisis": true,
+            "fundicionTemporal": true,
+            "bonoRS": true,
+            "tandemFamiliar": true,
+            "sinergiaFamiliar": true,
+            "transfusionAnimica": true,
+            "curaPorTerror": true,
+            "psicopompo": true,
+            "necropolis": true,
+            "desarmadoQuimicoCON": true,
+            "contagio": true,
+            "comboVentaja": true,
+            "extraMaxAA": true,
+            "descuentoAPExtra": true,
+            "vibracionAG": true,
+            "ignoraEscudo": true,
+            "ignoraEscudoSoloMarca": true,
+            "rompeEscudo": true,
+            "rompeEscudoPropio": true,
+            "almas": true,
+            "consumeAlmasBono": true,
+            "danoVerdaderoPorAlma": true,
+            "regenRCMax": true,
+            "usaCONenTEC": true,
+            "usaMENenTEC": true,
+            "slots": true,
+            "pieza": true,
+            "piezaCambio": true,
+            "inmunidadInicioTurno": true,
+            "almasPorMuerte": true,
+            "ignoraEscudoProximo": true,
+            "volCheck": true,
+            "provoca": true,
+            "requiereVuelo": true,
+            "consumeVuelo": true,
+            "danoSiFallaVol": true,
+            "curacionSiAP": true,
+            "contadorIniciativa": true,
+            "iniciativaEnemiga": true,
+            "prorrogaEE": true,
+            "bucleEpoca": true,
+            "reverberacion": true,
+            "solsticio": true,
+            "anulaTurno": true,
+            "accionASExtra": true,
+            "bonoEEPot": true,
+            "anacronismo": true
+          },
+          "ee": {
+            "aplicaEE": true,
+            "ee": true,
+            "ees": true,
+            "limpiaEEPropia": true
+          },
+          "triggers": [
+            "esquivar_cac",
+            "aturdir",
+            "aturdir_paralizar_exponer",
+            "impacto_electrico_aturdido",
+            "instantaneo",
+            "esquivar",
+            "al_quedar_expuesto",
+            "al_aplicar_paralisis"
+          ],
+          "rasgos": {
+            "critUmbralMenos": true,
+            "marcaEnCritico": true,
+            "bonoIniciativa": true,
+            "proficiencia": true,
+            "haloRC": true,
+            "iraPorImpacto": true,
+            "inmuneDerribo": true,
+            "ojoDeRapaz": true,
+            "refuerzoTirador": true,
+            "tempoPar": true,
+            "fisuraParalisis": true,
+            "fundicionTemporal": true,
+            "bonoRS": true,
+            "tandemFamiliar": true,
+            "sinergiaFamiliar": true,
+            "transfusionAnimica": true,
+            "curaPorTerror": true,
+            "psicopompo": true,
+            "necropolis": true,
+            "desarmadoQuimicoCON": true,
+            "contagio": true,
+            "comboVentaja": true,
+            "extraMaxAA": true,
+            "descuentoAPExtra": true,
+            "vibracionAG": true,
+            "regenRCMax": true,
+            "usaCONenTEC": true,
+            "usaMENenTEC": true,
+            "slots": true,
+            "pieza": true,
+            "piezaCambio": true,
+            "inmunidadInicioTurno": true,
+            "almasPorMuerte": true,
+            "ignoraEscudoProximo": true,
+            "volCheck": true,
+            "provoca": true,
+            "requiereVuelo": true,
+            "consumeVuelo": true,
+            "danoSiFallaVol": true,
+            "curacionSiAP": true,
+            "contadorIniciativa": true,
+            "iniciativaEnemiga": true,
+            "prorrogaEE": true,
+            "bucleEpoca": true,
+            "reverberacion": true,
+            "solsticio": true,
+            "anulaTurno": true,
+            "accionASExtra": true,
+            "bonoEEPot": true,
+            "anacronismo": true
+          }
+        }
+      }
+    },
+    "conteos": {
+      "habilidades": 97,
+      "pasivas": 52,
+      "total": 149
+    },
+    "validacion": {
+      "errores": [],
+      "total": 0
+    },
+    "fuentes": {
+      "datos": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/datos.js",
+      "motor": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/motor_carbon.js",
+      "hab9": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/habilidades_9_carbon.js",
+      "habBase": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/habilidades_9.js"
+    },
+    "cargas": {
+      "ok": [
+        "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/datos.js",
+        "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/habilidades_9.js",
+        "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/habilidades_9_carbon.js",
+        "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/motor_carbon.js"
+      ],
+      "errores": []
+    },
+    "parches": 283,
+    "parchesMuestra": [
+      {
+        "clase": "aberrante",
+        "id": "tsunami",
+        "campo": "cat",
+        "antes": "t2",
+        "despues": "t3",
+        "motivo": "Classes 0.14.md ubica TSUNAMI bajo PODER 6 (Tier III); el kit lo tenía en T2.",
+        "fuenteLinea": 1549
+      },
+      {
+        "clase": "aberrante",
+        "id": "calamidad",
+        "campo": "cat",
+        "antes": "t2",
+        "despues": "t3",
+        "motivo": "Classes 0.14.md ubica CALAMIDAD bajo PODER 6 (Tier III); el kit lo tenía en T2.",
+        "fuenteLinea": 1557
+      },
+      {
+        "clase": "aberrante",
+        "id": "aberrante_ii_7",
+        "campo": "nombre",
+        "antes": "Aberrante II 7",
+        "despues": "Erupción Aberrante (II-7 s/nombre en doc)",
+        "motivo": "El documento no da nombre a la habilidad II-7; se conserva el id por estabilidad y se rotula descriptivamente.",
+        "fuenteLinea": 1514
+      },
+      {
+        "clase": "aberrante",
+        "id": "aberrante_ii_7",
+        "campo": "aplicaEE",
+        "antes": null,
+        "despues": "paralisis",
+        "motivo": "La entrada placeholder no declaraba la firma EE que el contrato exige para una habilidad activa.",
+        "fuenteLinea": 1514
+      },
+      {
+        "clase": "aberrante",
+        "id": "aberrante_ii_7",
+        "campo": "ee",
+        "antes": null,
+        "despues": {
+          "id": "paralisis",
+          "pot": 1
+        },
+        "motivo": "Firma EE explícita para el placeholder II-7.",
+        "fuenteLinea": 1514
+      },
+      {
+        "clase": "aberrante",
+        "id": "aberrante_ii_7",
+        "campo": "sim",
+        "antes": {
+          "area": true
+        },
+        "despues": {
+          "area": true
+        },
+        "motivo": "El placeholder II-7 es un ataque en área (II-7 del doc).",
+        "fuenteLinea": 1514
+      },
+      {
+        "clase": "velocista",
+        "id": "finisher",
+        "campo": "coste",
+        "antes": {
+          "ap": 1,
+          "as": 1,
+          "rc": 6,
+          "alternativa": true
+        },
+        "despues": {
+          "ap": 1,
+          "as": 1,
+          "alternativa": false,
+          "rc": 6
+        },
+        "motivo": "Classes 0.14.md: FINISHER exige AP + AS y 6 RC (no es alternativa AP/AS).",
+        "fuenteLinea": 1672
+      },
+      {
+        "clase": "cronomante",
+        "id": "reverberacion",
+        "campo": "coste",
+        "antes": {
+          "as": 1,
+          "rc": 0,
+          "ap": 1,
+          "alternativa": true
+        },
+        "despues": {
+          "as": 1,
+          "rc": 3
+        },
+        "motivo": "Classes 0.14.md: REVERBERACIÓN es AS o reacción, 3 RC (sin AP ni alternativa).",
+        "fuenteLinea": 617
+      }
+    ],
+    "capacidades": {
+      "fuente": "habilidades_9_carbon.js (contrato declarativo para motor_carbon)",
+      "costes": {
+        "ap": true,
+        "as": true,
+        "alternativa": true,
+        "rc": true,
+        "requiereAPyAS": true
+      },
+      "dano": true,
+      "danoVerdadero": true,
+      "sim": {
+        "area": true,
+        "escudo": true,
+        "curacion": true,
+        "imbuir": true,
+        "limpiaEEPropia": true,
+        "ees": true,
+        "invocacion": true,
+        "terror": true,
+        "reaccion": true,
+        "potenciable": true,
+        "rango": true,
+        "derribo": true,
+        "inmoviliza": true,
+        "proficiencia": true,
+        "critUmbralMenos": true,
+        "marcaEnCritico": true,
+        "bonoIniciativa": true,
+        "inmunidad": true,
+        "ventajaDef": true,
+        "destruyeInmunidad": true,
+        "haloRC": true,
+        "iraPorImpacto": true,
+        "inmuneDerribo": true,
+        "ojoDeRapaz": true,
+        "refuerzoTirador": true,
+        "tempoPar": true,
+        "fisuraParalisis": true,
+        "fundicionTemporal": true,
+        "bonoRS": true,
+        "tandemFamiliar": true,
+        "sinergiaFamiliar": true,
+        "transfusionAnimica": true,
+        "curaPorTerror": true,
+        "psicopompo": true,
+        "necropolis": true,
+        "desarmadoQuimicoCON": true,
+        "contagio": true,
+        "comboVentaja": true,
+        "extraMaxAA": true,
+        "descuentoAPExtra": true,
+        "vibracionAG": true,
+        "ignoraEscudo": true,
+        "ignoraEscudoSoloMarca": true,
+        "rompeEscudo": true,
+        "rompeEscudoPropio": true,
+        "almas": true,
+        "consumeAlmasBono": true,
+        "danoVerdaderoPorAlma": true,
+        "regenRCMax": true,
+        "usaCONenTEC": true,
+        "usaMENenTEC": true,
+        "slots": true,
+        "pieza": true,
+        "piezaCambio": true,
+        "inmunidadInicioTurno": true,
+        "almasPorMuerte": true,
+        "ignoraEscudoProximo": true,
+        "volCheck": true,
+        "provoca": true,
+        "requiereVuelo": true,
+        "consumeVuelo": true,
+        "danoSiFallaVol": true,
+        "curacionSiAP": true,
+        "contadorIniciativa": true,
+        "iniciativaEnemiga": true,
+        "prorrogaEE": true,
+        "bucleEpoca": true,
+        "reverberacion": true,
+        "solsticio": true,
+        "anulaTurno": true,
+        "accionASExtra": true,
+        "bonoEEPot": true,
+        "anacronismo": true
+      },
+      "ee": {
+        "aplicaEE": true,
+        "ee": true,
+        "ees": true,
+        "limpiaEEPropia": true
+      },
+      "triggers": [
+        "esquivar_cac",
+        "aturdir",
+        "aturdir_paralizar_exponer",
+        "impacto_electrico_aturdido",
+        "instantaneo",
+        "esquivar",
+        "al_quedar_expuesto",
+        "al_aplicar_paralisis"
+      ],
+      "rasgos": {
+        "critUmbralMenos": true,
+        "marcaEnCritico": true,
+        "bonoIniciativa": true,
+        "proficiencia": true,
+        "haloRC": true,
+        "iraPorImpacto": true,
+        "inmuneDerribo": true,
+        "ojoDeRapaz": true,
+        "refuerzoTirador": true,
+        "tempoPar": true,
+        "fisuraParalisis": true,
+        "fundicionTemporal": true,
+        "bonoRS": true,
+        "tandemFamiliar": true,
+        "sinergiaFamiliar": true,
+        "transfusionAnimica": true,
+        "curaPorTerror": true,
+        "psicopompo": true,
+        "necropolis": true,
+        "desarmadoQuimicoCON": true,
+        "contagio": true,
+        "comboVentaja": true,
+        "extraMaxAA": true,
+        "descuentoAPExtra": true,
+        "vibracionAG": true,
+        "regenRCMax": true,
+        "usaCONenTEC": true,
+        "usaMENenTEC": true,
+        "slots": true,
+        "pieza": true,
+        "piezaCambio": true,
+        "inmunidadInicioTurno": true,
+        "almasPorMuerte": true,
+        "ignoraEscudoProximo": true,
+        "volCheck": true,
+        "provoca": true,
+        "requiereVuelo": true,
+        "consumeVuelo": true,
+        "danoSiFallaVol": true,
+        "curacionSiAP": true,
+        "contadorIniciativa": true,
+        "iniciativaEnemiga": true,
+        "prorrogaEE": true,
+        "bucleEpoca": true,
+        "reverberacion": true,
+        "solsticio": true,
+        "anulaTurno": true,
+        "accionASExtra": true,
+        "bonoEEPot": true,
+        "anacronismo": true
+      }
+    }
+  },
+  "comparativa": {
+    "baseline": 7.41,
+    "carbon": 9.68,
+    "delta": 2.27,
+    "deltaContrato": 0.01,
+    "deltaFidelidad": 2.2,
+    "deltaRuntime": 4.63,
+    "ganador": "carbon"
+  },
+  "limitacionesEstructurales": [
+    {
+      "clase": "segador",
+      "tema": "Semillas de Alma / Almas Brotadas",
+      "motivo": "Multi-objetivo, posición y estados de terreno no modelados en 1v1."
+    },
+    {
+      "clase": "futurista",
+      "tema": "Piezas de armadura / drones",
+      "motivo": "Ranuras, cambios de pieza y unidades desplegadas fuera del alcance del motor 1v1."
+    },
+    {
+      "clase": "velocista",
+      "tema": "Combo / contador de combinación lumínica",
+      "motivo": "Secuencias de golpes y contadores acumulativos no modelados como estado persistente."
+    },
+    {
+      "clase": "chaman",
+      "tema": "Familiar espiritual",
+      "motivo": "Invocación, acciones independientes y Tándem requieren una segunda entidad."
+    },
+    {
+      "clase": "aberrante",
+      "tema": "Pozo Aberrante",
+      "motivo": "Área persistente, posicionamiento y absorción de EE de aliados no modelados."
+    },
+    {
+      "clase": "cronomante",
+      "tema": "Iniciativa / contador de rondas",
+      "motivo": "El motor 1v1 no simula el reloj de iniciativa ni sus reducciones encadenadas."
+    },
+    {
+      "clase": "guardian",
+      "tema": "Inmunidades / Halo / Providencia",
+      "motivo": "Acumulación de inmunidades y cesión a aliados fuera del motor 1v1."
+    },
+    {
+      "clase": "destructor",
+      "tema": "Ira acumulada / objetos del entorno",
+      "motivo": "Contadores de Ira y terreno destructible no modelados."
+    },
+    {
+      "clase": "cazador",
+      "tema": "Rebote / Marca / trampas",
+      "motivo": "Rebotes, visión remota y trampas posicionales no modelados; Marca se aproxima con hooks."
+    }
+  ]
+}

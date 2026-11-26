@@ -1,0 +1,180 @@
+ok    4 éxitos espada frontal = 80
+ok    tier crítico con 4 éxitos
+ok    1 éxito frontal = 30
+ok    2 éxitos frontal = 60 (bás+agr)
+ok    3 éxitos frontal = 60 (crit exige 4)
+ok    por la espalda 1 éxito = 50 (bás+crit)
+ok    cargado con 1 éxito = 60 (agr asegurado)
+ok    defensor expuesto con 1 éxito = 80
+ok    0 éxitos = fallo sin daño
+ok    distancia 12 = −2 éxitos → 60
+ok    marca con 4 éxitos = 60 (crit exige 5)
+ok    debilidad reduce a la mitad (40)
+ok    herida del defensor +20 (100)
+ok    fractura anula RS (80 sin RS)
+ok    terror sube el umbral (4s no valen)
+ok    empate seises iguales → choque FUE derriba
+ok    desviar defiende y contraataca
+ok    escudo en bloqueo fallido añade +5 blindaje (75)
+ok    KO al llegar a −Umbral
+ok    muerte al pasar −2×Umbral
+ok    moribundo estabiliza por turno
+ok    derribado se levanta al inicio del turno
+ok    EE no salta bajo el umbral
+ok    EE aplica al alcanzar el umbral
+ok    rearplicar extiende duración
+ok    EE decae al inicio del turno
+ok    inmunidad por atributo (CON 3 > 2)
+ok    rabia bloquea el uso de poderes
+ok    Fénix firma Rabia mapea a EE
+ok    Psiónico firma Rabia mapea a EE
+ok    repartirUniforme suma el total
+ok    reparto de amenaza 2:3:4
+ok    blindajeAZ 1 = 40 y 10 = 85
+ok    probUmbrales reparte impacto+defensa
+ok    probUmbrales BAS/AGR/CRIT anidados
+ok    espalda: crítico con ≥1 éxito
+ok    expuesto: Agr/Crit pasan al impactar
+ok    danoMedio de un impacto ≤ daño MÁX
+ok    modelo de daño medio es v3
+ok    routing v3: PS = 2/3 del neto
+ok    routing v3: PS + AG = neto
+ok    espalda v3 al 15%
+ok    P(miss) v3 = 1−P(BAS)
+ok    MEDIO v3 mezcla frontal y espalda
+ok    defensa Tormenta AGL 3+ sube P(miss)
+ok    RES v3 = ceil(RS/9)
+ok    neto v3 = max(0, bruto − RES − blindaje)
+ok    AMENAZAS guardan danoMedio/danoMedioPS v3
+ok    duelo termina con resultado
+ok    autoBatalla reparte 100 duelos
+ok    autoBatalla paga RC de poderes de ataque
+ok    monteCarlo reparte 100% de resultados
+
+Todo OK
+ok    TORMENTA declara campo anima
+ok    gates T2=4 y T3=9
+ok    coste habilidad 1 y ★ 2
+ok    chispa cuesta 1
+ok    hipercarga ★ cuesta 2
+ok    carga_estatica ★ cuesta 2
+ok    kit nativas gratis
+ok    kit T1 = 8 (4 + 2★)
+ok    kit T2 = 8 (4 + 2★)
+ok    kit T3 = 2
+ok    kit total comprable = 18
+ok    kit + pasiva = 19
+ok    el kit completo cierra en Ánima 18
+ok    build ánima 0: 0 pts y sin compras
+ok    build ánima 4: cuesta 4
+ok    build ánima 9: cuesta 9
+ok    build ánima 4 solo T1
+ok    todos los ids de builds existen
+ok    build ánima 9 respeta gates a 9
+ok    ánima 0: PS 200 / AG 120
+ok    ánima 4: PS 232 / AG 140
+ok    ánima 9: PS 272 / AG 165
+ok    ánima 0: RC máx 6, regen 0, inicial 2
+ok    ánima 4: RC máx 9, regen +2, inicial 3
+ok    ánima 9: RC máx 12, regen +3, inicial 4
+ok    recuperación AG 10% de AG máx
+ok    track RC máx: 6/6/6/9/9/12/12/12
+ok    track RC regen: 0/0/1/1/2/2/3/3
+ok    track RC inicial (1/3 del máx): 2/2/2/3/3/4/4/4
+ok    resistencias: 9 tipos y eléctrico 40
+ok    perfil nativo suma 80
+ok    derivadosPorAnima(base, 4) exacto
+ok    T1 abierto desde ánima 0
+ok    T2 bloqueado en ánima 3
+ok    T2 abierto en ánima 4
+ok    T3 bloqueado en ánima 8
+ok    T3 abierto en ánima 9
+ok    ánima 0: nativas sí, T1 no
+ok    ánima 4: T1 comprada sí, T2 no comprada no
+ok    ánima 9: T2/T3 compradas sí, no compradas no
+ok    ánima 9: T1 no comprada no
+ok    sin ánima se conserva derivados() legacy
+ok    200 duelos ánima 0 sin excepción
+ok    200 duelos ánima 0 reparten 200
+ok    200 duelos ánima 4 sin excepción
+ok    200 duelos ánima 4 reparten 200
+ok    200 duelos ánima 9 sin excepción
+ok    200 duelos ánima 9 reparten 200
+
+── 3 × 200 duelos · Tormenta vs AZ 3 (parejo) ──
+AZ 3: PS 294 · AG 149 · RS 196 · daño 140 · TEC 4 · RC 1/turno
+ánima 0: P(win) 25.5% · derrotas 74.5% · empates 0.0% · límite 0.0% · ciclos 25.36
+ánima 4: P(win) 91.5% · derrotas 8.5% · empates 0.0% · límite 0.0% · ciclos 9.70
+ánima 9: P(win) 89.5% · derrotas 10.5% · empates 0.0% · límite 0.0% · ciclos 14.35
+
+Todo OK
+ok    TORMENTA PS 200
+ok    TORMENTA AG 120
+ok    TORMENTA RC 12
+ok    TORMENTA RS eléctrica 40
+ok    TORMENTA perfil nativo suma 80
+ok    TORMENTA recup AG 12
+ok    Sobrecarga 3 RC recupera 4 rec AG
+ok    Imbuido consume 1 RC y suma +40
+ok    Imbuido aplica Aturdimiento
+ok    Canalización Magnética 1 RC = 2 Refuerzo
+ok    Resistencia Eléctrica 3→2 contadores
+ok    Hipercarga: 3 RC, AP extra y Aguante gratis
+ok    Hipercarga castigo: AG 0, Expuesto, Vuln 6
+ok    Forma Tormenta: 6 RC, +20 daño y +2 EE
+ok    Descarga tras esquiva: 1 RC, 40 daño, Aturd 1
+ok    Fulguración + Pararrayos al aturdir
+ok    Golpe Sobrecarga usa perfil 80/70/20 y limpia Aturdimiento
+ok    Chispa aplica Aturdimiento 3 si el objetivo no está aturdido
+ok    Invocación Rayo escala hasta 3 RC extra
+ok    1000 duelos Tormenta vs Cazador sin excepción
+
+── Duelo 1000 · Tormenta vs Cazador ──
+Victorias Tormenta: 96.1% · Derrotas: 3.6% · Empates: 0.0% · Límite: 0.3%
+Ciclos medios: 32.04 · PS restante Tormenta: 23.25%
+Daño medio Tormenta: 834.49 · Daño medio Cazador: 183.70
+RC gastado: 116.06 · Aturdimientos: 6.72 · Rebotes: 0.00
+Fulguración: 1.38 · Pararrayos: 0.01 · Descarga: 13.26 · Sobrecarga: 8.48 · Cargas: 0.00
+
+Todo OK
+ok    motor no compara clase.id con 'tormenta'
+ok    turnoIA no despacha por id de clase
+ok    trigger esquivar_cac sin id de clase
+ok    triggers aturdir + aturdir_paralizar_exponer sin id de clase
+ok    trigger impacto_electrico_aturdido sin id de clase
+ok    turnoIA entra al turno genérico por datos sin id de clase
+ok    instantaneo genérico consume Aturdimiento y da ventaja
+ok    escalaRC genérica gasta hasta 3 RC extra
+ok    carga genérica declarada por datos
+ok    cargas genéricas: perfil 80/70/20 y limpia Aturdimiento
+ok    recuperaAGPorRC genérico
+ok    reserva RC ánima 9 = 6
+ok    reserva RC ánima 5 = 3
+ok    reserva RC ánima 0 = 0
+ok    reserva 6: coste 3 bloqueado con 8 RC
+ok    reserva 6: coste 3 permitido con 9 RC
+ok    reserva 6: coste 6 es el propio pago
+ok    IA elige ataque por EV (habilidad > normal)
+ok    mixto toma PS de AZ1
+ok    mixto toma AG de AZ3
+ok    mixto toma RS/daño/TEC de AZ2
+ok    azEfectivo = media aritmética simple
+ok    azEfectivo acepta media ponderada
+ok    derivados del mixto usan los stats de origen
+ok    mixto por defecto equivale a AZ2
+ok    RC por daño acumula 1 por instancia sin acreditar aún
+ok    RC por daño acredita 1 RC por instancia al inicio del turno
+ok    RC por daño respeta cap regen/turno + 2 (3+2=5)
+ok    daño verdadero no genera RC por daño
+ok    RC por daño aplica a AZ: 1 instancia → 1 RC
+ok    RC por daño AZ respeta cap regen/turno + 2 (1+2=3)
+ok    1000 duelos ánima 9 vs AZ3 sin excepción
+ok    1000 duelos reparten 1000
+ok    Fulguración > 0 procs
+ok    Pararrayos > 0 procs
+
+── 1000 duelos · Tormenta ánima 9 (build de verificación + Pararrayos) vs AZ3 ──
+P(win) 92.5% · derrotas 7.5% · empates 0.0% · límite 0.0%
+Fulguración 1.077/duelo · Pararrayos 0.176/duelo
+
+Todo OK

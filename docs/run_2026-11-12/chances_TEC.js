@@ -41,7 +41,7 @@ const path = require("path");
 const vm = require("vm");
 
 const SIM_DIR = process.env.SOTS_SIM_DIR ||
-  "/Users/matiasbay/Documents/Obsidian/sots-dev/simulador";
+  path.resolve(__dirname, "..", "..", "simulador");
 const OUT_DIR = process.env.OUT_DIR || __dirname;
 const N_TIRADAS = Math.max(1000, Number(process.env.N_TIRADAS || 200000));
 const N_DUELOS = Math.max(20, Number(process.env.N_DUELOS || 1000));

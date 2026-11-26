@@ -12,27 +12,48 @@ Comparative System Analysis and the Calibration of Sons of the Sky (SOTS)*.
 
 ```
 .
-├── docs/                       # Thesis working documents (Spanish)
+├── AGENTS.md                   # SOTS corebook sync & lookup rules
+├── BITACORA.md                 # Lab notebook for simulator, AZ*, and ML runs
+├── MEMORY.md                   # Thesis search & roadmap memory
+├── design/                     # SOTS rulebooks, mechanics notes, class sheets & spreadsheet
+│   ├── Classes 0.14.md
+│   ├── Core book SOTS (0.13).md
+│   ├── Core book SOTS (0.14).md
+│   ├── SOTS_Combat_Mechanics.md
+│   ├── SOTS_Corebook_Index_Summary.md
+│   ├── SOTS_System_Memory.md
+│   ├── SOTS_Threat_System.md
+│   └── Tabla de Diseño SOTS.xlsx
+├── docs/                       # Thesis working documents (Spanish) & analysis runs
 │   ├── 01_Propuesta_y_Estructura_TFG.md
 │   ├── 02_Marco_Comparativo_Sistemas_TTRPG.md
 │   ├── 03_Formalizacion_Matematica_SOTS.md
-│   └── 04_Estado_del_Arte_Huecos_y_Alternativas_TFG.md
+│   ├── 04_Estado_del_Arte_Huecos_y_Alternativas_TFG.md
+│   ├── 05_AZstar_Spec_Freeze.md
+│   ├── 06_Decisiones_Estudio.md
+│   ├── 07_Clases_0_14_10.md
+│   ├── 08_Sistema_Puntos_Canonico.md
+│   ├── LOG_CAMBIOS_FASE7.md
+│   └── run_2026-11-12/
+├── simulador/                  # SOTS combat simulator, Carbon v3 engine, AZ*, BO-TPE & ML pilots
+│   ├── motor.js, datos.js, habilidades_*.js, ui.js, index.html
+│   └── nuevo_sim_carbon/
+│       ├── core/               # Runtime engine & mechanics
+│       ├── systems/            # System-agnostic interface & SOTS adapters
+│       ├── az/                 # Threat (AZ) calibration & tables
+│       ├── grupo/              # Party/group combat
+│       ├── ml/                 # RL pilots (train_pilotos.py, piloto_runtime.js, pesos/*.json)
+│       ├── optim/              # Bayesian optimization (BO-TPE)
+│       ├── docs/               # Engine phase notes & balance charts
+│       └── auditar_9.js, test_*.js
 ├── papers/                     # Generated corpus and analysis artifacts
 │   ├── meta.json               # Paper metadata
 │   ├── pdfs/                   # Downloaded PDFs (ignored by git)
 │   ├── txt/                    # Extracted text (ignored by git)
-│   ├── chunks.jsonl            # Text chunks for retrieval
-│   ├── embeddings.npy          # Chunk embeddings (ignored by git)
-│   ├── index.json              # Embedding index metadata
-│   └── gaps_report.md          # GAP-1..GAP-6 coverage report
-├── scraper/                    # Literature pipeline
-│   ├── search.py               # Query arXiv, OpenAlex, Semantic Scholar
-│   ├── download.py             # Download open-access PDFs
-│   ├── read_parse.py           # Extract text with pypdf
-│   ├── embed.py                # Chunk and embed (sentence-transformers or TF-IDF)
-│   ├── gaps.py                 # Score corpus coverage against GAP-1..6
-│   ├── pipeline.py             # End-to-end orchestration
-│   └── config.py               # Paths, APIs and query clusters
+│   ├── specter.npy, umap.npy   # Embeddings (ignored by git)
+│   └── umap.png, gaps_bar.png, tda_report.md, top500_gap.md, ...
+├── scraper/                    # Literature pipeline (search, download, parse, embed, gaps, analysis)
+├── legacy/                     # Archived handoffs, v1 smoke corpus & prior runs
 ├── requirements.txt
 └── .gitignore
 ```

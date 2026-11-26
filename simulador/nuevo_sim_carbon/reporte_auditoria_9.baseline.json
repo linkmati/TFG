@@ -1,0 +1,7 @@
+=== AUDITORÍA 9 CLASES — BASELINE vs CARBONO ===
+Documento: 97 habilidades/transformaciones + 52 rasgos = 149
+Baseline: 7.38/10  (contrato 9.99 · fidelidad 7.78 · runtime 4.23)
+Carbon:   9.68/10  (contrato 10 · fidelidad 10 · runtime 8.93)
+Delta:    +2.3  ·  parches carbono: 248
+Validación carbono: 0 errores · runtime vivo: 133/149
+Reporte: /Users/matiasbay/Documents/Obsidian/sots-dev/simulador/nuevo_sim_carbon/reporte_auditoria_9.json

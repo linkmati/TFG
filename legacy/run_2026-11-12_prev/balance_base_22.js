@@ -34,7 +34,7 @@ const path = require("path");
 const vm = require("vm");
 
 const SIM_DIR = process.env.SOTS_SIM_DIR ||
-  "/Users/matiasbay/Documents/Obsidian/sots-dev/simulador";
+  path.resolve(__dirname, "..", "..", "simulador");
 const OUT_DIR = process.env.OUT_DIR || __dirname;
 const SIMS_PER_PAIR = Math.max(1, Number(process.env.SIMS_PER_PAIR || 200));
 const SEED_BASE = 20261112;

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOTS — Simulador de Interacciones</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <div class="titulo">
+    <h1>SOTS</h1>
+    <span class="sub">Simulador de interacciones · Core 0.13 · canon 2026-09</span>
+  </div>
+  <nav id="tabs">
+    <button data-tab="personaje" class="activo">Personaje</button>
+    <button data-tab="enemigo">Enemigo</button>
+    <button data-tab="duelo">Duelo</button>
+    <button data-tab="autobatalla">Auto-batalla</button>
+    <button data-tab="probabilidades">Probabilidades</button>
+    <button data-tab="reglas">Reglas / Variables</button>
+    <button data-tab="ayuda">Ayuda</button>
+  </nav>
+</header>
+<main>
+  <section id="tab-personaje" class="tab activo">
+    <div class="columna">
+      <div class="panel">
+        <h2>Personaje</h2>
+        <div id="pj-form"></div>
+      </div>
+      <div class="panel">
+        <h2>Estadísticas derivadas</h2>
+        <div id="pj-derivados" class="derivados"></div>
+      </div>
+    </div>
+    <div class="columna">
+      <div class="panel">
+        <h2>Puntos de clase (12)</h2>
+        <div id="pj-pts"></div>
+        <p class="nota">Los puntos de clase son fijos por clase; puedes experimentar moviéndolos.</p>
+      </div>
+      <div class="panel">
+        <h2>Poderes (RC)</h2>
+        <div id="pj-poderes"></div>
+      </div>
+      <div class="panel">
+        <h2>Reparto de Resistencias (RS total)</h2>
+        <div id="pj-rs"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-enemigo" class="tab">
+    <div class="columna">
+      <div class="panel">
+        <h2>Amenaza</h2>
+        <div id="en-form"></div>
+      </div>
+    </div>
+    <div class="columna">
+      <div class="panel">
+        <h2>Estadísticas derivadas</h2>
+        <div id="en-derivados" class="derivados"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-duelo" class="tab">
+    <div class="panel">
+      <h2>Duelo: Personaje vs Enemigo</h2>
+      <div id="duelo-controles" class="controles"></div>
+      <div id="duelo-cards" class="cards"></div>
+    </div>
+    <div class="panel">
+      <h2>Registro</h2>
+      <pre id="duelo-log" class="log"></pre>
+    </div>
+  </section>
+
+  <section id="tab-autobatalla" class="tab">
+    <div class="panel">
+      <h2>Auto-batalla (Monte Carlo de duelos)</h2>
+      <div id="ab-controles" class="controles"></div>
+      <div id="ab-resultados" class="resultados"></div>
+    </div>
+    <div class="panel">
+      <h2>Curva vs Tabla de Amenaza</h2>
+      <div id="ab-curva" class="resultados"></div>
+    </div>
+  </section>
+
+  <section id="tab-probabilidades" class="tab">
+    <div class="panel">
+      <h2>Probabilidad de un ataque</h2>
+      <div id="mc-controles" class="controles"></div>
+      <div id="mc-resultados" class="resultados"></div>
+    </div>
+  </section>
+
+  <section id="tab-reglas" class="tab">
+    <div class="panel">
+      <h2>Todas las variables</h2>
+      <div class="controles">
+        <button id="reglas-reset">Restaurar por defecto</button>
+        <button id="reglas-export">Exportar JSON</button>
+        <label class="btn-file">Importar JSON<input id="reglas-import" type="file" accept=".json" hidden></label>
+      </div>
+      <div id="reglas-form"></div>
+    </div>
+  </section>
+
+  <section id="tab-ayuda" class="tab">
+    <div class="panel" id="ayuda"></div>
+  </section>
+</main>
+<script src="datos.js"></script>
+<script src="motor.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

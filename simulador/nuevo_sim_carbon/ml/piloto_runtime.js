@@ -1,0 +1,810 @@
+/* ml/piloto_runtime.js — Motor de inferencia ML por clase en JS puro (sin Python).
+ *
+ * Carga micro-modelos MLP entrenados vía PPO (`ml/pesos/<clase>.json`, ~45 KB c/u)
+ * y toma decisiones deterministas (argmax sobre acciones legales) para:
+ *   - Turno de combate (ataques normales, habilidades activas, buffs, AA AS/AP, pasar)
+ *   - Defensa reactiva (sin defensa / esquivar / desviar / bloquear)
+ *   - Contraataque tras desvío o bloqueo exitoso
+ *
+ * También expone `extractObs`, `getCatalog`, `legalMaskTurno`, `legalMaskDefensa`,
+ * `legalMaskContra` y `stepTurno` para que `ml/rl_worker.js` entrene exactamente
+ * sobre el mismo espacio de estado y acción (cero train/serve skew).
+ */
+"use strict";
+
+(function (root) {
+  const OBS_DIM = 56;
+  const FIXED_ACTIONS = [
+    "PASS",        // 0: fin turno / no defender / no contraatacar
+    "ATK_NORMAL",  // 1: ataque normal (AP o AS)
+    "BUY_AA_AS",   // 2: acción adicional AS (-20 AG)
+    "BUY_AA_AP",   // 3: acción adicional AP (-60 AG)
+    "DEF_ESQ",     // 4: esquivar (o contraatacar en prompt contra)
+    "DEF_DESV",    // 5: desviar / rebatir / resistir
+    "DEF_BLOQ",    // 6: bloquear
+  ];
+  const FIXED_COUNT = FIXED_ACTIONS.length; // 7
+
+  if (root && !root.SOTS_SIM_DIR && typeof __dirname === "string" && typeof require === "function") {
+    try { root.SOTS_SIM_DIR = require("path").resolve(__dirname, ".."); } catch (e) {}
+  }
+  const _weightsCache = new Map();
+  const _catalogCache = new Map();
+
+  function _getBuiltins() {
+    if (typeof require === "function") {
+      try { return { fs: require("fs"), path: require("path") }; } catch (e) {}
+    }
+    if (typeof process !== "undefined" && typeof process.getBuiltinModule === "function") {
+      return {
+        fs: process.getBuiltinModule("fs"),
+        path: process.getBuiltinModule("path"),
+      };
+    }
+    return null;
+  }
+
+  function _decodeF32(b64) {
+    const buf = Buffer.from(b64, "base64");
+    return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
+  }
+
+  function _resolverDirPesos() {
+    const bi = _getBuiltins();
+    if (!bi) return null;
+    if (typeof __dirname !== "undefined") {
+      const p = bi.path.join(__dirname, "pesos");
+      if (bi.fs.existsSync(p)) return p;
+    }
+    if (typeof process !== "undefined" && process.cwd) {
+      const cands = [
+        bi.path.join(process.cwd(), "ml", "pesos"),
+        bi.path.join(process.cwd(), "nuevo_sim_carbon", "ml", "pesos"),
+      ];
+      for (const p of cands) if (bi.fs.existsSync(p)) return p;
+    }
+    return null;
+  }
+
+  function cargarModelo(claseId, dirPesos) {
+    if (!claseId) return null;
+    const key = (dirPesos || "") + "::" + claseId;
+    if (_weightsCache.has(key)) return _weightsCache.get(key);
+    const bi = _getBuiltins();
+    if (!bi) { _weightsCache.set(key, null); return null; }
+    const base = dirPesos || _resolverDirPesos();
+    if (!base) { _weightsCache.set(key, null); return null; }
+    const ruta = bi.path.join(base, claseId + ".json");
+    if (!bi.fs.existsSync(ruta)) { _weightsCache.set(key, null); return null; }
+    try {
+      const raw = JSON.parse(bi.fs.readFileSync(ruta, "utf8"));
+      const dec = raw.format === "f32_b64"
+        ? {
+            w1: _decodeF32(raw.weights.w1), b1: _decodeF32(raw.weights.b1),
+            w2: _decodeF32(raw.weights.w2), b2: _decodeF32(raw.weights.b2),
+            w3: _decodeF32(raw.weights.w3), b3: _decodeF32(raw.weights.b3),
+          }
+        : {
+            w1: Float32Array.from(raw.weights.w1), b1: Float32Array.from(raw.weights.b1),
+            w2: Float32Array.from(raw.weights.w2), b2: Float32Array.from(raw.weights.b2),
+            w3: Float32Array.from(raw.weights.w3), b3: Float32Array.from(raw.weights.b3),
+          };
+      const modelo = {
+        clase: raw.clase,
+        obsDim: raw.obs_dim,
+        h1: raw.h1,
+        h2: raw.h2,
+        nAct: raw.n_act,
+        actions: raw.actions,
+        actionToIdx: Object.fromEntries(raw.actions.map((a, i) => [a, i])),
+        ...dec,
+        // Scratch buffers reutilizables (cero GC en el hot loop)
+        _z1: new Float32Array(raw.h1),
+        _z2: new Float32Array(raw.h2),
+        _logits: new Float32Array(raw.n_act),
+      };
+      _weightsCache.set(key, modelo);
+      return modelo;
+    } catch (e) {
+      _weightsCache.set(key, null);
+      return null;
+    }
+  }
+
+  function limpiarCacheModelos() {
+    _weightsCache.clear();
+  }
+
+  // Forward pass MLP determinista (Tanh -> Tanh -> Linear) con máscara legal.
+  function forwardArgmax(modelo, obs, mask) {
+    const { obsDim, h1, h2, nAct, w1, b1, w2, b2, w3, b3, _z1, _z2, _logits } = modelo;
+    for (let i = 0; i < h1; i++) {
+      let s = b1[i];
+      const off = i * obsDim;
+      for (let j = 0; j < obsDim; j++) s += w1[off + j] * obs[j];
+      _z1[i] = Math.tanh(s);
+    }
+    for (let i = 0; i < h2; i++) {
+      let s = b2[i];
+      const off = i * h1;
+      for (let j = 0; j < h1; j++) s += w2[off + j] * _z1[j];
+      _z2[i] = Math.tanh(s);
+    }
+    let bestIdx = 0;
+    let bestVal = -1e30;
+    for (let i = 0; i < nAct; i++) {
+      if (!mask[i]) { _logits[i] = -1e30; continue; }
+      let s = b3[i];
+      const off = i * h2;
+      for (let j = 0; j < h2; j++) s += w3[off + j] * _z2[j];
+      _logits[i] = s;
+      if (s > bestVal) { bestVal = s; bestIdx = i; }
+    }
+    return bestIdx;
+  }
+
+  // Catálogo determinista de acciones para una clase (Ánima 0..9 completo).
+  function esHabilidadControlable(h) {
+    if (!h || h.trigger) return false;
+    return Boolean(
+      h.activa || h.instant || h.refuerzoEstadoPorRC
+      || (h.sim && (h.sim.buff || h.sim.recuperaAGPorRC))
+    );
+  }
+
+  function obtenerCatalogoClase(claseId, deps, reglas) {
+    if (_catalogCache.has(claseId)) return _catalogCache.get(claseId);
+    const uMax = deps.crearPJCarbon({ clase: claseId, anima: 9, nombre: "_cat_" + claseId }, reglas);
+    const habs = deps.habilidadesConocidas(uMax).filter(esHabilidadControlable);
+    const seen = new Set();
+    const skillIds = [];
+    for (const h of habs) {
+      if (h.id && !seen.has(h.id)) {
+        seen.add(h.id);
+        skillIds.push(h.id);
+      }
+    }
+    const actions = FIXED_ACTIONS.concat(skillIds);
+    const cat = {
+      clase: claseId,
+      actions,
+      skillIds,
+      nAct: actions.length,
+      idToIdx: Object.fromEntries(actions.map((a, i) => [a, i])),
+    };
+    _catalogCache.set(claseId, cat);
+    return cat;
+  }
+
+  function _claseIdDe(u) {
+    return u && u.pj && u.pj.clase && u.pj.clase.id ? u.pj.clase.id : null;
+  }
+
+  function _resumenEquipo(lista) {
+    if (!lista || !lista.length) return { vivos: 0, minPs: 0, meanPs: 0, expFrac: 0 };
+    let vivos = 0, minPs = 1, sumPs = 0, exp = 0;
+    for (let i = 0; i < lista.length; i++) {
+      const x = lista[i];
+      if (!x || !x.est || x.est.caido) continue;
+      vivos++;
+      const frac = x.d && x.d.psMax > 0 ? Math.max(0, Math.min(1, x.est.ps / x.d.psMax)) : 0;
+      if (frac < minPs) minPs = frac;
+      sumPs += frac;
+      if (x.est.expuesto || x.est.ag <= 0) exp++;
+    }
+    if (vivos === 0) return { vivos: 0, minPs: 0, meanPs: 0, expFrac: 0 };
+    return { vivos, minPs, meanPs: sumPs / vivos, expFrac: exp / vivos };
+  }
+
+  function _rsPromedio(u) {
+    if (!u || !u.d) return 0;
+    if (u.d.rsSplit) {
+      const vals = Object.values(u.d.rsSplit);
+      if (vals.length) return vals.reduce((a, b) => a + b, 0) / vals.length;
+    }
+    return u.d.rsTotal || 0;
+  }
+
+  function _contarEEActivos(u) {
+    if (!u || !u.est || !u.est.eeActivos) return 0;
+    let c = 0;
+    for (const k in u.est.eeActivos) if (u.est.eeActivos[k]) c++;
+    return c;
+  }
+
+  // Vector de observación normalizado de longitud fija OBS_DIM = 48.
+  function extractObs(u, foe, reglas, deps, meta) {
+    const m = meta || {};
+    const orden = reglas && reglas._ordenActual ? reglas._ordenActual : null;
+    let aliados = null, enemigos = null;
+    if (orden && orden.length) {
+      aliados = [];
+      enemigos = [];
+      const seenOrd = new Set();
+      for (let i = 0; i < orden.length; i++) {
+        const x = orden[i];
+        if (!x || !x.pj || seenOrd.has(x)) continue;
+        seenOrd.add(x);
+        if (x.pj.enemigo) enemigos.push(x);
+        else aliados.push(x);
+      }
+    } else {
+      aliados = u ? [u] : [];
+      enemigos = foe ? [foe] : [];
+    }
+    const rA = _resumenEquipo(aliados);
+    const rE = _resumenEquipo(enemigos);
+
+    const psMax = Math.max(1, (u.d && u.d.psMax) || 1);
+    const agMax = Math.max(1, (u.d && u.d.agMax) || 1);
+    const fPsMax = Math.max(1, (foe && foe.d && foe.d.psMax) || 1);
+    const fAgMax = Math.max(1, (foe && foe.d && foe.d.agMax) || 1);
+    const maxAA = deps.maxAATurnoDe ? deps.maxAATurnoDe(u, reglas) : 1;
+    const aaLeft = Math.max(0, maxAA - (u.est.aaUsadas || 0));
+    const slotsPieza = deps.slotsPiezaDe ? deps.slotsPiezaDe(u) : 0;
+    const piezasLibres = Math.max(0, slotsPieza - (u.est.piezasUsadas || 0));
+    const anima = (u.pj && u.pj.anima != null) ? Number(u.pj.anima) : 0;
+    const ciclo = (u.est && u.est.cicloActual) || 1;
+    const imbuir = u.est.buffs && u.est.buffs.imbuir;
+    const tieneEE = deps.tieneEE;
+
+    const obs = new Float32Array(OBS_DIM);
+    let k = 0;
+    // 0..5: Contexto y tipo de decisión
+    obs[k++] = Math.min(1.5, anima / 9);
+    obs[k++] = Math.min(2.0, ciclo / 10);
+    obs[k++] = Math.min(2.0, rA.vivos / 4);
+    obs[k++] = Math.min(2.0, rE.vivos / 8);
+    obs[k++] = Math.min(2.0, (rA.vivos / (rE.vivos + 0.1)) / 2);
+    obs[k++] = m.mode === "def" ? 1 : (m.mode === "contra" ? -1 : (m.mode === "reac" ? 0.5 : 0));
+
+    // 6..21: Estado propio principal (16)
+    obs[k++] = Math.max(0, Math.min(1.5, u.est.ps / psMax));
+    obs[k++] = Math.max(0, Math.min(1.5, u.est.ag / agMax));
+    obs[k++] = Math.min(2.0, (u.est.rc || 0) / 12);
+    obs[k++] = Math.min(2.0, ((u.d && u.d.rcRegen) || 0) / 6);
+    obs[k++] = u.est.expuesto ? 1 : 0;
+    obs[k++] = Math.min(2.0, (u.est.inmunidades || 0) / 3);
+    obs[k++] = Math.min(2.0, (u.est.escudoTemp || 0) / 100);
+    obs[k++] = (u.est.acciones && u.est.acciones.ap ? 1 : 0) + (u.est.acciones && u.est.acciones.apExtra ? 1 : 0);
+    obs[k++] = u.est.acciones && u.est.acciones.as ? 1 : 0;
+    obs[k++] = Math.min(2.0, aaLeft / 3);
+    obs[k++] = imbuir ? 1 : 0;
+    obs[k++] = imbuir ? Math.min(2.0, (imbuir.danoExtra || ((imbuir.basExtra || 0) + (imbuir.agrExtra || 0))) / 60) : 0;
+    obs[k++] = Math.min(2.0, (u.est.cargasIra || 0) / 6);
+    obs[k++] = Math.min(2.0, (u.est.almas || 0) / 6);
+    obs[k++] = Math.min(2.0, (u.est.foco || 0) / 6);
+    obs[k++] = Math.min(2.0, (u.est.contadorIniciativa || 0) / 6);
+
+    // 22..27: Estado propio extra / mecánicas de clase (6)
+    obs[k++] = u.est.vuelo ? 1 : 0;
+    obs[k++] = Math.min(2.0, (u.est.familiarInmunidades || 0) / 3);
+    obs[k++] = Math.min(2.0, piezasLibres / 4);
+    obs[k++] = u.est.derribado ? 1 : 0;
+    obs[k++] = Math.min(2.0, _contarEEActivos(u) / 6);
+    obs[k++] = (u.est.buffs && u.est.buffs.imbuidoElectrico) ? 1 : 0;
+
+    // 28..39: Estado del objetivo rival (12)
+    if (foe && foe.est) {
+      obs[k++] = Math.max(0, Math.min(1.5, foe.est.ps / fPsMax));
+      obs[k++] = Math.max(0, Math.min(1.5, foe.est.ag / fAgMax));
+      obs[k++] = foe.est.expuesto ? 1 : 0;
+      obs[k++] = Math.min(2.0, (foe.est.inmunidades || 0) / 3);
+      obs[k++] = Math.min(2.0, (foe.est.escudoTemp || 0) / 100);
+      obs[k++] = Math.min(2.0, _rsPromedio(foe) / 30);
+      obs[k++] = tieneEE(foe, "marca") ? 1 : 0;
+      obs[k++] = tieneEE(foe, "fractura") ? 1 : 0;
+      obs[k++] = tieneEE(foe, "terror") ? 1 : 0;
+      obs[k++] = tieneEE(foe, "herida") ? 1 : 0;
+      obs[k++] = tieneEE(foe, "paralisis") ? 1 : 0;
+      obs[k++] = tieneEE(foe, "aturdimiento") ? 1 : 0;
+    } else {
+      k += 12;
+    }
+
+    // 40..45: Resumen táctico de ambos bandos (6)
+    obs[k++] = rA.minPs;
+    obs[k++] = rA.meanPs;
+    obs[k++] = rA.expFrac;
+    obs[k++] = rE.minPs;
+    obs[k++] = rE.meanPs;
+    obs[k++] = rE.expFrac;
+
+    // 46..47: Contexto de defensa / presión (2)
+    obs[k++] = Math.min(2.0, (m.defPoolMax || 0) / 10);
+    obs[k++] = m.area ? 1 : (m.destruyeInmunidad ? -1 : 0);
+
+    // 48..55: Mecánicas avanzadas de clase y Boss (8)
+    obs[k++] = (u.est.buffs && u.est.buffs.formaTormenta) ? 1 : 0;
+    obs[k++] = u.est.refuerzoEstado ? 1 : 0;
+    obs[k++] = Math.min(2.0, ((u.est.buffs && u.est.buffs.bonoEEPot) || 0) / 3);
+    obs[k++] = tieneEE(u, "fractura") ? 1 : 0;
+    let foeEEProg = 0;
+    if (foe && foe.est && foe.est.eeCargas) {
+      const umb = Math.max(1, (foe.d && foe.d.eeUmbral) || (reglas && reglas.eeUmbral) || 6);
+      for (const ek in foe.est.eeCargas) {
+        const p = (foe.est.eeCargas[ek] || 0) / umb;
+        if (p > foeEEProg) foeEEProg = p;
+      }
+    }
+    obs[k++] = Math.min(1.5, foeEEProg);
+    const rcMaxU = (u.d && u.d.rcMax) || 0;
+    obs[k++] = rcMaxU > 0 ? Math.min(1.5, (u.est.rc || 0) / rcMaxU) : 0;
+    obs[k++] = Math.min(2.0, (u.est.contadorIniciativa || 0) / 3);
+    obs[k++] = (foe && foe.pj && foe.pj.esBoss) ? Math.min(1.5, (foe.pj.turnosPorCiclo || 1) / 3) : 0;
+
+    for (let i = 0; i < OBS_DIM; i++) if (!Number.isFinite(obs[i])) obs[i] = 0;
+    return obs;
+  }
+
+  // Comprueba sin mutar si `pagarAccionHabilidad` tendría éxito para `h`.
+  function _puedePagarAccion(u, h, reglas, deps) {
+    const c = (h && h.coste) || {};
+    const acc = u.est.acciones;
+    if (!acc) return false;
+    const armaAlt = deps.esAtaqueArmaCanonico(h);
+    if (c.alternativa === false && !armaAlt) return Boolean(acc.ap && acc.as);
+    if (c.ap === 2) {
+      if (acc.ap && acc.apExtra) return true;
+      if (acc.ap && reglas && reglas.modoCarbon) {
+        const gasto = deps.costeAACarbon(u, reglas, "ap");
+        return u.est.ag > gasto && (u.est.aaUsadas || 0) < deps.maxAATurnoDe(u, reglas);
+      }
+      return false;
+    }
+    if (c.as && !c.ap) return Boolean(acc.as);
+    if (c.ap && !c.as) return Boolean(acc.ap);
+    if (!c.ap && !c.as && h && (h.instant || (reglas && reglas.modoCarbon && (!h.dano || (h.sim && h.sim.imbuir))))) {
+      if (u.est.instantUsados && u.est.instantUsados[h.id]) return false;
+      return true;
+    }
+    return Boolean(acc.ap || acc.as);
+  }
+
+  function _puedeUsarHabilidadTurno(u, foe, h, reglas, deps, usadasTurno) {
+    if (!h || foe.est.caido) return false;
+    if (usadasTurno && usadasTurno.has(h.id)) return false;
+    const costeRaw = deps.rcDeCoste(h);
+    const coste = deps._rcEfectivoCarbon ? deps._rcEfectivoCarbon(u, costeRaw) : costeRaw;
+    if (h.id === "fuerza_colosal") {
+      if (u.est.rc < 1) return false;
+    } else if (u.est.rc < coste) {
+      return false;
+    }
+    if (!deps.puedeUsarPieza(u, h)) return false;
+    // Habilidades puramente reactivas: se deciden en elegirReaccion, no como gasto de turno.
+    if (h.id === "calcificacion" || h.id === "nigromancia" || h.id === "palmada_sonica") return false;
+    if ((h.id === "apoptosis" || h.id === "aullido" || h.id === "fusion_espiritual" || h.id === "caverna")
+      && !deps.familiarListo(u)) return false;
+    if (h.id === "pozo_protector" && !u.est.pozoActivo) return false;
+    if (h.id === "tiempo_en_una_botella" && u.est.botellaCiclo === (u.est.cicloActual || 1)) return false;
+    if (h.id === "calamidad" && u.est.calamidadUsada) return false;
+    if (h.id === "matriz_de_ejecucion" && u.est.buffs && u.est.buffs.matrizEjecucion) return false;
+    if (h.id === "fronteras_del_eden" && (u.est.aliados || 0) <= 0) return false;
+
+    // 1. Recuperación de AG (Sobrecarga de Tormenta)
+    if (h.sim && h.sim.recuperaAGPorRC) {
+      if (h.coste && h.coste.as && !u.est.acciones.as) return false;
+      return u.est.ag < u.d.agMax && u.est.rc >= 1;
+    }
+    // 2. Refuerzo de estado (Canalización Magnética)
+    if (h.refuerzoEstadoPorRC) {
+      return !u.est.refuerzoEstado && u.est.rc >= 1;
+    }
+    // 3. Buffs declarativos (Imbuido Eléctrico, Forma Tormenta, Hipercarga)
+    if (h.sim && h.sim.buff && !h.dano) {
+      if (h.coste && h.coste.as && !u.est.acciones.as) return false;
+      if (u.est.buffs && u.est.buffs[h.sim.buff]) return false;
+      return deps.tieneEfectoBuffOUtilidad(h);
+    }
+    // 4. Ataques con daño
+    if (h.dano) {
+      if (h.sim && h.sim.requiereVuelo && !u.est.vuelo) return false;
+      if (deps.esInvocacionFamiliar(h) && !deps.familiarListo(u)) {
+        return Boolean(u.est.acciones && u.est.acciones.ap);
+      }
+      if (h.perfilArma) {
+        const armaHab = u.pj && !u.pj.enemigo ? deps.armaDePJ(u.pj) : deps.ARMAS[0];
+        const pos = deps.opcionesAtaqueCarbon(u, foe, reglas, armaHab);
+        if (!pos.alcanza) return false;
+      }
+      return _puedePagarAccion(u, h, reglas, deps);
+    }
+    // 5. Utilidades
+    if (!deps.tieneEfectoBuffOUtilidad(h)) return false;
+    if (h.sim && h.sim.anulaTurno && (!deps.tieneEE(foe, "paralisis") || foe.est.anulado)) return false;
+    if (h.sim && h.sim.anacronismo && ((u.est.contadorIniciativa || 0) <= 0 || (u.est.buffs && u.est.buffs.anacronismo))) return false;
+    if (h.sim && h.sim.bucleEpoca && u.est.buffs && u.est.buffs.bucleEpoca) return false;
+    if (h.sim && h.sim.reverberacion && u.est.buffs && u.est.buffs.reverberacion) return false;
+    if (h.sim && h.sim.accionASExtra && u.est.acciones && u.est.acciones.as) return false;
+    if (h.sim && h.sim.bonoEEPot && u.est.buffs && (u.est.buffs.bonoEEPot || 0) >= 2) return false;
+    if (h.sim && h.sim.inmunidadInicioTurno && (u.est.inmunidades || 0) > 0) return false;
+    if (h.sim && h.sim.rompeEscudoPropio && !((u.est.escudoTemp || 0) > 0 || (u.est.inmunidades || 0) > 0)) return false;
+    if (h.sim && h.sim.imbuir && u.est.buffs && u.est.buffs.imbuir) return false;
+    if (h.danoVerdadero != null && (h.limpiaEE || h.limpiaEEPropia)) {
+      const req = deps.normalizarEE(h.limpiaEE || h.limpiaEEPropia);
+      if (req && req !== "todas" && req !== "todas_salvo_fractura" && !deps.tieneEE(foe, req)) return false;
+    }
+    if (h.sim && h.sim.vuelo && u.est.vuelo && !h.sim.escudo && !h.sim.derribo) return false;
+    return _puedePagarAccion(u, h, reglas, deps);
+  }
+
+  function legalMaskTurno(u, foe, reglas, deps, cat, usadasTurno, paso) {
+    const mask = new Uint8Array(cat.nAct);
+    const acc = u.est.acciones || {};
+    const hayAccion = Boolean(acc.ap || acc.as);
+    // PASS siempre legal (salvo en paso 0 si tiene AP/AS gratis y queremos evitar no-op trivial?
+    // Permitir PASS solo si ya hizo algo o no le quedan acciones gratis)
+    const esEspFaltaRC = typeof deps.arquetipoRCDe === "function"
+      && deps.arquetipoRCDe(u, reglas) === "Especialista"
+      && u.d && u.est.rc < (u.d.rcMax || 0);
+    mask[0] = (paso > 0 || !hayAccion || esEspFaltaRC) ? 1 : 0;
+
+    // 1: ATK_NORMAL (AP, apExtra, AS, o Carga con AP si está fuera de alcance)
+    const hayAtaqueAcc = Boolean(acc.ap || acc.apExtra || acc.as);
+    if (!foe.est.caido && hayAtaqueAcc) {
+      const arma = deps.armaDePJ(u.pj);
+      const pos = deps.opcionesAtaqueCarbon(u, foe, reglas, arma);
+      if (pos.alcanza || acc.ap) mask[1] = 1;
+    }
+
+    // 2: BUY_AA_AS (-20 AG, 0 AG con aguanteGratis, o Fundición Temporal 1 RC) y 3: BUY_AA_AP (-60 AG)
+    const maxAA = deps.maxAATurnoDe(u, reglas);
+    const puedeFundicion = !acc.as && deps.pasivaSimDe && deps.pasivaSimDe(u, "fundicionTemporal") > 0
+      && !u.est.fundicionUsada && u.est.rc >= 1;
+    if (!foe.est.caido) {
+      if (puedeFundicion) {
+        mask[2] = 1;
+      } else if ((u.est.aaUsadas || 0) < maxAA) {
+        const cAS = (u.est.buffs && u.est.buffs.aguanteGratis) ? 0 : deps.costeAACarbon(u, reglas, "as");
+        if (!acc.as && u.est.ag > cAS) mask[2] = 1;
+      }
+      if ((u.est.aaUsadas || 0) < maxAA) {
+        const cAP = (u.est.buffs && u.est.buffs.descuentoFlujoAP) || deps.costeAACarbon(u, reglas, "ap");
+        if (!acc.ap && u.est.ag > cAP) mask[3] = 1;
+      }
+    }
+
+    // 7..nAct-1: Habilidades conocidas por este PJ (respeta gate de Ánima 0..9)
+    const conocidas = deps.habilidadesConocidas(u);
+    const mapaHab = new Map();
+    for (let i = 0; i < conocidas.length; i++) {
+      const h = conocidas[i];
+      if (h && h.id) mapaHab.set(h.id, h);
+    }
+    for (let idx = FIXED_COUNT; idx < cat.nAct; idx++) {
+      const h = mapaHab.get(cat.actions[idx]);
+      if (h && _puedeUsarHabilidadTurno(u, foe, h, reglas, deps, usadasTurno)) {
+        mask[idx] = 1;
+      }
+    }
+
+    // Seguridad: al menos PASS debe estar disponible si nada más lo está
+    let any = 0;
+    for (let i = 0; i < cat.nAct; i++) if (mask[i]) { any = 1; break; }
+    if (!any) mask[0] = 1;
+    return { mask, mapaHab };
+  }
+
+  function ejecutarAccionTurno(u, foe, actionIdx, cat, mapaHab, reglas, log, deps, usadasTurno) {
+    if (actionIdx === 0) return { done: true, attacked: false };
+    const acc = u.est.acciones;
+    if (actionIdx === 1) {
+      const target = deps.objetivoAtaqueDe ? deps.objetivoAtaqueDe(u, foe, reglas) : foe;
+      const arma = deps.armaDePJ(u.pj);
+      const pos = deps.opcionesAtaqueCarbon(u, target, reglas, arma);
+      if (!pos.alcanza && acc.ap && deps.accionCargaCarbon) {
+        const carga = deps.accionCargaCarbon(u, target, reglas, log);
+        return { done: false, attacked: Boolean(carga && carga.ataque) };
+      }
+      let usaAP = false, esExtra = false;
+      if (acc.ap) { acc.ap = false; usaAP = true; }
+      else if (acc.apExtra) { acc.apExtra = false; usaAP = true; esExtra = true; }
+      else if (acc.as) {
+        if (reglas && reglas.modoCarbon && reglas.arquetiposRCCarbon !== false
+          && typeof deps.arquetipoRCDe === "function" && deps.arquetipoRCDe(u, reglas) === "Especialista"
+          && u.est.rc < Math.min(u.d.rcMax, 3) && target && target.est.ps > 45
+          && deps.habilidadesConocidas(u).some(h => h && h.activa && deps.rcDeCoste(h) >= 3 && deps.rcDeCoste(h) > u.est.rc)) {
+          deps.sintonizarEspecialista(u, "as", reglas, log);
+          return { done: false, attacked: false };
+        }
+        acc.as = false;
+      }
+      else return { done: true, attacked: false };
+      const r = deps.resolverAtaque(u, target, {
+        defensa: "auto", esAS: !usaAP, accion: usaAP ? (esExtra ? "extra" : "ap") : "as",
+        aplicaEE: deps.firmaAplicable(u),
+      }, reglas, usaAP ? "ml:ap" : "ml:as");
+      log.push(...(r.log || []));
+      return { done: false, attacked: true };
+    }
+    if (actionIdx === 2) {
+      const puedeFundicion = !acc.as && deps.pasivaSimDe && deps.pasivaSimDe(u, "fundicionTemporal") > 0
+        && !u.est.fundicionUsada && u.est.rc >= 1;
+      if (puedeFundicion) {
+        deps.gastarRC(u, 1, log, "Fundición Temporal (AS)");
+        u.est.fundicionUsada = true;
+        acc.as = true;
+        log.push("Fundición Temporal: acción AS adicional");
+        return { done: false, attacked: false };
+      }
+      const gasto = (u.est.buffs && u.est.buffs.aguanteGratis) ? 0 : deps.costeAACarbon(u, reglas, "as");
+      if (u.est.ag <= gasto) return { done: false, attacked: false };
+      if (gasto > 0) {
+        u.est.ag -= gasto;
+        u.est.stats.agGastado += gasto;
+      }
+      u.est.aaUsadas = (u.est.aaUsadas || 0) + 1;
+      u.est.aaSec20 = (u.est.aaSec20 || 0) + 1;
+      u.est.expuesto = u.est.ag <= 0;
+      acc.as = true;
+      log.push(`${u.pj.nombre} compra AA AS (−${gasto} AG, ${u.est.ag} AG)`);
+      return { done: false, attacked: false };
+    }
+    if (actionIdx === 3) {
+      const gasto = (u.est.buffs && u.est.buffs.descuentoFlujoAP) || deps.costeAACarbon(u, reglas, "ap");
+      if (u.est.buffs && u.est.buffs.descuentoFlujoAP) delete u.est.buffs.descuentoFlujoAP;
+      if (u.est.ag <= gasto) return { done: false, attacked: false };
+      u.est.ag -= gasto;
+      u.est.stats.agGastado += gasto;
+      u.est.aaUsadas = (u.est.aaUsadas || 0) + 1;
+      u.est.aaPrincipal60 = (u.est.aaPrincipal60 || 0) + 1;
+      u.est.expuesto = u.est.ag <= 0;
+      acc.ap = true;
+      log.push(`${u.pj.nombre} compra AA AP (−${gasto} AG, ${u.est.ag} AG)`);
+      return { done: false, attacked: false };
+    }
+
+    const id = cat.actions[actionIdx];
+    const h = mapaHab.get(id);
+    if (!h) return { done: true, attacked: false };
+    usadasTurno.add(h.id);
+
+    if (h.sim && h.sim.recuperaAGPorRC) {
+      const faltaAG = Math.max(0, (u.d && u.d.agMax ? u.d.agMax : 100) - (u.est.ag || 0));
+      const recup = Math.max(10, (u.d && u.d.recup) || 20);
+      const rcNeces = faltaAG >= recup * 3 ? 3 : (faltaAG >= recup * 2 ? 2 : 1);
+      const rcUse = Math.max(1, Math.min(h.sim.maxRC || 3, u.est.rc, rcNeces));
+      deps.usarRecuperaAG(u, h, rcUse, reglas, log);
+      return { done: false, attacked: false };
+    }
+    if (h.refuerzoEstadoPorRC) {
+      deps.usarRefuerzoEstado(u, h, 1, log);
+      return { done: false, attacked: false };
+    }
+    if (h.sim && h.sim.buff && !h.dano) {
+      deps.usarBuff(u, h, log, foe, reglas);
+      return { done: false, attacked: false };
+    }
+    if (h.dano) {
+      const targetH = deps.objetivoAtaqueDe ? deps.objetivoAtaqueDe(u, foe, reglas) : foe;
+      if (!targetH || targetH.est.caido) return { done: false, attacked: false };
+      const r = deps.ejecutarAtaqueHabilidad(u, targetH, h, reglas, log, { preferAP: Boolean(acc.ap) });
+      return { done: false, attacked: Boolean(r) };
+    }
+    deps.usarUtilidadHabilidad(u, foe, h, reglas, log);
+    return { done: false, attacked: false };
+  }
+
+  function _decidir(claseId, obs, mask, reglas, meta, ctx) {
+    if (reglas && typeof reglas._pilotoMLHook === "function") {
+      const r = reglas._pilotoMLHook(claseId, obs, mask, meta, ctx);
+      if (r !== -2 && r !== undefined) return r;
+    }
+    const modelo = cargarModelo(claseId, reglas && reglas.mlPesosDir);
+    if (!modelo) return -1;
+    return forwardArgmax(modelo, obs, mask);
+  }
+
+  function tieneModeloDisponible(u, reglas) {
+    if (reglas && typeof reglas._pilotoMLHook === "function") return true;
+    const cl = _claseIdDe(u);
+    if (!cl) return false;
+    return Boolean(cargarModelo(cl, reglas && reglas.mlPesosDir));
+  }
+
+  // ── 1. Defensa reactiva ML ───────────────────────────────────────────────
+  function elegirDefensa(def, atk, opts, reglas, deps) {
+    const claseId = _claseIdDe(def);
+    if (!claseId) return null;
+    const op = deps.opcionesDefensa(def, opts, reglas);
+    if (!op || !op.length) return { modo: "sin", pool: 0 };
+    const cat = obtenerCatalogoClase(claseId, deps, reglas);
+    const mask = new Uint8Array(cat.nAct);
+    mask[0] = 1; // sin defensa
+    let opEsq = null, opDesv = null, opBloq = null, maxPool = 0;
+    for (let i = 0; i < op.length; i++) {
+      const o = op[i];
+      if (o.pool > maxPool) maxPool = o.pool;
+      if (o.modo === "esquivar" && !opEsq) { opEsq = o; mask[4] = 1; }
+      else if ((o.modo === "desviar" || o.modo === "rebatir" || o.modo === "resistir") && (!opDesv || o.pool > opDesv.pool)) {
+        opDesv = o; mask[5] = 1;
+      } else if (o.modo === "bloquear" && !opBloq) { opBloq = o; mask[6] = 1; }
+    }
+    const meta = {
+      mode: "def",
+      defPoolMax: maxPool,
+      area: Boolean(opts && opts.area),
+      destruyeInmunidad: Boolean(opts && opts.destruyeInmunidad),
+    };
+    const obs = extractObs(def, atk, reglas, deps, meta);
+    const act = _decidir(claseId, obs, mask, reglas, meta, { u: def, foe: atk, opts, cat, deps, opEsq, opDesv, opBloq });
+    if (act < 0) return null; // fallback a heurística
+    if (act === 0) return { modo: "sin", pool: 0 };
+    if (act === 4 && opEsq) return opEsq;
+    if (act === 5 && opDesv) return opDesv;
+    if (act === 6 && opBloq) return opBloq;
+    return op[0];
+  }
+
+  // ── 2. Contraataque ML ───────────────────────────────────────────────────
+  function elegirContraataque(def, atk, reglas, deps) {
+    const claseId = _claseIdDe(def);
+    if (!claseId) return null;
+    const cat = obtenerCatalogoClase(claseId, deps, reglas);
+    const mask = new Uint8Array(cat.nAct);
+    mask[0] = 1; // no contraatacar
+    mask[4] = 1; // sí contraatacar (-40 AG)
+    const meta = { mode: "contra" };
+    const obs = extractObs(def, atk, reglas, deps, meta);
+    const act = _decidir(claseId, obs, mask, reglas, meta, { u: def, foe: atk, cat, deps });
+    if (act < 0) return null; // fallback a heurística
+    return act === 4;
+  }
+
+  // ── 2b. Reacciones de habilidades [REAC] ML ─────────────────────────────
+  function elegirReaccion(u, foe, candidatas, evento, reglas, deps) {
+    const claseId = _claseIdDe(u);
+    if (!claseId || !candidatas || !candidatas.length) return undefined;
+    const cat = obtenerCatalogoClase(claseId, deps, reglas);
+    const mask = new Uint8Array(cat.nAct);
+    mask[0] = 1; // PASS (no gastar reacción)
+    const idxToHab = new Map();
+    let anyCand = false;
+    for (let i = 0; i < candidatas.length; i++) {
+      const h = candidatas[i];
+      if (!h || !h.id) continue;
+      let idx = cat.actions.indexOf(h.id);
+      if (idx < 0) idx = 4; // Reacciones trigger-only (esquive_perfecto, cuerpo_fluido, prorroga)
+      if (!idxToHab.has(idx)) {
+        mask[idx] = 1;
+        idxToHab.set(idx, h);
+        anyCand = true;
+      }
+    }
+    if (!anyCand) return undefined;
+    const meta = { mode: "reac", evento: evento || "reac" };
+    const obs = extractObs(u, foe, reglas, deps, meta);
+    const act = _decidir(claseId, obs, mask, reglas, meta, { u, foe, cat, idxToHab, deps, evento });
+    if (act < 0) return undefined; // fallback a heurística
+    if (act === 0) return null;    // PASS explícito de ML
+    return idxToHab.get(act) || null;
+  }
+
+  // ── 3. Turno completo ML ─────────────────────────────────────────────────
+  function _dispararTandemSiAplica(u, foe, reglas, log, deps) {
+    if (u.est.familiarInvocadoUnaVez && (u.est.familiarInmunidades || 0) <= 0) u.est.familiarActivo = false;
+    if (!deps.pasivaSimDe || !deps.pasivaSimDe(u, "tandemFamiliar")) return;
+    const maxTandems = 1 + (u.est.familiaresExtra || 0);
+    while (!u.est.caido && !u.est.expuesto && deps.familiarListo(u)
+      && (u.est.tandemUsados || (u.est.tandemUsado ? 1 : 0)) < maxTandems) {
+      foe = (foe && !foe.est.caido) ? foe : ((reglas && Array.isArray(reglas._rivalesGrupo) && reglas._rivalesGrupo.find(x => x && !x.est.caido)) || foe);
+      if (!foe || foe.est.caido) break;
+      const tandemN = u.est.tandemUsados || (u.est.tandemUsado ? 1 : 0);
+      const sinergia = tandemN === 0 && deps.pasivaSimDe(u, "sinergiaFamiliar") > 0;
+      const hFam = deps.habilidadesConocidas(u).find(deps.esInvocacionFamiliar) || null;
+      const costeHabFam = Math.max(1, (deps.rcDeCoste && deps.rcDeCoste(hFam)) || 1);
+      const costeBaseT = sinergia ? costeHabFam : (costeHabFam + 1);
+      const costeT = deps._rcEfectivoCarbon ? deps._rcEfectivoCarbon(u, costeBaseT) : costeBaseT;
+      const perfilFam = ((deps.perfilDeHabilidad && deps.perfilDeHabilidad(hFam)) || [40, 45, 40]).slice();
+      const granEsp = !!(u.est.buffs && (u.est.buffs.granEspirituTurnos || 0) > 0);
+      if (granEsp) { perfilFam[0] += 20; perfilFam[1] += 30; }
+      const targetT = deps.objetivoAtaqueDe ? deps.objetivoAtaqueDe(u, foe, reglas) : foe;
+      if (u.est.rc < costeT) break;
+      deps.gastarRC(u, costeT, log, sinergia ? "Tándem familiar (Sinergia)" : "Tándem familiar");
+      u.est.tandemUsado = true;
+      u.est.tandemUsados = tandemN + 1;
+      const golpe = deps.resolverAtaque(u, targetT, {
+        defensa: "auto", distancia: 0, tipoDano: (hFam && hFam.tipoDano) || "arcano",
+        perfil: perfilFam.slice(), aplicaEE: null, statPlusAtk: granEsp,
+      }, reglas, "ml:tandem" + (tandemN + 1));
+      log.push(`Tándem: el familiar golpea a ${targetT.pj.nombre} (${golpe.aAG + golpe.aPS} arcano)`);
+      const golpeoFam = !!(golpe && !golpe.defendido && golpe.tier !== "fallo"
+        && golpe.dano && !golpe.dano.inmunizado && (golpe.dano.trasDefensas || 0) > 0);
+      if (golpeoFam && deps.pasivaSimDe(u, "transfusionAnimica") && deps.curarPS) {
+        const cura = perfilFam[0] || 40;
+        if ((u.est.aliados || 0) > 0) {
+          if ((u.est.familiarInmunidades || 0) > 0) {
+            u.est.familiarInmunidades--;
+            u.est.stats.inmunidadesUsadas = (u.est.stats.inmunidadesUsadas || 0) + 1;
+            if (u.est.familiarInmunidades <= 0) u.est.familiarActivo = false;
+            deps.curarPS(u, cura, log, "Transfusión Anímica (aliado)");
+          }
+        } else {
+          deps.curarPS(u, cura, log, "Transfusión Anímica");
+        }
+      }
+    }
+  }
+
+  function ejecutarTurno(u, foe, reglas, log, deps) {
+    const claseId = _claseIdDe(u);
+    if (!claseId) return null;
+    if (u.est.caido || u.est.expuesto) return false;
+    // Movimiento táctico canónico gratuito al inicio del turno (mismo que turnoCarbonAcciones)
+    if (!foe.est.caido && deps.faseMovimientoCarbon) {
+      deps.faseMovimientoCarbon(u, foe, reglas, log);
+    }
+    if (u.est.caido || u.est.expuesto) return false;
+
+    const cat = obtenerCatalogoClase(claseId, deps, reglas);
+    const usadasTurno = new Set();
+    let atacado = false;
+    const MAX_STEPS = 14;
+    function rivalVivo(actual) {
+      if (actual && !actual.est.caido) return actual;
+      if (reglas && Array.isArray(reglas._rivalesGrupo)) {
+        const vivo = reglas._rivalesGrupo.find(x => x && !x.est.caido);
+        if (vivo) return vivo;
+      }
+      return actual;
+    }
+
+    // Torreta automática (Prototipos de Robótica): 0 AG, 1 slot AA.
+    const maxAAIni = deps.maxAATurnoDe(u, reglas);
+    if (u.est.torretaActiva && (u.est.aaUsadas || 0) < maxAAIni && foe && !foe.est.caido) {
+      u.est.aaUsadas = (u.est.aaUsadas || 0) + 1;
+      const targetTor = deps.objetivoAtaqueDe ? deps.objetivoAtaqueDe(u, foe, reglas) : foe;
+      const rTor = deps.resolverAtaque(u, targetTor, {
+        defensa: "auto", accion: "as", tipoDano: "electrico", perfil: [20, 45, 20], esReaccion: true,
+      }, reglas, "ml:torreta");
+      log.push(`Torreta de Hombro dispara a ${targetTor.pj.nombre}: ${rTor.aAG + rTor.aPS} eléctrico`);
+      atacado = true;
+    }
+
+    for (let paso = 0; paso < MAX_STEPS; paso++) {
+      foe = rivalVivo(foe);
+      if (u.est.caido || !foe || foe.est.caido || u.est.expuesto) break;
+      const { mask, mapaHab } = legalMaskTurno(u, foe, reglas, deps, cat, usadasTurno, paso);
+      let legales = 0, unica = 0;
+      for (let i = 0; i < cat.nAct; i++) {
+        if (mask[i]) { legales++; unica = i; }
+      }
+      if (legales <= 1 && unica === 0) break;
+
+      const meta = { mode: "turn", paso };
+      const obs = extractObs(u, foe, reglas, deps, meta);
+      const act = _decidir(claseId, obs, mask, reglas, meta, { u, foe, cat, mapaHab, deps, usadasTurno, paso });
+      if (act < 0) return null;
+      if (act === 0) break;
+      const r = ejecutarAccionTurno(u, foe, act, cat, mapaHab, reglas, log, deps, usadasTurno);
+      if (r.attacked) {
+        atacado = true;
+        _dispararTandemSiAplica(u, foe, reglas, log, deps);
+      }
+      if (r.done) break;
+    }
+    return atacado;
+  }
+
+  const API = {
+    OBS_DIM,
+    FIXED_ACTIONS,
+    FIXED_COUNT,
+    cargarModelo,
+    limpiarCacheModelos,
+    obtenerCatalogoClase,
+    extractObs,
+    legalMaskTurno,
+    ejecutarAccionTurno,
+    forwardArgmax,
+    tieneModeloDisponible,
+    elegirDefensa,
+    elegirContraataque,
+    elegirReaccion,
+    ejecutarTurno,
+  };
+
+  if (typeof module === "object" && module && module.exports) module.exports = API;
+  if (root) root.SOTS_PILOTO_ML = API;
+})(typeof globalThis !== "undefined" ? globalThis : this);

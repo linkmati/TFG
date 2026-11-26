@@ -19,11 +19,15 @@ This repository contains the core rulebook and system mechanics for **Sons of th
 
 The live design of the corebook is maintained in Google Docs. Any agent given the link can extract the `documentId` directly from the URL (the string between `/d/` and `/edit`):
 
-* **Document Name:** `Core book SOTS (0.13)`
-* **Web Link:** [Core book SOTS (0.13)](https://docs.google.com/document/d/196qhAM0s8gmpKuQBylpfHiZ20ARZVh5sOBsXP2wiPpQ/edit?authuser=personal)
+* **Document Name:** `Core book SOTS (0.14)`
+* **Web Link:** [Core book SOTS (0.14)](https://docs.google.com/document/d/196qhAM0s8gmpKuQBylpfHiZ20ARZVh5sOBsXP2wiPpQ/edit?authuser=personal)
 * **Extracted Document ID:** `196qhAM0s8gmpKuQBylpfHiZ20ARZVh5sOBsXP2wiPpQ`
 * **Google Account (MCP):** `personal`
 * **Owner:** `germangl2002@gmail.com`
+* **Local source of truth:** [design/Core book SOTS (0.14).md](design/Core%20book%20SOTS%20%280.14%29.md) — the 0.14 beta content is currently authored/verified against this local `.md`; use it whenever the Google Doc lags behind or its ID is still the 0.13 one.
+
+> [!WARNING]
+> **TODO (docId pendiente):** the `documentId` above (`196qhAM0s8gmpKuQBylpfHiZ20ARZVh5sOBsXP2wiPpQ`) still points to **`Core book SOTS (0.13)`**. Replace it with the real 0.14 document ID as soon as the 0.14 Google Doc is published/confirmed, and update the Web Link accordingly. Until then, treat the local [design/Core book SOTS (0.14).md](design/Core%20book%20SOTS%20%280.14%29.md) as the authoritative fallback for 0.14 rules.
 
 ---
 
@@ -51,7 +55,8 @@ Use `getDocumentInfo`:
 }
 ```
 * Read the **`Last Modified`** timestamp.
-* Compare it against the local file's latest git commit (`git log -n 1 -- "Core book SOTS (0.13).md"`).
+* Compare it against the local file's latest git commit (`git log -n 1 -- "design/Core book SOTS (0.14).md"`).
+* If the docId still resolves to the 0.13 document, verify the 0.14 rules against the local `design/Core book SOTS (0.14).md` instead.
 
 ### Step 2: Inspect Recent Patch Notes / Changes
 If the document is newer than the local repository:
@@ -59,13 +64,13 @@ If the document is newer than the local repository:
 2. Locate the latest `PATCH: VERSIÓN ...` section to see what rules, classes, or stats changed.
 
 ### Step 3: Update Local Markdown Files (Local Edits Only)
-* Apply updates into [Core book SOTS (0.13).md](Core%20book%20SOTS%20%280.13%29.md).
-* If combat rules changed, update [SOTS_Combat_Mechanics.md](SOTS_Combat_Mechanics.md).
-* If chapter layout or index changed, update [SOTS_Corebook_Index_Summary.md](SOTS_Corebook_Index_Summary.md).
+* Apply updates into [design/Core book SOTS (0.14).md](design/Core%20book%20SOTS%20%280.14%29.md).
+* If combat rules changed, update [design/SOTS_Combat_Mechanics.md](design/SOTS_Combat_Mechanics.md).
+* If chapter layout or index changed, update [design/SOTS_Corebook_Index_Summary.md](design/SOTS_Corebook_Index_Summary.md).
 
 ### Step 4: Git Commit & Push
 ```bash
-git add "Core book SOTS (0.13).md" SOTS_Combat_Mechanics.md SOTS_Corebook_Index_Summary.md
+git add "design/Core book SOTS (0.14).md" design/SOTS_Combat_Mechanics.md design/SOTS_Corebook_Index_Summary.md AGENTS.md .agents/AGENTS.md
 git commit -m "docs: sync corebook updates from Google Docs (YYYY-MM-DD)"
 git push origin main
 ```
@@ -73,5 +78,5 @@ git push origin main
 ---
 
 ## 4. Game Context Lookup Rules
-* **Never assume or hallucinate rules:** Always verify against [SOTS_Corebook_Index_Summary.md](SOTS_Corebook_Index_Summary.md) and [SOTS_Combat_Mechanics.md](SOTS_Combat_Mechanics.md).
-* Use `grep_search` and `view_file` to locate exact wording in [Core book SOTS (0.13).md](Core%20book%20SOTS%20%280.13%29.md).
+* **Never assume or hallucinate rules:** Always verify against [design/SOTS_Corebook_Index_Summary.md](design/SOTS_Corebook_Index_Summary.md) and [design/SOTS_Combat_Mechanics.md](design/SOTS_Combat_Mechanics.md).
+* Use `grep_search` and `view_file` to locate exact wording in [design/Core book SOTS (0.14).md](design/Core%20book%20SOTS%20%280.14%29.md).
