@@ -6,4 +6,6 @@ papers/pdfs/*.pdf
 papers/txt/*.txt
 *.npy
 .DS_Store
+*.tmp
 .env
+.obsidian/
