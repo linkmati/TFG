@@ -573,16 +573,21 @@ function opcionesAtaqueCarbon(u, foe, reglas, arma) {
 // Por punto invertido: +40 PS, +10 AG, +20 RS, +1 RC.
 // Inversión inicial de clase: 0..6 por stat (12 totales); en partida: 0..9
 // (1 punto por nivel de Ánima); máximo total por stat: 15 (300 pts RS = 50 en las 9 con ×2 no físicos).
-// Ganancia pasiva de RC: floor(rcMax / 6) (6->1, 12->2, 18->3);
-// Especialista/Estratega: floor(rcMax / 3) (6->2, 9->3, 12->4, 15->5, 18->6, 21->7).
+// Ganancia pasiva de RC universal (todos los arquetipos):
+// clamp(floor((rcMax - 6) / 3), 0, 5) => 6->0, 9->1, 12->2, 15->3, 18->4, 21->5.
+// Estratega/Especialista no suman RC pasivo: generan RC activa con Sintonizar
+// (AS +2 RC, AP +5 RC).
 const ANIMA_STATS_CONFIG = {
   base:       { ps: 160, ag: 120, rs: 0,  rc: 6 },
   porPunto:   { ps: 40,  ag: 10,  rs: 20, rc: 1 },
   maxInicial: 6,
   maxPartida: 9,
   maxTotal:   15,
-  rcRegenDiv: 6,
-  rcRegenDivEspecialista: 3,
+  rcRegenBase: 6,
+  rcRegenPaso: 3,
+  rcRegenMax:  5,
+  sintonizarAS: 2,
+  sintonizarAP: 5,
 };
 
 let _animaBuildsMLCache = null;
@@ -790,7 +795,7 @@ function statsAnimaCarbon(psPt, rsPt, agPt, rcPt, inv) {
   const ag = Math.floor(B.ag + P.ag * agN);
   const rs = Math.floor(B.rs + P.rs * rsN);
   const rcMax = Math.floor(B.rc + P.rc * rcN);
-  const rcRegen = Math.floor(rcMax / ANIMA_STATS_CONFIG.rcRegenDiv);
+  const rcRegen = clamp(Math.floor((rcMax - ANIMA_STATS_CONFIG.rcRegenBase) / ANIMA_STATS_CONFIG.rcRegenPaso), 0, ANIMA_STATS_CONFIG.rcRegenMax);
   const rcInicial = Math.ceil(rcMax / 2);
   return {
     ps, rs, ag, rcMax, rcRegen, rcInicial,
@@ -2049,7 +2054,7 @@ function sintonizarEspecialista(u, tipo, reglas, log) {
     if (!u.est.acciones || !u.est.acciones.as) return 0;
     u.est.acciones.as = false;
   }
-  const gain = esAP ? 3 : 1;
+  const gain = esAP ? ANIMA_STATS_CONFIG.sintonizarAP : ANIMA_STATS_CONFIG.sintonizarAS;
   const antes = u.est.rc;
   u.est.rc = Math.min(u.d.rcMax, u.est.rc + gain);
   const real = u.est.rc - antes;
@@ -4165,33 +4170,16 @@ function inicioTurno(u, reglas, log, ciclo) {
     log.push(`${u.pj.nombre} estabiliza ${c} PS (moribundo: ${u.est.ps})`);
   }
   if (reglas.rcModo === "propuesta") {
-    // Modo Carbono (Ánima): la regeneración pasiva `rcRegen` nunca baja de 1.
+    // Modo Carbono (Ánima): RC pasivo universal para todos los arquetipos.
+    // rcMax 6..8 => 0 RC/turno; 9..11 => 1; 12..14 => 2; 15..17 => 3; 18..20 => 4; 21 => 5.
     let renta = (reglas.modoCarbon && esModoAnima(u.pj))
-      ? Math.max(1, u.d.rcRegen || 0)
+      ? Math.max(0, u.d.rcRegen || 0)
       : u.d.rcRenta;
     // Fix 1: tope de regeneración por datos (Guardián 1/turno).
     const capRegen = Number(pasivaSimMaxDe(u, "regenRCMax")) || 0;
     if (capRegen > 0) renta = Math.min(renta, capRegen);
     u.est.rc = Math.min(u.d.rcMax, u.est.rc + renta);
     if (renta) log.push(`${u.pj.nombre} +${renta} RC (${u.est.rc}/${u.d.rcMax})`);
-    // Arquetipo Especialista/Estratega (Carbono): 1 RC pasivo cada 3 RC máx en vez
-    // de cada 6 como el resto (sustituye a la generación ×2; igual en múltiplos de 6
-    // y más progresivo en 9/15/21), en adición a Sintonizar (AS +1 RC, AP +3 RC).
-    if (reglas.modoCarbon && reglas.arquetiposRCCarbon !== false && u.pj && !u.pj.enemigo
-      && arquetipoRCDe(u, reglas) === "Especialista" && u.est.rc < u.d.rcMax) {
-      const divEsp = ANIMA_STATS_CONFIG.rcRegenDivEspecialista || 3;
-      const rentaEspTotal = Math.max(1, Math.floor((u.d.rcMax || 0) / divEsp));
-      const extraEsp = Math.max(0, rentaEspTotal - renta);
-      if (extraEsp > 0) {
-        const antesEsp = u.est.rc;
-        u.est.rc = Math.min(u.d.rcMax, u.est.rc + extraEsp);
-        const ganEsp = u.est.rc - antesEsp;
-        if (ganEsp > 0) {
-          u.est.stats.rcGanadoArquetipo = (u.est.stats.rcGanadoArquetipo || 0) + ganEsp;
-          log.push(`${u.pj.nombre} +${ganEsp} RC pasivo Especialista (1/3 RC máx = ${rentaEspTotal}/t, ${u.est.rc}/${u.d.rcMax})`);
-        }
-      }
-    }
   } else {
     let renta = reglas.catalizacion ? reglas.catalizacionPorTurno : 0;
     if (reglas.racimoArquetipo && u.pj.enemigo === undefined) {
@@ -6162,7 +6150,7 @@ function turnoCarbonAcciones(u, foe, reglas, log, ciclo, idx) {
     // Especialista: si no usa habilidad con la AS, le falta RC para sus poderes (>=3 RC)
     // y el objetivo no está a tiro de remate, Sintoniza con la AS (+1 RC) en vez de dar un toque básico con -2 dados.
     if (!r && u.est.acciones.as && arquetipoRCDe(u, reglas) === "Especialista"
-      && reglas.arquetiposRCCarbon !== false && u.est.rc < Math.min(u.d.rcMax, 3)
+      && reglas.arquetiposRCCarbon !== false && u.est.rc < Math.min(u.d.rcMax, 5)
       && target && target.est.ps > 45
       && habilidadesConocidas(u).some(h => h && h.activa && rcDeCoste(h) >= 3 && rcDeCoste(h) > u.est.rc)) {
       sintonizarEspecialista(u, "as", reglas, log);

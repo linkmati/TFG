@@ -343,6 +343,55 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   - `/Users/matiasbay/Documents/ProyectosLearn/TFG/BITACORA.md`
 - **Veredicto:** Todas las suites canónicas en verde (`test_sots_system.js` 18/18, `test_carbon.js` **215/215**, `test_rt_carbon.js` 8/8 · 163/163 contratos, `test_az.js` 36/36, `test_spec_usuario.js` 55/55, `test_ttrpg_metricas.js` 40/40, `auditar_9.js` 9.68/10, `ml/test_pilotos_ml.js` 71/71 con **96.6%** ML vs **86.2%** Heur; 0 archivos congelados mutados).
 
+---
+
+## 2026-11-27 — Nueva economía universal de RC (`6→0`..`21→5`), Estratega por acciones (`AS +2 / AP +5`), estudio pareado 12.960 cadenas y evaluación de re-optimización ML
+
+- **Hallazgo:**
+  1. Se reemplaza la generación pasiva diferenciada (`floor(rcMax/6)` general vs `floor(rcMax/3)` en Especialista/Estratega) por una curva **pasiva universal** a partir de `6 RC máx`: `0` en `6–8`, `+1` cada `3 RC máx` (`9→1`, `12→2`, `15→3`, `18→4`, `21→5`), eliminando el suelo artificial de `1 RC/turno` en `inicioTurno()`.
+  2. **Estratega/Especialista** deja de modificar la generación pasiva y pasa a generar RC exclusivamente con sus acciones (**Sintonizar**: `AS +2 RC`, `AP +5 RC`, antes `+1 / +3`).
+  3. El estudio pareado previo de 12.960 cadenas había corrido antes del fix de `_cargarAnimaBuildsML()` y antes de `TEC = TEC_AZ`; además `ml/anima_builds.json` había sido optimizado bajo la regla antigua (`floor(rcMax/6)`, solo 5.6% en RC).
+- **Cambio:**
+  - **`simulador/nuevo_sim_carbon/core/motor_runtime.js`:**
+    - `ANIMA_STATS_CONFIG`: sustituidos `rcRegenDiv`/`rcRegenDivEspecialista` por `rcRegenBase: 6`, `rcRegenPaso: 3`, `rcRegenMax: 5`, `sintonizarAS: 2`, `sintonizarAP: 5`.
+    - `statsAnimaCarbon()`: `rcRegen = clamp(Math.floor((rcMax - 6) / 3), 0, 5)`.
+    - `inicioTurno()`: suelo pasivo en `0` (`Math.max(0, u.d.rcRegen || 0)`) y eliminado el bloque de RC pasivo extra de Especialista/Estratega (conservando el tope `regenRCMax` de Guardián y la rama legacy).
+    - `sintonizarEspecialista()`: otorga `+2 RC` (AS) y `+5 RC` (AP).
+    - Heurística de Sintonizar AS (también en `ml/piloto_runtime.js`): umbral elevado de `min(rcMax, 3)` a `min(rcMax, 5)` cuando hay habilidad activa de coste `≥3 RC` superior al RC actual.
+  - **`simulador/nuevo_sim_carbon/test_carbon.js`:** actualizadas y ampliadas las aserciones de RC pasivo universal (`6→0, 9→1, 12→2, 15→3, 18→4, 21→5`), ausencia de bono pasivo en Especialista/Estratega (`arq=0`) y Sintonizar `AS +2 / AP +5` (`216/216` aserciones).
+  - **`simulador/nuevo_sim_carbon/ml/anima_builds.json`:** re-optimizado (`node ml/optimizar_anima.js 64 ml 4 --workers=10`, 315.1s) bajo `TEC = TEC_AZ` + nueva economía RC. Nuevo reparto global (90 pts): **`PS 37 (41.1%) · RS 37 (41.1%) · AG 9 (10.0%) · RC 7 (7.8%)`** (antes `RS 46.7% · PS 37.8% · AG 10.0% · RC 5.6%`). Builds finales por clase (`PS/AG/RS/RC` en Á9 y secuencia Á1→Á9):
+    - `futurista`: `2/0/6/1` (`rcMax 8→9`, pasivo `0→1`; `RS×6, PS, RC, PS`)
+    - `guardian`: `0/1/6/2` (`rcMax 9→11`, pasivo `1→1` cap; `RS×6, RC, AG, RC`)
+    - `aberrante`: `0/2/7/0` (`rcMax 9→9`, pasivo `1→1`; `AG, RS×3, AG, RS×4`)
+    - `chaman`: `4/0/4/1` (`rcMax 11→12`, pasivo `1→2`; `RS×3, RC, PS×4, RS`)
+    - `destructor`: `2/2/5/0` (`rcMax 6→6`, pasivo `0→0`; `RS×2, PS, RS, AG, RS, AG, PS, RS`)
+    - `segador`: `5/0/4/0` (`rcMax 10→10`, pasivo `1→1`; `RS×3, PS×5, RS`)
+    - `velocista`: `5/2/0/2` (`rcMax 7→9`, pasivo `0→1`; `PS×3, AG×2, PS×2, RC×2`)
+    - `cazador`: `6/1/2/0` (`rcMax 7→7`, pasivo `0→0`; `RS×2, PS×4, AG, PS×2`)
+    - `tormenta`: `6/0/2/1` (`rcMax 11→12`, pasivo `1→2`; `PS×2, RS, PS×3, RC, RS, PS`)
+    - `cronomante`: `7/1/1/0` (`rcMax 12→12`, pasivo `2→2`; `PS×5, RS, PS, AG, PS`)
+- **Experimentos cuantitativos (estudio pareado CRN, 10 clases × 6 formatos × Á{1,5,9} × N=24 = 4.320 triples / 12.960 cadenas, `animaInv="ml"` real + `TEC=TEC_AZ` + nuevos cambios RC):**
+  1. **Pre-reoptimización (`anima_builds.json` previo + pesos actuales):**
+     - Arquetipos: `Vanguardia 72.1%` (C1 86.6 / C2 57.7) · `Duelista 71.6%` (86.4 / 56.7) · `Estratega 68.9%` (84.8 / 52.9; `+RC arq/c 0.78` vs `1.13/1.12`). Diferencias pareadas: `Vang − Duel = +0.54 pp` (`p=0.0368`), `Vang − Estr = +3.25 pp` (`p<0.0001`), `Duel − Estr = +2.71 pp` (`p<0.0001`).
+     - Formatos (C1/C2, Sc): `2v2 96.5/74.8 (85.6)` · `4v4 98.8/80.8 (89.8)` · `4v6 97.2/64.1 (80.6)` · `4v8 71.3/30.9 (51.1; Á1 31.8/1.1, Á5 96.7/55.8, Á9 85.6/35.8)` · `2v4 67.5/26.1 (46.8)` · `4v2 84.4/57.9 (71.2; Á9 54.3/5.1)`.
+  2. **Post-reoptimización de `ml/anima_builds.json` (CONSERVADO; pesos actuales `578.4 KB`):**
+     - Arquetipos: `Vanguardia 72.5%` (`+0.4 pp`) · `Duelista 72.1%` (`+0.5 pp`) · `Estratega 70.3%` (**`+1.4 pp`**; `+RC arq/c 0.83`).
+     - Diferencias pareadas: `Vang − Duel = +0.42 ± 0.52 pp` (`p = 0.1143`, empate técnico), `Vang − Estr = +2.23 ± 0.68 pp` (`−1.02 pp` de brecha), `Duel − Estr = +1.82 ± 0.68 pp`.
+     - Formatos clave: **`4v2 Á9` sube `54.3/5.1% → 63.7/6.8%` (Sc `29.7 → 35.3%`, `+9.4 pp C1 / +5.6 pp Sc`)** · `4v8 Á9` `85.6/35.8% → 88.3/33.9%` (`+2.7 pp C1`) · `4v8 Á5` `94.9/51.4%` · `2v2 Á9` `71.0 → 76.7%` (`+5.7 pp`) · `4v4 Á9` `76.5 → 81.5%` (`+5.0 pp`) · `4v6 Á9` `82.7 → 85.7%` (`+3.0 pp`).
+     - Clases (Sc): `futurista 86.0%` (outlier `+11.1 pp` sobre #2), `guardian 74.9%`, `aberrante 71.9%`, `chaman 71.6%`, `destructor 71.0%`, `segador 70.4%`, `velocista 70.2%`, `cazador 68.3%`, `tormenta 66.0%`, `cronomante 65.9%` (9 de 10 clases en una banda compacta de `9.0 pp`).
+  3. **Evaluación A/B de reentrenamiento rápido ML v3 (`train_pilotos.py --iters 160 --h1 96 --h2 96`, 10 clases en 2 olas, ~5 min total) — DESCARTADO frente a pesos actuales:**
+     - En `Val(300)` de `train_pilotos.py` todas las clases superaron a Heurística (`58.8→64.3%` y `56.2→64.4%`), pero en evaluación independiente (cadenas 1–2 combates y `test_pilotos_ml.js`) los pesos reentrenados quedaron **por debajo** de los pesos actuales:
+       - `estudio_pareado.js`: media global `70.10%` vs `71.63%` (**`−1.53 pp`**), `4v2 Á9` cayó `35.3% → 28.5%` (`−6.8 pp`), `4v2 Á5` `84.5% → 73.5%` (`−11.0 pp`), `chaman` `71.6% → 65.7%` (`−5.9 pp`), `velocista` `70.2% → 67.3%` (`−2.9 pp`), `cronomante` `65.9% → 63.1%` (`−2.8 pp`). Solo mejoró `4v8 Á9` (`61.1 → 64.1%`, C2 `+7.6 pp`) y `futurista`/`segador` (`+0.5/+0.3 pp`).
+       - `test_pilotos_ml.js`: `95.1%` (`870.2 KB`) vs `96.2%` (`578.4 KB`) con pesos actuales.
+     - **Diagnóstico de causa raíz:** (a) el warm-start de Behavior Cloning desde Heurística ancla clases con heurística floja (`chaman`, `cronomante`) a óptimos locales; (b) `train_pilotos.py` entrena en combate único (sin recompensa de conservación de PS para C2) y sin rotar los 3 arquetipos RC (`Estratega` queda sub-representado y sin acción explícita de Sintonizar AP/AS en `FIXED_ACTIONS`); (c) varios modelos convergieron a spam de ataque básico reteniendo RC (`%RC=max` subió `1.9% → 8.2%`, `segador 0.25 habs/c`, `cazador 0.32`, `velocista 0.33`). Se restauraron los pesos previos (`git checkout -- ml/pesos`).
+- **Archivos:**
+  - `simulador/nuevo_sim_carbon/core/motor_runtime.js`
+  - `simulador/nuevo_sim_carbon/ml/piloto_runtime.js`
+  - `simulador/nuevo_sim_carbon/ml/anima_builds.json`
+  - `simulador/nuevo_sim_carbon/test_carbon.js`
+  - `BITACORA.md`
+- **Veredicto:** Todas las suites en verde (`test_sots_system.js` 18/18, `test_carbon.js` 216/216, `test_rt_carbon.js` 8/8 · 163/163 contratos, `test_az.js` 36/36, `test_spec_usuario.js` 55/55, `test_ttrpg_metricas.js` 40/40, `test_nuevos_fixes.js` 146/146, `auditar_9.js` 9.68/10, `ml/test_pilotos_ml.js` 71/71 con **96.2% ML vs 85.8% Heur**; 0 archivos congelados mutados). Se conserva el nuevo `ml/anima_builds.json` (`+0.78 pp` global, `+9.4 pp C1` en `4v2 Á9`) y se mantienen los pesos `ml/pesos/*.json` existentes hasta adaptar `train_pilotos.py` a cadenas 2-combates, rotación de los 3 arquetipos y acción explícita de Sintonizar.
+
 
 ---
 

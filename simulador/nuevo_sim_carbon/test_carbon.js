@@ -116,6 +116,7 @@ function apiDe(ctx) {
     inicioTurno, pagarPoder, pagarAccionHabilidad, turnoCarbonAcciones, turnoIA,
     usarUtilidadHabilidad, ejecutarAtaqueHabilidad, ejecutarTrigger,
     elegirAtaqueUtilidad, pasivaSimDe, maxAATurnoDe, gastarRC, reservaRC, puedeGastarRC, arquetipoRCDe, acumularRCVanguardia, sintonizarEspecialista,
+    statsAnimaCarbon, ANIMA_STATS_CONFIG,
     choqueFUE, tieneEE, valoresArma, valoresEnemigo, danoDirecto,
     AZ20_CARBON, perfilDanoAZCarbon, DANO_USUAL_MAX_CARBON, resolverInversionAnima, repartirRSCarbon, RS_CAP_TIPO_CARBON, TIPOS_FISICOS_CARBON, TIPOS_NO_FISICOS_CARBON, TIPOS_DANO,
     habilidadesConocidas, resolverAtaqueArea, objetivosArea, familiarUnidad,
@@ -871,27 +872,34 @@ seccion("Regresiones RCA Carbono 0.14");
   api.inicioTurno(uv, reglas, [], 2);
   probar("arquetipo Vanguardia acredita +1 RC al ser objetivo de ataque enemigo",
     (uv.est.stats.rcGanadoArquetipo || 0) === 1, uv.est.stats.rcGanadoArquetipo);
-  const ue = unidad("cronomante", { anima: 5 }); // Especialista: floor(rcMax/3) RC/turno
+  const ue = unidad("cronomante", { anima: 5 }); // Especialista/Estratega
   ue.est.rc = 0;
   api.inicioTurno(ue, reglas, [], 2);
   const rcTrasInicio = ue.est.rc;
+  const rcPasivoUniversal = Math.max(0, Math.min(5, Math.floor((ue.d.rcMax - 6) / 3)));
+  const arqTrasInicio = ue.est.stats.rcGanadoArquetipo || 0;
   const sintAS = api.sintonizarEspecialista(ue, "as", reglas, []);
   const sintAP = api.sintonizarEspecialista(ue, "ap", reglas, []);
-  probar("arquetipo Especialista/Estratega: 1 RC pasivo cada 3 RC máx y Sintonizar (AS +1, AP +3)",
-    ue.d.rcMax >= 12 && rcTrasInicio === Math.floor(ue.d.rcMax / 3) && sintAS === 1 && sintAP === 3,
-    `inicio=${rcTrasInicio} rcMax=${ue.d.rcMax} as=${sintAS} ap=${sintAP}`);
-  // Progresividad 1/3 RC máx: rcMax=6->2, 10->3, 15->5, 18->6 (incl. alias "Estratega")
-  const ue6 = unidad("destructor", { anima: 0, arquetipoRC: "Estratega" }); // rcMax=6 -> 2
-  const ue10 = unidad("segador", { anima: 0 }); // Especialista rcMax=10 -> 3 (antes ×2 daba 2)
-  const ue15 = unidad("cronomante", { anima: 3, animaInv: { ps: 0, ag: 0, rs: 0, rc: 3 } }); // rcMax=15 -> 5 (antes 4)
-  const ue18 = unidad("cronomante", { anima: 6, animaInv: { ps: 0, ag: 0, rs: 0, rc: 6 } }); // rcMax=18 -> 6
-  for (const ux of [ue6, ue10, ue15, ue18]) { ux.est.rc = 0; api.inicioTurno(ux, reglas, [], 2); }
-  probar("arquetipo Especialista/Estratega: progresión floor(rcMax/3) en 6->2, 10->3, 15->5, 18->6",
-    ue6.d.rcMax === 6 && ue6.est.rc === 2
-    && ue10.d.rcMax === 10 && ue10.est.rc === 3 && (ue10.est.stats.rcGanadoArquetipo || 0) === 2
-    && ue15.d.rcMax === 15 && ue15.est.rc === 5 && (ue15.est.stats.rcGanadoArquetipo || 0) === 3
-    && ue18.d.rcMax === 18 && ue18.est.rc === 6 && (ue18.est.stats.rcGanadoArquetipo || 0) === 3,
-    `6->${ue6.est.rc} 10->${ue10.est.rc}(arq=${ue10.est.stats.rcGanadoArquetipo}) 15->${ue15.est.rc}(arq=${ue15.est.stats.rcGanadoArquetipo}) 18->${ue18.est.rc}`);
+  probar("arquetipo Especialista/Estratega: sin RC pasivo extra (universal) y Sintonizar AS +2 / AP +5",
+    ue.d.rcMax >= 12 && rcTrasInicio === rcPasivoUniversal && arqTrasInicio === 0
+    && sintAS === 2 && sintAP === 5 && (ue.est.stats.rcGanadoArquetipo || 0) === 7,
+    `inicio=${rcTrasInicio}/${rcPasivoUniversal} rcMax=${ue.d.rcMax} arq=${arqTrasInicio} as=${sintAS} ap=${sintAP} totalArq=${ue.est.stats.rcGanadoArquetipo}`);
+  // RC pasivo universal (todos los arquetipos): clamp(floor((rcMax-6)/3), 0, 5).
+  const statsRC = (pts) => api.statsAnimaCarbon(0, 0, 0, Math.min(pts, 6), { ps: 0, ag: 0, rs: 0, rc: Math.max(0, pts - 6) });
+  const pasosUniversal = [0, 3, 6, 9, 12, 15].map(p => ({ rcMax: 6 + p, regen: statsRC(p).rcRegen }));
+  probar("RC pasivo universal: 6->0, 9->1, 12->2, 15->3, 18->4, 21->5",
+    pasosUniversal.every((p, i) => p.regen === i) && pasosUniversal[0].rcMax === 6 && pasosUniversal[5].rcMax === 21,
+    pasosUniversal.map(p => `${p.rcMax}->${p.regen}`).join(", "));
+  // Alias "Estratega" (mapea a Especialista): mismo pasivo universal, sin bono de arquetipo.
+  const ue6 = unidad("destructor", { anima: 0, arquetipoRC: "Estratega" }); // rcMax=6 -> 0
+  const ue15 = unidad("cronomante", { anima: 3, animaInv: { ps: 0, ag: 0, rs: 0, rc: 3 } }); // rcMax=15 -> 3
+  const ue18 = unidad("cronomante", { anima: 6, animaInv: { ps: 0, ag: 0, rs: 0, rc: 6 } }); // rcMax=18 -> 4
+  for (const ux of [ue6, ue15, ue18]) { ux.est.rc = 0; api.inicioTurno(ux, reglas, [], 2); }
+  probar("alias Estratega/Especialista: pasivo universal sin bono (6->0, 15->3, 18->4, arq=0)",
+    ue6.d.rcMax === 6 && ue6.est.rc === 0 && (ue6.est.stats.rcGanadoArquetipo || 0) === 0
+    && ue15.d.rcMax === 15 && ue15.est.rc === 3 && (ue15.est.stats.rcGanadoArquetipo || 0) === 0
+    && ue18.d.rcMax === 18 && ue18.est.rc === 4 && (ue18.est.stats.rcGanadoArquetipo || 0) === 0,
+    `6->${ue6.est.rc}(arq=${ue6.est.stats.rcGanadoArquetipo}) 15->${ue15.est.rc}(arq=${ue15.est.stats.rcGanadoArquetipo}) 18->${ue18.est.rc}(arq=${ue18.est.stats.rcGanadoArquetipo})`);
 }
 {
   // Fix 5: economía de Almas del Segador.
@@ -1129,24 +1137,28 @@ seccion("Fixes 0.14 solicitados");
     && Math.max(...valsNoFis) - Math.min(...valsNoFis) <= 1,
     `suma=${sumaRS} total=${dr.uA.d.rsTotal} fis=${valsFis.join(",")} nofis=${valsNoFis.join(",")}`);
 
-  // Nuevo sistema de inversión de Ánima (PS +40, AG +10, RS +15, RC +1, regen floor(rcMax/6)):
-  // sin inversión en RS la RS no cambia; invirtiendo en RS escala +15/pt y el split coincide.
+  // Nuevo sistema de inversión de Ánima (PS +40, AG +10, RS +20, RC +1, regen universal clamp(floor((rcMax-6)/3),0,5)):
+  // sin inversión en RS la RS no cambia; invirtiendo en RS escala +20/pt y el split coincide.
   const rs0 = unidad("cazador", { anima: 0 });
   const rs4sin = unidad("cazador", { anima: 4, animaInv: { ps: 4, ag: 0, rs: 0, rc: 0 } });
   const rs4con = unidad("cazador", { anima: 4, animaInv: { ps: 0, ag: 0, rs: 4, rc: 0 } });
   const rc12 = unidad("cronomante", { anima: 0 });
   const rc18 = unidad("cronomante", { anima: 6, animaInv: { ps: 0, ag: 0, rs: 0, rc: 6 } });
+  const rc6s = api.statsAnimaCarbon(0, 0, 0, 0);
+  const rc21s = api.statsAnimaCarbon(0, 0, 0, 6, { ps: 0, ag: 0, rs: 0, rc: 9 });
   const sumaSplit = u => Object.values(u.d.rsSplit).reduce((a, b) => a + b, 0);
   // Con RS 0+20/pt y proporcional_2_1 (2/3 físicos 1:1 + 1/3 no físicos ×2): 4 pts (+80 pts) -> ~+106..108 RS efectiva
-  probar("Inversión de Ánima: PS+40/AG+10/RS 0+20(×2 no fis)/RC+1, regen floor(RC/6) y split consistente",
+  probar("Inversión de Ánima: PS+40/AG+10/RS 0+20(×2 no fis)/RC+1, regen universal 6->0/12->2/18->4/21->5 y split consistente",
     rs4sin.d.rsTotal === rs0.d.rsTotal
     && rs4sin.d.psMax === rs0.d.psMax + 160
     && rs4con.d.rsTotal >= rs0.d.rsTotal + 106 && rs4con.d.rsTotal <= rs0.d.rsTotal + 108
     && Math.max(...Object.values(rs4con.d.rsSplit)) <= 50
     && sumaSplit(rs0) === rs0.d.rsTotal && sumaSplit(rs4con) === rs4con.d.rsTotal
     && rc12.d.rcMax === 12 && rc12.d.rcRegen === 2
-    && rc18.d.rcMax === 18 && rc18.d.rcRegen === 3,
-    `RS:${rs0.d.rsTotal}->${rs4con.d.rsTotal} PS:${rs0.d.psMax}->${rs4sin.d.psMax} RC:${rc12.d.rcMax}(${rc12.d.rcRegen})/${rc18.d.rcMax}(${rc18.d.rcRegen})`);
+    && rc18.d.rcMax === 18 && rc18.d.rcRegen === 4
+    && rc6s.rcMax === 6 && rc6s.rcRegen === 0
+    && rc21s.rcMax === 21 && rc21s.rcRegen === 5,
+    `RS:${rs0.d.rsTotal}->${rs4con.d.rsTotal} PS:${rs0.d.psMax}->${rs4sin.d.psMax} RC:${rc12.d.rcMax}(${rc12.d.rcRegen})/${rc18.d.rcMax}(${rc18.d.rcRegen}) extra:${rc6s.rcMax}(${rc6s.rcRegen})/${rc21s.rcMax}(${rc21s.rcRegen})`);
 
   // Geometrías canónicas de área: Circular 75%, Semicircular 65%, Cónico 50%, Lineal 50%, Libre 40%, mín 2.
   probar("objetivosArea: 5 formas canónicas con mínimo 2",

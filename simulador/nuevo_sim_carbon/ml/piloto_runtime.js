@@ -503,7 +503,7 @@
       else if (acc.as) {
         if (reglas && reglas.modoCarbon && reglas.arquetiposRCCarbon !== false
           && typeof deps.arquetipoRCDe === "function" && deps.arquetipoRCDe(u, reglas) === "Especialista"
-          && u.est.rc < Math.min(u.d.rcMax, 3) && target && target.est.ps > 45
+          && u.est.rc < Math.min(u.d.rcMax, 5) && target && target.est.ps > 45
           && deps.habilidadesConocidas(u).some(h => h && h.activa && deps.rcDeCoste(h) >= 3 && deps.rcDeCoste(h) > u.est.rc)) {
           deps.sintonizarEspecialista(u, "as", reglas, log);
           return { done: false, attacked: false };
