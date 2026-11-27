@@ -1579,6 +1579,11 @@ function crearEstado(pj, d, reglas) {
     familiarPS: null, familiarAG: null, familiarUnidad: null,
     // Fix 8: ranuras de pieza del Futurista consumidas en el turno.
     piezasUsadas: 0,
+    // Classes 0.14 (L694-L771): piezas realmente equipadas y contadores del
+    // coste de cambio (1 RC; Adaptación Refinada/Absoluta lo modifican).
+    piezasEquipadas: [],
+    cambiosPiezaTurno: 0,
+    cambiosEnOperacionRestantes: 0,
     // Fix 10: Almas Brotadas del Segador (Sembrado las concede directas).
     almas: 0, almasMax: 9,
     // Fix 11: Equinoccio anula el siguiente turno del objetivo.
@@ -1720,10 +1725,89 @@ function slotsPiezaDe(u) {
   return Math.max(1, 1 + extra);
 }
 
-function puedeUsarPieza(u, h) {
+// Classes 0.14 (L694-L771): piezas equipadas del Futurista.
+//   · Adaptación Refinada (t1, Ánima ≥1): el primer cambio de pieza del turno
+//     propio es gratuito.
+//   · Adaptación Absoluta (t2, Ánima ≥4): un mismo cambio permite sustituir
+//     hasta 3 piezas antes de volver a pagar.
+// Ids persistentes: su efecto sobrevive al turno mientras su pieza siga
+// equipada, y al expulsarlas se pierde el efecto asociado.
+const _PIEZAS_PERSISTENTES = [
+  "polimeros_aeroespaciales", "prototipos_de_robotica", "defensas_adaptativas",
+];
+
+function tieneCambioGratisPieza(u) {
+  return Boolean(u && u.pj && habilidadDe(u, "adaptacion_refinada"));
+}
+
+function piezasPorCambioDe(u) {
+  return (u && u.pj && habilidadDe(u, "adaptacion_absoluta")) ? 3 : 1;
+}
+
+function _esPiezaPersistente(id) {
+  return _PIEZAS_PERSISTENTES.indexOf(id) >= 0;
+}
+
+function _desequiparEfectoPieza(u, id) {
+  if (!u || !u.est) return;
+  if (id === "polimeros_aeroespaciales" && u.est.buffs) {
+    delete u.est.buffs.polimerosRS;
+  }
+  if (id === "prototipos_de_robotica") {
+    u.est.torretaActiva = false;
+  }
+}
+
+// Mantiene coherentes las piezas persistentes activas con las ranuras.
+// `excluirId` evita reequipar la pieza que se está usando en este instante
+// (su efecto ya está activo pero todavía debe pagar ranura/cambio).
+function _sincronizarPiezasPersistentes(u, excluirId) {
+  if (!u || !u.est) return;
+  const eq = u.est.piezasEquipadas = u.est.piezasEquipadas || [];
+  if (u.est.torretaActiva && excluirId !== "prototipos_de_robotica"
+    && eq.indexOf("prototipos_de_robotica") < 0) {
+    eq.push("prototipos_de_robotica");
+  }
+  if (u.est.buffs && u.est.buffs.polimerosRS > 0 && excluirId !== "polimeros_aeroespaciales"
+    && eq.indexOf("polimeros_aeroespaciales") < 0) {
+    eq.push("polimeros_aeroespaciales");
+  }
+  const max = slotsPiezaDe(u);
+  while (eq.length > max) {
+    let idx = eq.findIndex(id => !_esPiezaPersistente(id));
+    if (idx < 0) idx = 0;
+    const fuera = eq.splice(idx, 1)[0];
+    _desequiparEfectoPieza(u, fuera);
+  }
+  u.est.piezasUsadas = eq.length;
+}
+
+// Coste extra (RC) de equipar `h`. Devuelve 0 si ya está equipada o si hay
+// una ranura libre; si hay que sustituir, cobra 1 RC salvo los descuentos de
+// Adaptación Refinada/Absoluta (solo en el turno propio).
+function costeCambioPiezaDe(u, h, opts) {
+  if (!u || !u.est || !h || !h.sim || !h.sim.pieza) return 0;
+  _sincronizarPiezasPersistentes(u);
+  const eq = u.est.piezasEquipadas;
+  if (eq.indexOf(h.id) >= 0) return 0;
+  if (eq.length < slotsPiezaDe(u)) return 0;
+  const esReac = Boolean(opts && opts.esReaccion);
+  if (!esReac && (u.est.cambiosEnOperacionRestantes || 0) > 0) return 0;
+  if (!esReac && (u.est.cambiosPiezaTurno || 0) === 0 && tieneCambioGratisPieza(u)) return 0;
+  return _rcEfectivoCarbon(u, 1);
+}
+
+function puedeUsarPieza(u, h, opts) {
   if (!h || !h.sim || !h.sim.pieza) return true;
   if (u && u.est && u.est.piezasDestruidas && u.est.piezasDestruidas[h.id]) return false;
-  return (u.est.piezasUsadas || 0) < slotsPiezaDe(u);
+  const extraRC = costeCambioPiezaDe(u, h, opts);
+  if (extraRC > 0 && u && u.est) {
+    const baseRC = (opts && opts.rcBase != null)
+      ? opts.rcBase
+      : _rcEfectivoCarbon(u, rcDeCoste(h));
+    if ((u.est.rc || 0) < baseRC + extraRC) return false;
+  }
+  return true;
 }
 
 // ── Helpers Carbono de grupo, reacciones y habilidades avanzadas ─────────
@@ -1794,10 +1878,56 @@ function _elegirReaccionCarbon(u, foe, candidatas, evento, reglas, log) {
   return candidatas[0];
 }
 
-function consumirPieza(u, h) {
-  if (h && h.sim && h.sim.pieza) {
-    u.est.piezasUsadas = (u.est.piezasUsadas || 0) + 1;
+// Equipa `h` respetando las ranuras. Devuelve el RC extra pagado por el
+// cambio de pieza (0 si entra en una ranura libre o ya estaba equipada).
+function consumirPieza(u, h, reglas, log, opts) {
+  if (!u || !u.est || !h || !h.sim || !h.sim.pieza) return 0;
+  _sincronizarPiezasPersistentes(u, h.id);
+  const eq = u.est.piezasEquipadas;
+  if (eq.indexOf(h.id) >= 0) {
+    u.est.piezasUsadas = eq.length;
+    return 0;
   }
+  if (eq.length < slotsPiezaDe(u)) {
+    eq.push(h.id);
+    u.est.piezasUsadas = eq.length;
+    return 0;
+  }
+  const esReac = Boolean(opts && opts.esReaccion);
+  let costoPagado = 0;
+  if (!esReac && (u.est.cambiosEnOperacionRestantes || 0) > 0) {
+    u.est.cambiosEnOperacionRestantes--;
+  } else if (!esReac && (u.est.cambiosPiezaTurno || 0) === 0 && tieneCambioGratisPieza(u)) {
+    u.est.cambiosPiezaTurno = 1;
+    u.est.cambiosEnOperacionRestantes = Math.max(0, piezasPorCambioDe(u) - 1);
+    if (log) log.push(`${u.pj.nombre}: cambio de pieza gratuito (Adaptación Refinada → ${h.nombre})`);
+  } else {
+    costoPagado = _rcEfectivoCarbon(u, 1);
+    gastarRC(u, costoPagado, log, "Cambio de pieza (" + h.nombre + ")");
+    u.est.cambiosPiezaTurno = (u.est.cambiosPiezaTurno || 0) + 1;
+    u.est.stats.cambiosPiezaRC = (u.est.stats.cambiosPiezaRC || 0) + 1;
+    if (!esReac) {
+      u.est.cambiosEnOperacionRestantes = Math.max(0, piezasPorCambioDe(u) - 1);
+    }
+  }
+  // Expulsa una pieza: primero una no persistente; si todas lo son, la más
+  // antigua (índice 0). Expulsar una persistente apaga su efecto.
+  let evictIdx = eq.findIndex(id => !_esPiezaPersistente(id));
+  if (evictIdx < 0) evictIdx = 0;
+  const evictId = eq.splice(evictIdx, 1)[0];
+  _desequiparEfectoPieza(u, evictId);
+  eq.push(h.id);
+  u.est.piezasUsadas = eq.length;
+  return costoPagado;
+}
+
+// Una pieza destruida por Matriz de Ejecución libera su ranura de inmediato.
+function _descontarPiezaDestruida(u, id) {
+  if (!u || !u.est) return;
+  const eq = u.est.piezasEquipadas || [];
+  const idx = eq.indexOf(id);
+  if (idx >= 0) eq.splice(idx, 1);
+  u.est.piezasUsadas = eq.length;
 }
 
 // Fixes Futurista (Classes 0.14): al caer o quedar incapacitado se pierden
@@ -1805,6 +1935,10 @@ function consumirPieza(u, h) {
 function _limpiarEstadoCaido(u) {
   if (!u || !u.est) return;
   u.est.torretaActiva = false;
+  u.est.piezasEquipadas = [];
+  u.est.piezasUsadas = 0;
+  u.est.cambiosPiezaTurno = 0;
+  u.est.cambiosEnOperacionRestantes = 0;
   if (u.est.buffs) {
     delete u.est.buffs.polimerosRS;
     delete u.est.buffs.deusExMachina;
@@ -3220,7 +3354,7 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
       candsPre.push(hAlas);
     }
     const hPieza = habilidadDe(def, "piezas_de_armadura");
-    if (hPieza && esRango && puedeUsarPieza(def, hPieza) && def.est.rc >= _rcEfectivoCarbon(def, 1)) {
+    if (hPieza && esRango && puedeUsarPieza(def, hPieza, { esReaccion: true, rcBase: _rcEfectivoCarbon(def, 1) }) && def.est.rc >= _rcEfectivoCarbon(def, 1)) {
       candsPre.push(hPieza);
     }
     const hPalm = habilidadDe(def, "palmada_sonica");
@@ -3232,6 +3366,7 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
       if (pick) {
         if (pick.id === "deus_ex_machina") {
           delete def.est.buffs.deusExMachina;
+          _sincronizarPiezasPersistentes(def);
           def.est.stats.reacciones = (def.est.stats.reacciones || 0) + 1;
           log.push(`Reacción ${pick.nombre}: ${def.pj.nombre} desactiva sobrecarga de armadura`);
         } else if (pick.id === "calcificacion") {
@@ -3248,7 +3383,7 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
           log.push(`Reacción ${pick.nombre}: Bloqueo Divino con Técnica`);
         } else if (pick.id === "piezas_de_armadura") {
           gastarRC(def, _rcEfectivoCarbon(def, 1), log, pick.nombre + " (Anti-Proyectil)");
-          consumirPieza(def, pick);
+          consumirPieza(def, pick, reglas, log, { esReaccion: true });
           antiProyectilMEN = true;
           def.est.stats.habilidadesUsadas = (def.est.stats.habilidadesUsadas || 0) + 1;
           def.est.stats.reacciones = (def.est.stats.reacciones || 0) + 1;
@@ -4088,18 +4223,25 @@ function inicioTurno(u, reglas, log, ciclo) {
       if (log) log.push(`${u.pj.nombre}: Marca Orbital detona sobre ${vivos.map(x => x.pj.nombre).join(", ")}`);
     }
   }
-  // Fix 8 + Futurista 0.14: las ranuras de pieza se renuevan al empezar el
-  // turno, pero las piezas persistentes activas (Torreta de Hombro, Polímeros)
-  // siguen ocupando ranura mientras duren.
-  const piezasPersist = (u.est.torretaActiva ? 1 : 0)
-    + ((u.est.buffs && u.est.buffs.polimerosRS > 0) ? 1 : 0);
-  u.est.piezasUsadas = piezasPersist;
+  // Fix 8 + Classes 0.14 (L694-L771): al empezar el turno se reinicia el
+  // contador de cambios y se sincronizan las piezas persistentes activas
+  // (Torreta de Hombro, Polímeros) para que sigan ocupando su ranura.
+  u.est.cambiosPiezaTurno = 0;
+  u.est.cambiosEnOperacionRestantes = 0;
+  _sincronizarPiezasPersistentes(u);
   // Fix 8: Defensas Adaptativas recuperan 1 inmunidad al inicio del turno si
-  // el Futurista no tiene ninguna y queda una ranura de pieza libre.
+  // el Futurista no tiene ninguna y la pieza sigue equipada (o cabe en una
+  // ranura libre). Si otra pieza la expulsó, no concede inmunidad.
   const inmInicio = hookConocidoDe(u, "inmunidadInicioTurno");
+  const piezasEq = u.est.piezasEquipadas;
   if (inmInicio > 0 && (u.est.inmunidades || 0) === 0
-    && (u.est.piezasUsadas || 0) < slotsPiezaDe(u)) {
-    u.est.piezasUsadas = (u.est.piezasUsadas || 0) + 1;
+    && !(u.est.piezasDestruidas && u.est.piezasDestruidas.defensas_adaptativas)
+    && (piezasEq.indexOf("defensas_adaptativas") >= 0
+      || piezasEq.length < slotsPiezaDe(u))) {
+    if (piezasEq.indexOf("defensas_adaptativas") < 0) {
+      piezasEq.push("defensas_adaptativas");
+    }
+    u.est.piezasUsadas = piezasEq.length;
     u.est.inmunidades = Math.min(u.est.maxInmunidades || 3, inmInicio);
     if (log) log.push(`${u.pj.nombre}: Defensas Adaptativas +${u.est.inmunidades} inmunidad (ranura ${u.est.piezasUsadas}/${slotsPiezaDe(u)})`);
   }
@@ -5255,6 +5397,7 @@ function usarUtilidadHabilidad(u, foe, h, reglas, log) {
     } else if (h.id === "deus_ex_machina") {
       if (u.est.buffs.deusExMachina) {
         delete u.est.buffs.deusExMachina;
+        _sincronizarPiezasPersistentes(u);
         log.push(`Deus Ex Machina: desactivado`);
       } else {
         u.est.buffs.deusExMachina = true;
@@ -5311,10 +5454,10 @@ function usarUtilidadHabilidad(u, foe, h, reglas, log) {
     u.est.piezasDestruidas[h.id] = true;
     log.push(`Matriz de Ejecución: pieza ${h.nombre} destruida tras sobrecarga`);
   }
-  consumirPieza(u, h);
+  consumirPieza(u, h, reglas, log);
   // Fix Futurista (Classes 0.14 L771): la pieza destruida por Matriz de
   // Ejecución deja su ranura libre de inmediato.
-  if (destruidaMatriz) u.est.piezasUsadas = Math.max(0, (u.est.piezasUsadas || 0) - 1);
+  if (destruidaMatriz) _descontarPiezaDestruida(u, h.id);
   return true;
 }
 
@@ -5435,7 +5578,7 @@ function ejecutarAtaqueHabilidad(u, foe, h, reglas, log, opts) {
       u.est.relojesPendientes.push({ foe });
       if (pago === "2AP") u.est.relojesPendientes.push({ foe });
       log.push(`${h.nombre}: ${pago === "2AP" ? 2 : 1} reloj(es) programado(s) sobre ${foe.pj.nombre}`);
-      consumirPieza(u, h);
+      consumirPieza(u, h, reglas, log);
       return { tier: "programado", dano: null, aAG: 0, aPS: 0, log };
     }
     // Forma Etérea (Segador): [1,3] RC atraviesa hasta X enemigos (30 químico c/u) y cosecha 1 alma por objetivo.
@@ -5481,7 +5624,8 @@ function ejecutarAtaqueHabilidad(u, foe, h, reglas, log, opts) {
     log.push(`${h.nombre} de ${u.pj.nombre}: ${valor} ${tipo} plano${objetivosPlano.length > 1 ? ` (${objetivosPlano.length} obj.)` : ""}`);
     if (tipo === "electrico") ganarCarga(u, log);
     if (multMatrizAtk > 1) { u.est.piezasDestruidas = u.est.piezasDestruidas || {}; u.est.piezasDestruidas[h.id] = true; }
-    consumirPieza(u, h);
+    consumirPieza(u, h, reglas, log);
+    if (multMatrizAtk > 1) _descontarPiezaDestruida(u, h.id);
     return r;
   }
 
@@ -5601,8 +5745,8 @@ function ejecutarAtaqueHabilidad(u, foe, h, reglas, log, opts) {
       u.est.piezasDestruidas[h.id] = true;
       log.push(`Matriz de Ejecución: pieza ${h.nombre} destruida tras sobrecarga`);
     }
-    consumirPieza(u, h);
-    if (destruidaMatrizOrb) u.est.piezasUsadas = Math.max(0, (u.est.piezasUsadas || 0) - 1);
+    consumirPieza(u, h, reglas, log);
+    if (destruidaMatrizOrb) _descontarPiezaDestruida(u, h.id);
     u.est.marcaOrbitalPendiente = {
       h, optsAtaque, tipo, perfil: perfilMod,
       eeId: aplicaEE, eePot,
@@ -5794,9 +5938,9 @@ function ejecutarAtaqueHabilidad(u, foe, h, reglas, log, opts) {
     u.est.piezasDestruidas[h.id] = true;
     log.push(`Matriz de Ejecución: pieza ${h.nombre} destruida tras sobrecarga`);
   }
-  consumirPieza(u, h);
+  consumirPieza(u, h, reglas, log);
   // Fix Futurista (Classes 0.14 L771): la pieza destruida libera su ranura.
-  if (multMatrizAtk > 1) u.est.piezasUsadas = Math.max(0, (u.est.piezasUsadas || 0) - 1);
+  if (multMatrizAtk > 1) _descontarPiezaDestruida(u, h.id);
   return r;
 }
 
@@ -6520,7 +6664,9 @@ function _pilotoMLDeps() {
   _PILOTO_ML_DEPS_CACHE = {
     habilidadesConocidas, opcionesDefensa, resolverAtaque, ejecutarAtaqueHabilidad,
     usarUtilidadHabilidad, usarBuff, usarRecuperaAG, usarRefuerzoEstado,
-    puedeUsarPieza, tieneEfectoBuffOUtilidad, costeAACarbon, maxAATurnoDe,
+    puedeUsarPieza, consumirPieza, costeCambioPiezaDe,
+    tieneCambioGratisPieza, piezasPorCambioDe,
+    tieneEfectoBuffOUtilidad, costeAACarbon, maxAATurnoDe,
     rcDeCoste, tieneEE, normalizarEE, firmaAplicable, esAtaqueArmaCanonico,
     esInvocacionFamiliar, familiarListo, opcionesAtaqueCarbon, armaDePJ, ARMAS,
     slotsPiezaDe, crearPJCarbon, faseMovimientoCarbon, accionCargaCarbon,
@@ -7187,6 +7333,11 @@ if (typeof module !== "undefined" && module.exports) {
     rentabilidadFamiliar,
     statTECDe,
     slotsPiezaDe,
+    puedeUsarPieza,
+    costeCambioPiezaDe,
+    consumirPieza,
+    tieneCambioGratisPieza,
+    piezasPorCambioDe,
     iniciativa,
     objetivoAtaqueDe,
     inicioTurno,

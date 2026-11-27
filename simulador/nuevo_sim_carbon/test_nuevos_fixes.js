@@ -63,7 +63,9 @@ function apiDe(ctx) {
     aplicarDano, aplicarEE, tieneEE, resolverAtaque,
     resolverAtaqueArea, objetivosArea,
     familiarUnidad, rentabilidadFamiliar,
-    statTECDe, slotsPiezaDe, iniciativa, inicioTurno, duelo,
+    statTECDe, slotsPiezaDe, puedeUsarPieza, costeCambioPiezaDe, consumirPieza,
+    tieneCambioGratisPieza, piezasPorCambioDe,
+    iniciativa, inicioTurno, duelo,
     usarUtilidadHabilidad, aplicarEfectosDeclarativos, gastarRC, ejecutarAtaqueHabilidad,
     pasivaSimDe, habilidadesConocidas, turnoCarbonAcciones,
     uniformarRSJugadorCarbon, igualarTECDueloCarbon, danoMedioEnemigo,
@@ -1067,6 +1069,191 @@ seccion("23. Fixes de bugs del Futurista (Classes 0.14)");
       && fut.est.piezasDestruidas.polimeros_aeroespaciales === true
       && fut.est.piezasUsadas === 0,
       JSON.stringify({ ok: okPol, piezas: fut.est.piezasUsadas, dest: fut.est.piezasDestruidas }));
+  }
+}
+
+// ── 24. Futurista: piezasEquipadas y coste 1 RC por cambio (Classes 0.14) ─
+seccion("24. Futurista: piezasEquipadas y coste 1 RC por cambio (Classes 0.14)");
+{
+  const hArm = hDe("futurista", "armamento_pesado");
+  const hPol = hDe("futurista", "polimeros_aeroespaciales");
+  const hPieza = hDe("futurista", "piezas_de_armadura");
+  const hTor = hDe("futurista", "prototipos_de_robotica");
+  const hDef = hDe("futurista", "defensas_adaptativas");
+  const hRed = hDe("futurista", "infraestructura_de_red");
+  probar("las piezas de prueba declaran sim.pieza",
+    [hArm, hPol, hPieza, hTor, hDef, hRed].every(h => h && h.sim && h.sim.pieza),
+    JSON.stringify([hArm, hPol, hPieza, hTor, hDef, hRed].map(h => h && h.id)));
+
+  // Ánima 0: 1 ranura, sin Adaptación Refinada.
+  {
+    const u = mk("futurista", 0);
+    u.est.rc = 10;
+    probar("Ánima 0 tiene 1 ranura de pieza", api.slotsPiezaDe(u) === 1, api.slotsPiezaDe(u));
+    probar("Ánima 0 no tiene Adaptación Refinada",
+      api.tieneCambioGratisPieza(u) === false);
+
+    const c1 = api.consumirPieza(u, hArm, R, []);
+    probar("equipar la 1ª pieza en ranura libre es gratis (0 RC)",
+      c1 === 0 && u.est.rc === 10 && u.est.piezasEquipadas.length === 1
+      && u.est.piezasEquipadas[0] === "armamento_pesado",
+      JSON.stringify({ c: c1, rc: u.est.rc, eq: u.est.piezasEquipadas }));
+
+    probar("cambiar a una 2ª pieza con la ranura llena cuesta 1 RC",
+      api.costeCambioPiezaDe(u, hPol) === 1, api.costeCambioPiezaDe(u, hPol));
+    const log = [];
+    const c2 = api.consumirPieza(u, hPol, R, log);
+    probar("el cambio cobra 1 RC y reemplaza la pieza anterior",
+      c2 === 1 && u.est.rc === 9 && u.est.piezasEquipadas.length === 1
+      && u.est.piezasEquipadas[0] === "polimeros_aeroespaciales"
+      && u.est.cambiosPiezaTurno === 1
+      && u.est.stats.cambiosPiezaRC === 1,
+      JSON.stringify({ c: c2, rc: u.est.rc, eq: u.est.piezasEquipadas, cam: u.est.cambiosPiezaTurno }));
+
+    const u2 = mk("futurista", 0);
+    u2.est.rc = 10;
+    api.consumirPieza(u2, hArm, R, []);
+    u2.est.rc = 1;
+    probar("sin RC para coste base 1 + cambio 1, puedeUsarPieza es false",
+      api.puedeUsarPieza(u2, hPol, { rcBase: 1 }) === false);
+    u2.est.rc = 2;
+    probar("con 2 RC puede usar la pieza y pagar el cambio",
+      api.puedeUsarPieza(u2, hPol, { rcBase: 1 }) === true);
+  }
+
+  // Ánima 1: 2 ranuras + Adaptación Refinada (1er cambio del turno gratis).
+  {
+    const u = mk("futurista", 1);
+    u.est.rc = 10;
+    probar("Ánima 1 tiene 2 ranuras de pieza", api.slotsPiezaDe(u) === 2, api.slotsPiezaDe(u));
+    probar("Ánima 1 desbloquea Adaptación Refinada",
+      api.tieneCambioGratisPieza(u) === true);
+
+    const cA = api.consumirPieza(u, hArm, R, []);
+    const cB = api.consumirPieza(u, hPieza, R, []);
+    probar("las 2 primeras piezas entran gratis",
+      cA === 0 && cB === 0 && u.est.rc === 10 && u.est.piezasEquipadas.length === 2,
+      JSON.stringify({ cA, cB, rc: u.est.rc, eq: u.est.piezasEquipadas }));
+
+    const log = [];
+    const cFree = api.consumirPieza(u, hRed, R, log);
+    probar("1er cambio del turno es gratis con Adaptación Refinada",
+      cFree === 0 && u.est.rc === 10 && u.est.cambiosPiezaTurno === 1
+      && log.some(l => /Adaptación Refinada/.test(l)),
+      JSON.stringify({ cFree, rc: u.est.rc, cam: u.est.cambiosPiezaTurno, log }));
+
+    const cPaid = api.consumirPieza(u, hTor, R, []);
+    probar("2º cambio en el mismo turno cobra 1 RC",
+      cPaid === 1 && u.est.rc === 9 && u.est.stats.cambiosPiezaRC === 1,
+      JSON.stringify({ cPaid, rc: u.est.rc }));
+  }
+
+  // Ánima 4+: 3 ranuras + Adaptación Absoluta (hasta 3 piezas por cambio).
+  {
+    const u = mk("futurista", 4);
+    u.est.rc = 10;
+    probar("Ánima 4 tiene 3 ranuras de pieza", api.slotsPiezaDe(u) === 3, api.slotsPiezaDe(u));
+    probar("Ánima 4 desbloquea Adaptación Absoluta",
+      api.piezasPorCambioDe(u) === 3);
+
+    api.consumirPieza(u, hArm, R, []);
+    api.consumirPieza(u, hPieza, R, []);
+    api.consumirPieza(u, hRed, R, []);
+    probar("las 3 primeras piezas entran gratis",
+      u.est.rc === 10 && u.est.piezasEquipadas.length === 3, u.est.rc);
+
+    const cD = api.consumirPieza(u, hPol, R, []);
+    const cE = api.consumirPieza(u, hTor, R, []);
+    const cF = api.consumirPieza(u, hDef, R, []);
+    probar("el 1er cambio de Adaptación Absoluta sustituye hasta 3 piezas sin coste",
+      cD === 0 && cE === 0 && cF === 0 && u.est.rc === 10
+      && u.est.piezasEquipadas.length === 3,
+      JSON.stringify({ cD, cE, cF, rc: u.est.rc, eq: u.est.piezasEquipadas }));
+
+    const cG = api.consumirPieza(u, hArm, R, []);
+    probar("la 4ª sustitución del mismo turno cuesta 1 RC",
+      cG === 1 && u.est.rc === 9 && u.est.piezasEquipadas.length === 3,
+      JSON.stringify({ cG, rc: u.est.rc }));
+  }
+
+  // Desequipar piezas persistentes: se pierden sus efectos.
+  {
+    const u = mk("futurista", 0);
+    u.est.rc = 10;
+    u.est.buffs.polimerosRS = 10;
+    api.inicioTurno(u, R, [], 1);
+    probar("Polímeros activos ocupan ranura al inicio del turno",
+      u.est.piezasEquipadas.indexOf("polimeros_aeroespaciales") >= 0
+      && u.est.piezasUsadas === 1,
+      JSON.stringify({ eq: u.est.piezasEquipadas, piezas: u.est.piezasUsadas }));
+
+    const c = api.consumirPieza(u, hPieza, R, []);
+    probar("expulsar Polímeros de piezasEquipadas elimina polimerosRS",
+      c === 1 && !u.est.buffs.polimerosRS
+      && u.est.piezasEquipadas.indexOf("piezas_de_armadura") >= 0,
+      JSON.stringify({ c, buff: u.est.buffs.polimerosRS, eq: u.est.piezasEquipadas }));
+
+    const uT = mk("futurista", 0);
+    uT.est.rc = 10;
+    uT.est.torretaActiva = true;
+    api.inicioTurno(uT, R, [], 1);
+    probar("Torreta activa ocupa ranura al inicio del turno",
+      uT.est.piezasEquipadas.indexOf("prototipos_de_robotica") >= 0
+      && uT.est.piezasUsadas === 1,
+      JSON.stringify({ eq: uT.est.piezasEquipadas, piezas: uT.est.piezasUsadas }));
+
+    const cT = api.consumirPieza(uT, hPieza, R, []);
+    probar("expulsar Prototipos de Robótica desactiva torretaActiva",
+      cT === 1 && !uT.est.torretaActiva
+      && uT.est.piezasEquipadas.indexOf("prototipos_de_robotica") < 0,
+      JSON.stringify({ c: cT, torreta: uT.est.torretaActiva, eq: uT.est.piezasEquipadas }));
+
+    const uD = mk("futurista", 4);
+    uD.est.rc = 20;
+    api.consumirPieza(uD, hDef, R, []);
+    uD.est.buffs.polimerosRS = 10;
+    uD.est.torretaActiva = true;
+    api.inicioTurno(uD, R, [], 1); // defensas + torreta + polímeros llenan las 3 ranuras
+    probar("Defensas Adaptativas equipada concede inmunidad al inicio del turno",
+      uD.est.piezasEquipadas.indexOf("defensas_adaptativas") >= 0
+      && (uD.est.inmunidades || 0) === 1,
+      JSON.stringify({ eq: uD.est.piezasEquipadas, inm: uD.est.inmunidades }));
+
+    const cD = api.consumirPieza(uD, hPieza, R, []);
+    probar("expulsar Defensas Adaptativas la saca de piezasEquipadas",
+      cD === 0 && uD.est.piezasEquipadas.indexOf("defensas_adaptativas") < 0,
+      JSON.stringify({ c: cD, eq: uD.est.piezasEquipadas }));
+
+    uD.est.inmunidades = 0;
+    api.inicioTurno(uD, R, [], 2);
+    probar("sin Defensas Adaptativas equipadas no hay inmunidad al inicio del turno",
+      (uD.est.inmunidades || 0) === 0
+      && uD.est.piezasEquipadas.indexOf("defensas_adaptativas") < 0,
+      JSON.stringify({ eq: uD.est.piezasEquipadas, inm: uD.est.inmunidades }));
+  }
+
+  // Cambio en reacción fuera de turno (Sistema Anti-Proyectil).
+  {
+    const u = mk("futurista", 1);
+    u.est.rc = 10;
+    api.consumirPieza(u, hArm, R, []);
+    api.consumirPieza(u, hPol, R, []);
+    probar("el cambio en reacción cuesta 1 RC incluso con Adaptación Refinada",
+      api.costeCambioPiezaDe(u, hPieza, { esReaccion: true }) === 1);
+
+    u.est.rc = 1;
+    probar("con 1 RC no alcanza para reacción (1) + cambio (1)",
+      api.puedeUsarPieza(u, hPieza, { esReaccion: true, rcBase: 1 }) === false);
+    u.est.rc = 2;
+    probar("con 2 RC sí paga reacción + cambio",
+      api.puedeUsarPieza(u, hPieza, { esReaccion: true, rcBase: 1 }) === true);
+
+    const cR = api.consumirPieza(u, hPieza, R, [], { esReaccion: true });
+    probar("el cambio de reacción cobra 1 RC y equipa la pieza",
+      cR === 1 && u.est.rc === 1
+      && u.est.piezasEquipadas.indexOf("piezas_de_armadura") >= 0
+      && u.est.cambiosPiezaTurno === 1,
+      JSON.stringify({ c: cR, rc: u.est.rc, eq: u.est.piezasEquipadas }));
   }
 }
 

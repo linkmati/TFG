@@ -495,6 +495,30 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   - `BITACORA.md`
 - **Veredicto:** Todas las suites 100% en verde (`test_sots_system` 18/18, `test_carbon` 216/216, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 55/55, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **160/160**, `ml/test_pilotos_ml` **111/111** con **98.8% ML vs 92.9% Heur (+6.0 pp)** en 12.800 batallas mixtas 3/4/5 PJs; 0 archivos congelados mutados).
 
+---
+
+## 2026-11-27 (Parte 5) — Sistema canónico de `piezasEquipadas` + coste de `1 RC` por cambio de pieza en Futurista (`Classes 0.14.md` L694/699/749)
+
+- **Hallazgo:** El simulador solo contaba piezas usadas en el turno (`piezasUsadas < slotsPiezaDe`) sin rastrear qué piezas concretas estaban equipadas (`piezasEquipadas`), sin cobrar `1 RC` por cambiar de pieza ni desactivar efectos persistentes al desequiparlas.
+- **Cambio:**
+  - **`simulador/nuevo_sim_carbon/core/motor_runtime.js`:**
+    - Estado real `piezasEquipadas[]`, `cambiosPiezaTurno`, `cambiosEnOperacionRestantes` en `crearEstado`.
+    - Helpers data-driven (0 ramas `clase.id`): `tieneCambioGratisPieza` (`adaptacion_refinada`), `piezasPorCambioDe` (`adaptacion_absoluta`: 3 piezas/cambio), `costeCambioPiezaDe`, `puedeUsarPieza`, `consumirPieza`, `_desequiparEfectoPieza` y `_sincronizarPiezasPersistentes`.
+    - Reglas exactas: **Á0** (1 ranura; 1.ª pieza gratis, cambiar cuesta **`1 RC`**), **Á1–3** (*Adaptación Refinada*: 2 ranuras, 1.er cambio del turno gratis, 2.º+ cuesta `1 RC`), **Á4–9** (*Adaptación Absoluta*: 3 ranuras, hasta 3 sustituciones en el 1.er cambio del turno, 4.ª+ cuesta `1 RC`), **cambio en reacción fuera de turno** (`Sistema Anti-Proyectil` si no estaba equipada) cuesta **`1 RC`** extra (`2 RC` total). Al expulsar una pieza persistente (`polimeros_aeroespaciales`, `prototipos_de_robotica`, `defensas_adaptativas`) pierde su efecto inmediatamente; `Matriz de Ejecución` saca la pieza destruida y libera su ranura; desactivar `Deus Ex Machina` recorta el exceso de ranuras.
+  - **`simulador/nuevo_sim_carbon/test_nuevos_fixes.js`:** añadida sección `24. Futurista: piezasEquipadas y coste 1 RC por cambio` con **29 nuevas aserciones** (`189/189 ok`).
+  - **`simulador/nuevo_sim_carbon/ml/pesos/futurista.json`:** reentrenado (`--iters 240 --batch 256`): `Val(406)` Heurística bajó a **`52.0%`** (en línea con el resto de clases), ML pasó de `Prev 69.8% → New 71.6% (+19.6 pp sobre Heur)`.
+- **Impacto medido (estudio pareado CRN 36.000 cadenas mixtas 3/4/5 PJs, `N=40`, métricas por turno vivo):**
+  - Futurista (antes del sistema de cambio → con `piezasEquipadas` + piloto previo → con piloto reentrenado):
+    - `Sc`: `86.0% → 84.6% → 86.6%` (`VivoC1` bajó `88.4% → 84.7%`, por debajo de Aberrante `87.6%` y Guardián `86.7%`; `RC gastado/turno` subió `2.06 → 2.25`).
+    - Arquetipos globales: `Vanguardia 79.6%` · `Duelista 78.8%` · `Estratega 77.3%`.
+    - `Heurística` en `ml/test_pilotos_ml.js` (12.800 batallas): `91.7% → ML 98.9% (+7.2 pp)` (`111/111 ok`).
+- **Archivos:**
+  - `simulador/nuevo_sim_carbon/core/motor_runtime.js`
+  - `simulador/nuevo_sim_carbon/test_nuevos_fixes.js`
+  - `simulador/nuevo_sim_carbon/ml/pesos/futurista.json` y `_resumen_entrenamiento.json`
+  - `BITACORA.md`
+- **Veredicto:** Todas las suites 100% en verde (`test_sots_system` 18/18, `test_carbon` 216/216, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 55/55, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **189/189**, `ml/test_pilotos_ml` **111/111**; 0 archivos congelados mutados).
+
 
 ---
 
