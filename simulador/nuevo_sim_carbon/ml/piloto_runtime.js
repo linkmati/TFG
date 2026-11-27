@@ -347,8 +347,10 @@
     if (c.ap === 2) {
       if (acc.ap && acc.apExtra) return true;
       if (acc.ap && reglas && reglas.modoCarbon) {
-        const gasto = deps.costeAACarbon(u, reglas, "ap");
-        return u.est.ag > gasto && (u.est.aaUsadas || 0) < deps.maxAATurnoDe(u, reglas);
+        const cAP = (u.est.buffs && u.est.buffs.descuentoFlujoAP) || deps.costeAACarbon(u, reglas, "ap");
+        const gasto = cAP;
+        if (u.est.ag < gasto) return false;
+        return (u.est.aaUsadas || 0) < deps.maxAATurnoDe(u, reglas);
       }
       return false;
     }
@@ -373,7 +375,7 @@
     }
     if (!deps.puedeUsarPieza(u, h)) return false;
     // Habilidades puramente reactivas: se deciden en elegirReaccion, no como gasto de turno.
-    if (h.id === "calcificacion" || h.id === "nigromancia" || h.id === "palmada_sonica") return false;
+    if (h.id === "calcificacion" || h.id === "nigromancia") return false;
     if ((h.id === "apoptosis" || h.id === "aullido" || h.id === "fusion_espiritual" || h.id === "caverna")
       && !deps.familiarListo(u)) return false;
     if (h.id === "pozo_protector" && !u.est.pozoActivo) return false;
@@ -504,7 +506,7 @@
         if (reglas && reglas.modoCarbon && reglas.arquetiposRCCarbon !== false
           && typeof deps.arquetipoRCDe === "function" && deps.arquetipoRCDe(u, reglas) === "Especialista"
           && u.est.rc < Math.min(u.d.rcMax, 5) && target && target.est.ps > 45
-          && deps.habilidadesConocidas(u).some(h => h && h.activa && deps.rcDeCoste(h) >= 3 && deps.rcDeCoste(h) > u.est.rc)) {
+          && deps.habilidadesConocidas(u).some(h => h && h.activa && deps.rcDeCoste(h) >= 1 && deps.rcDeCoste(h) > u.est.rc)) {
           deps.sintonizarEspecialista(u, "as", reglas, log);
           return { done: false, attacked: false };
         }

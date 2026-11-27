@@ -132,7 +132,7 @@ function runEpisode(clase, ep, reglas, policyHook) {
   semilla(ep.seed);
 
   if (nA === 1 && nB === 1 && !ep.boss) {
-    const uPJ = crearPJCarbon({ clase, anima, nombre: clase + "_1" }, reglas);
+    const uPJ = crearPJCarbon({ clase, anima, nombre: clase + "_1", arquetipoRC: ep.arq || undefined }, reglas);
     uniformarRSJugadorCarbon(uPJ);
     const calDeps = { az20: tablas.AZ20, danoMedioEnemigo };
     const danoAZ = modo === "max"
@@ -154,12 +154,14 @@ function runEpisode(clase, ep, reglas, policyHook) {
   if (Array.isArray(ep.allies) && ep.allies.length > 0) {
     const clasesEq = [clase].concat(ep.allies.slice(0, Math.max(0, nA - 1)));
     eqPJ = clasesEq.map((cl, idx) => {
-      const u = crearPJCarbon({ clase: cl, anima, nombre: cl + "_" + (idx + 1) }, reglas);
+      const arq = idx === 0 ? ep.arq : (Array.isArray(ep.allyArqs) ? ep.allyArqs[idx - 1] : null);
+      const u = crearPJCarbon({ clase: cl, anima, nombre: cl + "_" + (idx + 1), arquetipoRC: arq || undefined }, reglas);
       uniformarRSJugadorCarbon(u);
       return u;
     });
   } else {
     eqPJ = tablas.crearEquipoPJ({ clase, anima }, nA, reglas, motor);
+    if (ep.arq && eqPJ[0] && eqPJ[0].pj) eqPJ[0].pj.arquetipoRC = ep.arq;
     eqPJ.forEach(u => uniformarRSJugadorCarbon(u));
   }
   let eqAZ;
@@ -305,7 +307,7 @@ function _computeDenseRewards(epBuf, r) {
     const dKill = (o0[3] || 0) - (o1[3] || 0);  // positivo si cayó un enemigo
     rews[t] = 0.45 * (dPsE - dPsA) + 0.15 * dKill;
   }
-  const termR = (r.win ? 1.0 : -1.0) + 0.25 * (r.psA - r.psB);
+  const termR = r.win ? (1.0 + 0.40 * r.psA) : (-1.0 - 0.25 * r.psB);
   rews[T - 1] += termR;
   dones[T - 1] = 1;
   return { rews, dones };
@@ -358,7 +360,12 @@ function handleCommand(msg) {
       const hook = (claseId, obs, mask, meta, ctx) => {
         if (claseId !== msg.clase) return -1;
         const act = _heuristicTeacherAction(obs, mask, meta, ctx, reglasBase);
-        epBuf.push({ obs: Array.from(obs), mask: Array.from(mask), act });
+        epBuf.push({
+          obs: Array.from(obs), mask: Array.from(mask), act,
+          mode: meta && meta.mode,
+          rcFull: (obs[53] || 0) >= 0.99,
+          hadSkillLegal: mask.slice(7).some(Boolean),
+        });
         return act;
       };
       const r = runEpisode(msg.clase, ep, reglasBase, hook);
@@ -415,7 +422,12 @@ function handleCommand(msg) {
           if (act > 0) reacUsed++;
         }
         if (collect) {
-          epBuf.push({ obs: Array.from(obs), mask: Array.from(mask), act, logp });
+          epBuf.push({
+            obs: Array.from(obs), mask: Array.from(mask), act, logp,
+            mode: meta && meta.mode,
+            rcFull: (obs[53] || 0) >= 0.99,
+            hadSkillLegal: mask.slice(7).some(Boolean),
+          });
         }
         return act;
       };

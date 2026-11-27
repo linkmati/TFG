@@ -4,8 +4,8 @@
  * Comprueba:
  *   1. Carga de los 10 archivos ml/pesos/<clase>.json sin dependencias de Python.
  *   2. Determinismo exacto (misma semilla -> mismo ganador, ciclos, PS y AG).
- *   3. Máscara legal en Ánima 0, 4, 6 y 9 (sin cuelgues, sin NaN, sin habilidades no conocidas).
- *   4. Integración en duelo() 1v1 y batallaGrupo() 2v2/4v4/4v2/4v8 con reglas.politicaIA = "ml".
+ *   3. Máscara legal en Ánima 1, 5 y 9 (sin cuelgues, sin NaN, sin habilidades no conocidas).
+ *   4. Integración en duelo() y grupos mixtos 3/4/5 PJ (batallaGrupo) con reglas.politicaIA = "ml".
  *   5. Benchmark de velocidad de inferencia + comparativa Heurística vs ML en seeds independientes.
  */
 "use strict";
@@ -125,43 +125,43 @@ for (const cl of CLASES) {
   }
 }
 
-// 2. Determinismo y validez numérica en Á0, Á4, Á6, Á9 (1v1 + 4v4)
+// 2. Determinismo y validez numérica en grupos mixtos 3v3, 4v4 y 5v5 (Á1/Á5/Á9)
 for (const cl of CLASES) {
-  for (const [anima, az] of [[0, 2], [4, 5], [6, 6], [9, 9]]) {
-    const a = run1v1(cl, anima, az, 99000 + anima, "ml");
-    const b = run1v1(cl, anima, az, 99000 + anima, "ml");
-    check(`determinismo 1v1 ${cl}@A${anima}`,
-      a.win === b.win && a.ciclos === b.ciclos && a.ps === b.ps && a.ag === b.ag && Number.isFinite(a.ps) && Number.isFinite(a.ag));
+  for (const anima of [1, 5, 9]) {
+    for (const n of [3, 4, 5]) {
+      const s = 99000 + anima * 10 + n;
+      const a = runGroup(cl, anima, n, n, anima, s, "ml");
+      const b = runGroup(cl, anima, n, n, anima, s, "ml");
+      check(`determinismo ${n}v${n} ${cl}@A${anima}`,
+        a.win === b.win && a.ciclos === b.ciclos && a.psSum === b.psSum && a.agSum === b.agSum
+        && Number.isFinite(a.psSum) && Number.isFinite(a.agSum));
+    }
   }
-  const g1 = runGroup(cl, 6, 4, 4, 6, 99500, "ml");
-  const g2 = runGroup(cl, 6, 4, 4, 6, 99500, "ml");
-  check(`determinismo 4v4 ${cl}@A6`,
-    g1.win === g2.win && g1.ciclos === g2.ciclos && g1.psSum === g2.psSum && g1.agSum === g2.agSum);
 }
 
 // 3. Fallback seguro a heurística si políticaIA !== "ml"
 {
-  const h1 = run1v1("cazador", 6, 6, 99123, "heuristica");
-  const h2 = run1v1("cazador", 6, 6, 99123, undefined);
-  check("fallback heuristica idéntico", h1.win === h2.win && h1.ps === h2.ps && h1.ag === h2.ag);
+  const h1 = runGroup("cazador", 5, 4, 4, 5, 99123, "heuristica");
+  const h2 = runGroup("cazador", 5, 4, 4, 5, 99123, undefined);
+  check("fallback heuristica idéntico", h1.win === h2.win && h1.psSum === h2.psSum && h1.agSum === h2.agSum);
 }
 
 // 4. Benchmark de evaluación independiente (semillas 880000+, nunca vistas en train/val)
-const N_BENCH = Number(process.argv[2]) || 60;
+const N_BENCH = Number(process.argv[2]) || 80;
 const SCENS = [
-  { id: "A0_1v1", fn: (cl, s, m) => run1v1(cl, 0, 2, s, m) },
-  { id: "A4_1v1", fn: (cl, s, m) => run1v1(cl, 4, 5, s, m) },
-  { id: "A6_1v1", fn: (cl, s, m) => run1v1(cl, 6, 6, s, m) },
-  { id: "A6_2v2", fn: (cl, s, m) => runGroup(cl, 6, 2, 2, 6, s, m) },
-  { id: "A6_4v4", fn: (cl, s, m) => runGroup(cl, 6, 4, 4, 6, s, m) },
+  { id: "A1_3v3", fn: (cl, s, m) => runGroup(cl, 1, 3, 3, 1, s, m) },
+  { id: "A5_3v3", fn: (cl, s, m) => runGroup(cl, 5, 3, 3, 5, s, m) },
+  { id: "A5_4v4", fn: (cl, s, m) => runGroup(cl, 5, 4, 4, 5, s, m) },
+  { id: "A5_5v5", fn: (cl, s, m) => runGroup(cl, 5, 5, 5, 5, s, m) },
+  { id: "A6_4v6", fn: (cl, s, m) => runGroup(cl, 6, 4, 6, 4, s, m) },
   { id: "A6_4v2", fn: (cl, s, m) => runGroup(cl, 6, 4, 2, 12, s, m) },
-  { id: "A9_1v1", fn: (cl, s, m) => run1v1(cl, 9, 9, s, m) },
   { id: "A9_4v4", fn: (cl, s, m) => runGroup(cl, 9, 4, 4, 9, s, m) },
+  { id: "A9_5v5", fn: (cl, s, m) => runGroup(cl, 9, 5, 5, 9, s, m) },
 ];
 
 console.log(`\n=== BENCHMARK INDEPENDIENTE (N=${N_BENCH}/celda, seeds 880000+, 100% JS puro) ===`);
-console.log("Clase      | A0_1v1     | A4_1v1     | A6_1v1     | A6_2v2     | A6_4v4     | A6_4v2     | A9_1v1     | A9_4v4     | Media");
-console.log("-".repeat(126));
+console.log(`Clase      | ${SCENS.map(sc => sc.id.padEnd(10)).join(" | ")} | Media`);
+console.log("-".repeat(12 + SCENS.length * 13 + 30));
 
 const tBench = Date.now();
 let sumH = 0, sumM = 0, totCells = 0;
@@ -188,7 +188,7 @@ for (const cl of CLASES) {
 }
 const ms = Date.now() - tBench;
 const totalBattles = CLASES.length * SCENS.length * N_BENCH * 2;
-console.log("-".repeat(126));
+console.log("-".repeat(12 + SCENS.length * 13 + 30));
 console.log(`MEDIA GLOBAL: Heur ${(sumH / totCells).toFixed(1)}% -> ML ${(sumM / totCells).toFixed(1)}% (${(sumM - sumH) / totCells >= 0 ? "+" : ""}${((sumM - sumH) / totCells).toFixed(1)} pp)`);
 console.log(`Peso 10 modelos: ${totalKB.toFixed(1)} KB | Velocidad: ${totalBattles} batallas en ${(ms / 1000).toFixed(2)}s (${(ms / totalBattles).toFixed(3)} ms/batalla)`);
 console.log(`\nTESTS: ${okCount} ok, ${failCount} fallas`);

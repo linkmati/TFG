@@ -392,6 +392,40 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   - `BITACORA.md`
 - **Veredicto:** Todas las suites en verde (`test_sots_system.js` 18/18, `test_carbon.js` 216/216, `test_rt_carbon.js` 8/8 · 163/163 contratos, `test_az.js` 36/36, `test_spec_usuario.js` 55/55, `test_ttrpg_metricas.js` 40/40, `test_nuevos_fixes.js` 146/146, `auditar_9.js` 9.68/10, `ml/test_pilotos_ml.js` 71/71 con **96.2% ML vs 85.8% Heur**; 0 archivos congelados mutados). Se conserva el nuevo `ml/anima_builds.json` (`+0.78 pp` global, `+9.4 pp C1` en `4v2 Á9`) y se mantienen los pesos `ml/pesos/*.json` existentes hasta adaptar `train_pilotos.py` a cadenas 2-combates, rotación de los 3 arquetipos y acción explícita de Sintonizar.
 
+---
+
+## 2026-11-27 (Parte 2) — Auditoría de habilidades sin usar, migración exclusiva a grupos mixtos de 3/4/5 PJs (sin 1v1 ni 2vX), re-optimización de builds (`N=80 × 10 formatos`) y estudio pareado de 36.000 cadenas
+
+- **Hallazgo (auditoría exacta de las 107 habilidades activas/trigger/reac en 144 batallas mixtas por clase):**
+  1. **21 habilidades con 0 usos en ML y Heurística** + **12 habilidades con 0 usos solo en ML**:
+     - **Bugs reales corregidos:** `destructor.palmada_sonica` estaba bloqueada a fuego en `piloto_runtime.js` pese a ser ataque cónico de 50 daño; `_puedePagarAccion` (`c.ap === 2`) ignoraba `descuentoFlujoAP` y exigía `ag > gasto` (bloqueando `cronomante.reloj_de_bolsillo`); Sintonizar AS en Estratega exigía `rcDeCoste >= 3`, bloqueando a los Estrategas en Ánima 1 (donde solo tienen habilidades T1 de 1 RC → solo `+0.10 RC/c` en Á1).
+     - **Bugs estructurales documentados en el motor/diseño:** `segador.empacadora` carece de wiring de ejecución en `motor_runtime.js`; las habilidades de **6 RC** (`ultimatum`, `calamidad`, `tiempo_en_una_botella`, `infierno_balistico`, `golpe_sobrecarga`, `matriz_de_ejecucion`, `equinoccio`) y ataques de bajo EV (`piezas_de_armadura`, `prototipos_de_robotica`, `armamento_pesado`) están **matemáticamente dominadas** por habilidades de `1–3 RC` o ataques normales: cuando se forzó al PPO a lanzarlas con shaping (`+0.020/skill`), `habs/c` subió `1.14 → 1.41`, pero el daño/ciclo cayó `-25% a -35%` y el winrate global bajó `-5.3 pp` (`77.4% → 72.1%`).
+  2. **Migración de protocolos de evaluación y optimización:** eliminados `1v1`, `2v2` y `2v4` de todo el pipeline ML y sustituidos por **10 formatos exclusivamente mixtos de 3, 4 y 5 PJs** (`3v3, 3v6, 3v2, 4v4, 4v6, 4v8, 4v2, 5v5, 5v8, 5v3`), más bosses `3v1/4v1/5v1` y horda `5v10` en entrenamiento.
+- **Cambio:**
+  - **`simulador/nuevo_sim_carbon/ml/piloto_runtime.js` y `core/motor_runtime.js`:** desbloqueada `palmada_sonica` en turno; corregido `c.ap === 2` con `descuentoFlujoAP` y `ag >= gasto`; umbral de Sintonizar AS bajado a `rcDeCoste >= 1` (Estratega Á1 pasa de `+0.10` a `+0.43 RC/c`, igualando gasto y habilidades a Vanguardia/Duelista).
+  - **`simulador/nuevo_sim_carbon/ml/optimizar_anima.js`, `ml/estudio_pareado.js`, `ml/test_pilotos_ml.js`, `ml/rl_worker.js`, `ml/train_pilotos.py`:** migrados íntegramente a grupos mixtos de 3, 4 y 5 PJs (cero `1v1`, cero `2vX`), mayor volumen de batallas (`optimizar_anima` `N=80 × 10 = 800` cadenas/cand; `estudio_pareado` `N=40` = `36.000` cadenas; `test_pilotos_ml` `N=80` = `12.800` batallas), rotación de los 3 arquetipos RC y recompensa terminal con preservación de PS (`+0.40·psA`) en `rl_worker.js`.
+  - **`simulador/nuevo_sim_carbon/ml/anima_builds.json`:** re-optimizado para los 10 formatos mixtos 3/4/5 PJs (`N=80`, `708.9s`). Nuevo reparto global (90 pts): **`PS 42 (46.7%) · RS 25 (27.8%) · AG 13 (14.4%) · RC 10 (11.1%)`** (RC se duplica respecto al 5.6% original; 6 clases alcanzan saltos exactos de RC pasivo `+3`: `destructor +3→9`, `segador +2→12`, `velocista +2→9`, `futurista +1→9`, `chaman +1→12`, `tormenta +1→12`).
+- **Resultados medidos (estudio pareado CRN 3/4/5 PJs, `N=40`, 12.000 triples = 36.000 cadenas = hasta 72.000 combates):**
+  - **Mejora global de las nuevas builds 3/4/5 PJs (10/10 formatos y 10/10 clases al alza):**
+    - Arquetipos: `Vanguardia 77.4%` (`+0.9 pp`, `C1 90.6 / C2 64.1`, `RC gast/c 2.23`) · `Duelista 77.1%` (`+0.8 pp`, `90.5 / 63.8`, `2.33`) · `Estratega 75.6%` (`+0.9 pp`, `89.6 / 61.6`, `2.19`). `Vang − Duel = +0.23 ± 0.29 pp` (`p=0.1089`, empate técnico); `Vang − Estr = +1.76 ± 0.38 pp`.
+    - Por tamaño de grupo: **3 PJs `71.1%` (`+0.8 pp`)** · **4 PJs `75.3%` (`+0.8 pp`)** · **5 PJs `84.1%` (`+1.0 pp`)**.
+    - Por formato (`Sc` / `C1` / `C2`): `3v3 88.1% (98.3/77.9)` · `3v6 49.6% (70.8/28.3)` · `3v2 75.5% (87.6/63.3)` · `4v4 91.3% (99.6/83.1)` · `4v6 82.9% (97.0/68.9)` · `4v8 52.7% (73.4/32.1)` · `4v2 74.4% (88.4/60.3; Á9 67.5/9.7)` · `5v5 93.5% (99.6/87.4)` · `5v8 76.9% (94.3/59.5)` · `5v3 82.0% (93.0/71.0)`.
+    - Ranking de clases (3.600 cadenas/clase): `futurista 85.5%` (outlier), `guardian 79.6%` (`+1.9 pp`), `segador 76.5%`, `destructor 76.2%` (`+1.0 pp`, RC gastado `+41%`: `1.83→2.59/c`), `aberrante 76.2%`, `chaman 76.0%` (`+1.6 pp`), `velocista 75.4%`, `cazador 74.5%`, `cronomante 74.1%`, `tormenta 73.0%` (9/10 clases en banda de `6.6 pp`).
+  - **Evaluación A/B de entrenamiento PPO en 3/4/5 PJs (`--iters 180 --batch 256`):**
+    - Con shaping `+0.020/skill` + BC warm-start: reward-hacking de habilidades baratas (`habs/c 1.41`, daño `-25%/-35%`, `Sc 72.1%` vs `77.4%`).
+    - Pure-PPO sin shaping ni BC (`--bc-epochs 0`, 5 clases): mejoró `C1` puro (`Vang C1 90.6→91.1%`, `4v2 Á9 C1 67.5→73.3% (+5.8 pp)`, `3v2 Á9 C1 +3.9 pp`, `4v8 Á9 C1 +2.7 pp`), pero perdió `-2.6 pp` en `C1+2` por estilo defensivo lento (`daño/c -30%`). Se conservan los pesos `ml/pesos/*.json` previos (`578.4 KB`, `98.8%` vs `93.6%` Heur en 12.800 batallas mixtas 3/4/5 PJs) hasta incorporar episodios encadenados de 2 combates en `rl_worker.js`.
+- **Archivos:**
+  - `simulador/nuevo_sim_carbon/core/motor_runtime.js`
+  - `simulador/nuevo_sim_carbon/ml/piloto_runtime.js`
+  - `simulador/nuevo_sim_carbon/ml/anima_builds.json`
+  - `simulador/nuevo_sim_carbon/ml/optimizar_anima.js`
+  - `simulador/nuevo_sim_carbon/ml/estudio_pareado.js`
+  - `simulador/nuevo_sim_carbon/ml/test_pilotos_ml.js`
+  - `simulador/nuevo_sim_carbon/ml/rl_worker.js`
+  - `simulador/nuevo_sim_carbon/ml/train_pilotos.py`
+  - `BITACORA.md`
+- **Veredicto:** Todas las suites 100% en verde (`test_sots_system.js` 18/18, `test_carbon.js` 216/216, `test_rt_carbon.js` 8/8 · 163/163 contratos, `test_az.js` 36/36, `test_spec_usuario.js` 55/55, `test_ttrpg_metricas.js` 40/40, `test_nuevos_fixes.js` 146/146, `ml/test_pilotos_ml.js` **111/111** con **98.8% ML vs 93.6% Heur** en 12.800 batallas mixtas 3/4/5 PJs; 0 archivos congelados mutados).
+
 
 ---
 

@@ -6152,7 +6152,7 @@ function turnoCarbonAcciones(u, foe, reglas, log, ciclo, idx) {
     if (!r && u.est.acciones.as && arquetipoRCDe(u, reglas) === "Especialista"
       && reglas.arquetiposRCCarbon !== false && u.est.rc < Math.min(u.d.rcMax, 5)
       && target && target.est.ps > 45
-      && habilidadesConocidas(u).some(h => h && h.activa && rcDeCoste(h) >= 3 && rcDeCoste(h) > u.est.rc)) {
+      && habilidadesConocidas(u).some(h => h && h.activa && rcDeCoste(h) >= 1 && rcDeCoste(h) > u.est.rc)) {
       sintonizarEspecialista(u, "as", reglas, log);
     }
     if (!r && u.est.acciones.as) r = ataqueNormalGenerico(u, target, reglas, log, ciclo, idx, "as", "as");

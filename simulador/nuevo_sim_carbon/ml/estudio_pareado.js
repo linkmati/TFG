@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 /* ml/estudio_pareado.js — Estudio PAREADO con Variables Comunes (CRN) de 10 clases ×
- * 6 formatos × Ánima {1,5,9} × N réplicas × 3 arquetipos RC (Vanguardia, Duelista,
+ * 10 formatos mixtos 3/4/5 PJ (3v3, 3v6, 3v2, 4v4, 4v6, 4v8, 4v2, 5v5, 5v8, 5v3) × Ánima {1,5,9} × N réplicas × 3 arquetipos RC (Vanguardia, Duelista,
  * Estratega). Cada triple comparte clases, posiciones, arquetipos de aliados y las
  * MISMAS semillas de combate; solo cambia el arquetipo RC del PJ objetivo.
  *
- * Baseline canónico (N=24):
- *   10 clases × 6 formatos × 3 ánimas × 24 réplicas = 4.320 triples = 12.960 cadenas.
+ * Baseline canónico (N=36):
+ *   10 clases × 10 formatos × 3 ánimas × 36 réplicas = 10.800 triples = 32.400 cadenas.
  *   animaInv = "ml" (builds reales de ml/anima_builds.json)
  *   TEC = TEC_AZ (vía tablas.aplicarContratoGrupo, igual que optimizar_anima.js)
  *   1–3 arquetipos: Vanguardia / Duelista / Estratega (Estratega = 1/3 del estudio).
  *
  * Uso:
- *   node ml/estudio_pareado.js [N=24] [ia=ml] [--inv=ml] [--workers=8] [--clase=<id>] [--out=<jsonPath>]
+ *   node ml/estudio_pareado.js [N=36] [ia=ml] [--inv=ml] [--workers=10] [--clase=<id>] [--out=<jsonPath>]
  *
  * El maestro lanza hasta WORKERS procesos hijo (uno por clase) y agrega los
  * resultados crudos por triple para calcular estadística pareada exacta.
@@ -33,13 +33,13 @@ const flag = name => {
 };
 
 const N_RAW = Number(pos[0]);
-const N = Number.isFinite(N_RAW) && N_RAW > 0 ? Math.floor(N_RAW) : 24;
+const N = Number.isFinite(N_RAW) && N_RAW > 0 ? Math.floor(N_RAW) : 36;
 const IA = pos[1] || "ml";
 const INV = flag("inv") || "ml";
 const CLASE_SINGLE = flag("clase");
 const OUT_PATH = flag("out");
 const WORKERS_RAW = Number(flag("workers"));
-const WORKERS = Math.max(1, Math.min(12, Number.isFinite(WORKERS_RAW) && WORKERS_RAW > 0 ? Math.floor(WORKERS_RAW) : 8));
+const WORKERS = Math.max(1, Math.min(16, Number.isFinite(WORKERS_RAW) && WORKERS_RAW > 0 ? Math.floor(WORKERS_RAW) : 10));
 
 const CLASES_10 = [
   "cazador", "destructor", "guardian", "cronomante", "futurista",
@@ -54,12 +54,16 @@ const ARQ_KEYS = ARQUETIPOS.map(a => ARQ_KEY[a]);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 const FORMATOS = [
-  { id: "2v2", pj: 2, az: 2, lvl: b => clamp(b, 1, 20) },
+  { id: "3v3", pj: 3, az: 3, lvl: b => clamp(b, 1, 20) },
+  { id: "3v6", pj: 3, az: 6, lvl: b => clamp(Math.ceil(b / 2), 1, 20) },
+  { id: "3v2", pj: 3, az: 2, lvl: b => clamp(Math.round(b * 3 / 2), 1, 20) },
   { id: "4v4", pj: 4, az: 4, lvl: b => clamp(b, 1, 20) },
   { id: "4v6", pj: 4, az: 6, lvl: b => clamp(Math.round(b * 4 / 6), 1, 20) },
   { id: "4v8", pj: 4, az: 8, lvl: b => clamp(Math.ceil(b / 2), 1, 20) },
-  { id: "2v4", pj: 2, az: 4, lvl: b => clamp(Math.ceil(b / 2), 1, 20) },
   { id: "4v2", pj: 4, az: 2, lvl: b => clamp(b * 2, 1, 20) },
+  { id: "5v5", pj: 5, az: 5, lvl: b => clamp(b, 1, 20) },
+  { id: "5v8", pj: 5, az: 8, lvl: b => clamp(Math.round(b * 5 / 8), 1, 20) },
+  { id: "5v3", pj: 5, az: 3, lvl: b => clamp(Math.round(b * 5 / 3), 1, 20) },
 ];
 
 const T_INICIO = Date.now();
@@ -303,7 +307,7 @@ function imprimirTablas(tablas, triples) {
       `${f.porArq.map(x => pct1(x.sc).padStart(5)).join("  ")}`
     );
   }
-  console.log("  C2 = C1+2 · cada celda de formato agrega 10 clases × 24 réplicas × 3 arquetipos.");
+  console.log("  C2 = C1+2 · cada celda de formato agrega 10 clases × 36 réplicas × 3 arquetipos.");
 
   // ── D) Clases ──────────────────────────────────────────────────────────
   console.log("");
@@ -335,7 +339,7 @@ function guardarJSON(triples, tablas) {
   fs.mkdirSync(dir, { recursive: true });
   const payload = {
     meta: {
-      titulo: "Estudio pareado CRN · 10 clases × 6 formatos × Ánima {1,5,9} × 3 arquetipos",
+      titulo: "Estudio pareado CRN · 10 clases × 10 formatos mixtos 3/4/5 PJ × Ánima {1,5,9} × 3 arquetipos",
       fecha: new Date().toISOString(),
       N,
       IA,

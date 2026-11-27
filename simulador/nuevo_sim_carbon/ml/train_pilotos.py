@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-ml/train_pilotos.py — Entrena 1 micro-modelo PPO por clase (Ánima 0..9 × 1v1/2v2/4v4/4v2/4v8)
+ml/train_pilotos.py — Entrena 1 micro-modelo PPO por clase (Ánima 0..9 × grupos mixtos 3/4/5 PJ)
 y exporta los pesos del Actor en Float32 Base64 a `ml/pesos/<clase>.json` (~45 KB/clase).
 
 Uso:
@@ -43,26 +43,39 @@ VAL_BUCKETS = [
     # (tag, anima, nA, nB, az, modo, n_seeds, mixed, extra)
     # Presión +1/+2/+3 AZ en validación para que haya contraste real Heurística vs ML
     # Regla canónica (2026-11-26): TODO combate con >1 PJ (nA > 1) es EXCLUSIVAMENTE mixto salvo petición explícita.
-    ("A1_1v1",      1, 1, 1,  2, "max",   14, False, {}),
-    ("A1_4v4",      1, 4, 4,  2, "max",   14, True,  {}),
-    ("A1_4v8",      1, 4, 8, 0.75, "medio", 14, True, {"sumBudget": 6}),
-    ("A1_2v4",      1, 2, 4, 0.75, "medio", 12, True, {"sumBudget": 3}),
-    ("A1_4v1_boss", 1, 4, 1,  3, "medio", 14, True,  {"boss": True}),
-    ("A5_1v1",      5, 1, 1,  6, "max",   14, False, {}),
-    ("A5_2v2",      5, 2, 2,  6, "max",   12, True,  {}),
-    ("A5_4v4",      5, 4, 4,  7, "max",   32, True,  {}),
-    ("A5_4v2",      5, 4, 2, 12, "medio", 14, True,  {"sumBudget": 24}),
-    ("A5_4v6",      5, 4, 6,  4, "medio", 14, True,  {"sumBudget": 26}),
-    ("A5_4v8",      5, 4, 8,  3, "medio", 16, True,  {"sumBudget": 28}),
-    ("A5_2v4",      5, 2, 4,  3, "medio", 12, True,  {"sumBudget": 14}),
-    ("A5_4v1_boss", 5, 4, 1,  8, "medio", 16, True,  {"boss": True}),
-    ("A9_1v1",      9, 1, 1, 10, "max",   14, False, {}),
-    ("A9_4v4",      9, 4, 4, 11, "max",   32, True,  {}),
-    ("A9_4v2",      9, 4, 2, 19, "medio", 14, True,  {"sumBudget": 38}),
-    ("A9_4v6",      9, 4, 6,  7, "medio", 14, True,  {"sumBudget": 44}),
-    ("A9_4v8",      9, 4, 8,  6, "medio", 16, True,  {"sumBudget": 46}),
-    ("A9_4v1_boss", 9, 4, 1, 13, "medio", 16, True,  {"boss": True}),
+    # Suite de validación EXCLUSIVAMENTE en grupos mixtos de 3, 4 y 5 PJ (cero 1v1, cero 2vX).
+    ("A1_3v3",       1, 3, 3,  1, "max",   18, True, {}),
+    ("A1_4v4",       1, 4, 4,  2, "max",   18, True, {}),
+    ("A1_5v5",       1, 5, 5,  1, "max",   18, True, {}),
+    ("A1_4v6",       1, 4, 6,  0.75, "medio", 16, True, {"sumBudget": 6}),
+    ("A5_3v3",       5, 3, 3,  5, "max",   16, True, {}),
+    ("A5_3v6",       5, 3, 6,  2.5, "medio", 16, True, {"sumBudget": 15}),
+    ("A5_3v2",       5, 3, 2,  8, "medio", 16, True, {"sumBudget": 16}),
+    ("A5_4v4",       5, 4, 4,  7, "max",   24, True, {}),
+    ("A5_4v6",       5, 4, 6,  4, "medio", 16, True, {"sumBudget": 26}),
+    ("A5_4v8",       5, 4, 8,  3, "medio", 16, True, {"sumBudget": 28}),
+    ("A5_4v2",       5, 4, 2, 12, "medio", 16, True, {"sumBudget": 24}),
+    ("A5_5v5",       5, 5, 5,  5, "max",   16, True, {}),
+    ("A5_5v8",       5, 5, 8,  3.5, "medio", 16, True, {"sumBudget": 30}),
+    ("A5_5v3",       5, 5, 3,  9, "medio", 16, True, {"sumBudget": 27}),
+    ("A5_4v1_boss",  5, 4, 1,  8, "medio", 16, True, {"boss": True}),
+    ("A9_3v3",       9, 3, 3,  9, "max",   16, True, {}),
+    ("A9_4v4",       9, 4, 4, 11, "max",   24, True, {}),
+    ("A9_4v6",       9, 4, 6,  7, "medio", 16, True, {"sumBudget": 44}),
+    ("A9_4v8",       9, 4, 8,  6, "medio", 16, True, {"sumBudget": 46}),
+    ("A9_4v2",       9, 4, 2, 19, "medio", 16, True, {"sumBudget": 38}),
+    ("A9_5v5",       9, 5, 5,  9, "max",   16, True, {}),
+    ("A9_5v8",       9, 5, 8,  6, "medio", 16, True, {"sumBudget": 45}),
+    ("A9_5v3",       9, 5, 3, 15, "medio", 16, True, {"sumBudget": 45}),
+    ("A9_5v1_boss",  9, 5, 1, 12, "medio", 16, True, {"boss": True}),
 ]
+
+
+ARQS = ["Vanguardia", "Duelista", "Estratega"]
+
+
+def _pick_ally_arqs(rng, n_allies):
+    return [rng.choice(ARQS) for _ in range(n_allies)]
 
 
 def _pick_allies(rng, clase, n_allies):
@@ -75,31 +88,35 @@ def build_val_episodes(clase, seed_base=700000):
     s = seed_base
     vrng = random.Random(seed_base + 1337)
     for tag, anima, nA, nB, az, modo, cnt, mixed, extra in VAL_BUCKETS:
-        for _ in range(cnt):
+        for k in range(cnt):
             ep = {
                 "tag": tag, "anima": anima, "nA": nA, "nB": nB,
                 "az": az, "modo": modo, "seed": s,
+                "arq": ARQS[k % len(ARQS)],
             }
             ep.update(extra)
             if mixed and nA > 1:
                 ep["allies"] = _pick_allies(vrng, clase, nA - 1)
+                ep["allyArqs"] = _pick_ally_arqs(vrng, len(ep["allies"]))
             eps.append(ep)
             s += 1
     return eps
 
 
 def sample_train_episodes(rng, clase, batch_eps, seed_start, extra_az=0):
-    """Curriculum multi-formato canónico: 4v4 (35%), hordas 4v8/4v6/2v4 con SUM=SUM y AZ fraccional (25%), 4v1 Boss (15%), 4v2 (10%), 2v2/1v1 (15%)."""
+    """Curriculum multi-formato canónico: SOLO grupos mixtos de 3, 4 o 5 PJ (cero 1v1, cero 2vX).
+
+    Mezcla 3v3/3v6/3v2, 4v4/4v6/4v8/4v2, 5v5/5v8/5v10/5v3 y jefes 3v1/4v1/5v1 con SUM=SUM
+    y AZ fraccional en hordas. Arquetipos RC rotados por episodio (PJ y aliados).
+    """
     animas_pool = [0, 1, 1, 3, 5, 5, 5, 6, 7, 9, 9, 9]
     # Regla canónica (2026-11-26): TODO combate con >1 PJ (nA > 1) exclusivamente mixto.
     fmts_pool = [
-        (4, 4, True,  "std"), (4, 4, True,  "std"), (4, 4, True,  "std"),
-        (4, 4, True,  "std"), (4, 4, True,  "std"), (4, 4, True,  "std"), (4, 4, True,  "std"),
-        (4, 8, True,  "horde"), (4, 8, True, "horde"),
-        (4, 6, True,  "horde"), (2, 4, True, "horde"), (2, 4, True, "horde"),
-        (4, 1, True,  "boss"),  (4, 1, True, "boss"),  (4, 1, True, "boss"),
-        (4, 2, True,  "elite"), (4, 2, True, "elite"),
-        (2, 2, True,  "std"),   (1, 1, False, "std"),  (1, 1, False, "std"),
+        (3, 3, True, "std"), (3, 6, True, "horde"), (3, 2, True, "elite"), (3, 1, True, "boss"),
+        (4, 4, True, "std"), (4, 4, True, "std"), (4, 6, True, "horde"), (4, 8, True, "horde"),
+        (4, 2, True, "elite"), (4, 1, True, "boss"),
+        (5, 5, True, "std"), (5, 5, True, "std"), (5, 8, True, "horde"), (5, 10, True, "horde"),
+        (5, 3, True, "elite"), (5, 1, True, "boss"),
     ]
     eps = []
     for i in range(batch_eps):
@@ -110,6 +127,7 @@ def sample_train_episodes(rng, clase, batch_eps, seed_start, extra_az=0):
         ep = {
             "anima": anima, "nA": nA, "nB": nB,
             "az": base_a, "modo": modo, "seed": seed_start + i,
+            "arq": rng.choice(ARQS),
         }
         if kind == "boss":
             jitter = rng.choice([0, 1, 2, 3, 4])
@@ -130,6 +148,7 @@ def sample_train_episodes(rng, clase, batch_eps, seed_start, extra_az=0):
             ep["az"] = max(1, min(20, base_a + extra_az + jitter))
         if mixed and nA > 1:
             ep["allies"] = _pick_allies(rng, clase, nA - 1)
+            ep["allyArqs"] = _pick_ally_arqs(rng, len(ep["allies"]))
             ep["allyML"] = (rng.random() < 0.5)
         eps.append(ep)
     return eps
@@ -206,7 +225,7 @@ class NodeWorker:
 
 
 def train_class(args_tuple):
-    clase, iters, batch_eps, seed, h1, h2 = args_tuple
+    clase, iters, batch_eps, seed, h1, h2, bc_epochs = args_tuple
     torch.set_num_threads(1)
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -235,22 +254,28 @@ def train_class(args_tuple):
         best_iter = 0
         best_reac = (0, 0)
 
-        # Fase 0: Behavior Cloning (BC) + Critic warm-start desde demostraciones heurísticas
-        bc_eps = sample_train_episodes(py_rng, clase, 180, seed * 77777, extra_az=extra_az)
-        bc_data = worker.call({
-            "cmd": "collect_heur",
-            "clase": clase,
-            "episodes": bc_eps,
-            "gamma": 0.97,
-        })
-        if len(bc_data.get("acts", [])) >= 64:
+        # Fase 0: BC warm-start desactivado por defecto en grupos mixtos 3/4/5 PJ
+        # (en grupos mixtos base_wr > 0.64 en todas las clases por aporte de aliados,
+        # anclando el PPO a decisiones heurísticas subóptimas; usar --bc-epochs > 0 si se desea).
+        bc_epochs = int(bc_epochs)
+        bc_data = {"acts": []}
+        if bc_epochs > 0:
+            bc_eps = sample_train_episodes(py_rng, clase, 180, seed * 77777, extra_az=extra_az)
+            bc_data = worker.call({
+                "cmd": "collect_heur",
+                "clase": clase,
+                "episodes": bc_eps,
+                "gamma": 0.97,
+            })
+        if bc_epochs > 0 and len(bc_data.get("acts", [])) >= 64:
             bc_obs = torch.tensor(bc_data["obs"], dtype=torch.float32)
             bc_mask = torch.tensor(bc_data["masks"], dtype=torch.bool)
             bc_act = torch.tensor(bc_data["acts"], dtype=torch.long)
             bc_ret = torch.tensor(bc_data["rets"], dtype=torch.float32)
             n_bc = len(bc_act)
             mb_bc = min(512, n_bc)
-            for _ in range(20):
+            opt_bc = torch.optim.Adam(net.parameters(), lr=5e-4, eps=1e-5)
+            for _ in range(bc_epochs):
                 perm = torch.randperm(n_bc)
                 for start in range(0, n_bc, mb_bc):
                     idx = perm[start:start + mb_bc]
@@ -258,10 +283,10 @@ def train_class(args_tuple):
                     bc_loss = F.cross_entropy(logits, bc_act[idx])
                     v_loss = F.mse_loss(net.value(bc_obs[idx]), bc_ret[idx])
                     loss = bc_loss + 0.5 * v_loss
-                    opt.zero_grad()
+                    opt_bc.zero_grad()
                     loss.backward()
                     nn.utils.clip_grad_norm_(net.parameters(), 0.5)
-                    opt.step()
+                    opt_bc.step()
             w0 = net.export_actor_b64()
             ev0 = worker.call({
                 "cmd": "rollout", "clase": clase, "weights": w0,
@@ -282,9 +307,10 @@ def train_class(args_tuple):
 
         gamma = 0.97
         gae_lambda = 0.95
+        lr_hi = 9.0e-4 if bc_epochs > 0 else 1.5e-3
         for it in range(1, iters + 1):
             frac = 1.0 - (it - 1) / max(1, iters)
-            lr = 1.0e-4 + (9.0e-4 - 1.0e-4) * (0.5 * (1 + math.cos(math.pi * (1 - frac))))
+            lr = 1.5e-4 + (lr_hi - 1.5e-4) * (0.5 * (1 + math.cos(math.pi * (1 - frac))))
             ent_coef = 0.002 + (0.020 - 0.002) * frac
             for pg in opt.param_groups:
                 pg["lr"] = lr
@@ -433,19 +459,20 @@ def train_class(args_tuple):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--clases", default=",".join(ALL_CLASES))
-    ap.add_argument("--iters", type=int, default=140)
-    ap.add_argument("--batch", type=int, default=128)
+    ap.add_argument("--iters", type=int, default=180)
+    ap.add_argument("--batch", type=int, default=256)
     ap.add_argument("--workers", type=int, default=5)
     ap.add_argument("--h1", type=int, default=96)
     ap.add_argument("--h2", type=int, default=96)
+    ap.add_argument("--bc-epochs", type=int, default=0)
     args = ap.parse_args()
 
     clases = [c.strip() for c in args.clases.split(",") if c.strip()]
-    tasks = [(cl, args.iters, args.batch, 4200 + i * 131, args.h1, args.h2)
+    tasks = [(cl, args.iters, args.batch, 4200 + i * 131, args.h1, args.h2, args.bc_epochs)
              for i, cl in enumerate(clases)]
 
     t_all = time.time()
-    print(f"Entrenando {len(clases)} pilotos ML (Á0..Á9 × 1v1/2v2/4v4/4v2/4v8) | iters={args.iters}, batch={args.batch}, workers={args.workers}", flush=True)
+    print(f"Entrenando {len(clases)} pilotos ML (grupos mixtos 3/4/5 PJ) | iters={args.iters}, batch={args.batch}, workers={args.workers}", flush=True)
     results = []
     with concurrent.futures.ProcessPoolExecutor(max_workers=min(args.workers, len(clases))) as ex:
         futs = [ex.submit(train_class, t) for t in tasks]

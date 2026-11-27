@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 /* ml/optimizar_anima.js — Optimizador MONÓTONO (continuo Á1→Á9) en EQUIPOS DE CLASES RANDOM
- * con los 6 formatos (2v2, 4v4, 4v6, 4v8, 2v4, 4v2) y 1–2 combates seguidos.
+ * con los 10 formatos mixtos 3/4/5 PJ (3v3, 3v6, 3v2, 4v4, 4v6, 4v8, 4v2, 5v5, 5v8, 5v3) y 1–2 combates seguidos.
  *
  * Reglas de evaluación:
  *   - Equipos de clases aleatorias ordenados vanguardia→retaguardia por dureza base natural.
- *   - 6 formatos canónicos SOTS: 2v2, 4v4, 4v6, 4v8, 2v4, 4v2 con nivel AZ escalado por ratio pj/az.
+ *   - 10 formatos mixtos 3/4/5 PJ: 3v3, 3v6, 3v2, 4v4, 4v6, 4v8, 4v2, 5v5, 5v8, 5v3 con nivel AZ escalado por ratio pj/az.
  *   - 1–2 combates seguidos: al acabar el combate 1, se restablece TODO (AG, RC inicial,
  *     EE, estados, posturas, escudos, usos) MENOS la vida (PS; caídos siguen caídos).
- *   - Score = media en los 6 formatos de (0.5 · WR_1combate + 0.5 · WR_2combates + desempate PS).
+ *   - Score = media en los 10 formatos de (0.5 · WR_1combate + 0.5 · WR_2combates + desempate PS).
  *   - Continuidad estricta Á1→Á9 (sin respec) mediante beam search, paralelizado en 8 núcleos.
  *
- * Uso: node ml/optimizar_anima.js [N=60] [ia=ml] [beam=4] [--workers=8] [--clase=<id>]
+ * Uso: node ml/optimizar_anima.js [N=80] [ia=ml] [beam=4] [--workers=8] [--clase=<id>]
  */
 "use strict";
 
@@ -28,11 +28,11 @@ const flag = name => {
   return f ? f.slice(name.length + 3) : null;
 };
 
-const N = Math.max(12, Number(pos[0]) || 60);
+const N = Math.max(12, Number(pos[0]) || 80);
 const IA = pos[1] || "ml";
 const BEAM = Math.max(2, Number(pos[2]) || 4);
 const CLASE_SINGLE = flag("clase");
-const WORKERS = Math.max(1, Math.min(10, Number(flag("workers")) || Math.min(10, os.cpus().length)));
+const WORKERS = Math.max(1, Math.min(12, Number(flag("workers")) || Math.min(12, os.cpus().length)));
 
 const CLASES_10 = [
   "cazador", "destructor", "guardian", "cronomante", "futurista",
@@ -43,19 +43,23 @@ const CLASES_10 = [
 const ARQS_3 = ["Vanguardia", "Duelista", "Estratega"];
 
 const FORMATOS = [
-  { id: "2v2", pj: 2, az: 2, lvl: b => Math.max(1, Math.min(20, b)) },
+  { id: "3v3", pj: 3, az: 3, lvl: b => Math.max(1, Math.min(20, b)) },
+  { id: "3v6", pj: 3, az: 6, lvl: b => Math.max(1, Math.min(20, Math.ceil(b / 2))) },
+  { id: "3v2", pj: 3, az: 2, lvl: b => Math.max(1, Math.min(20, Math.round(b * 3 / 2))) },
   { id: "4v4", pj: 4, az: 4, lvl: b => Math.max(1, Math.min(20, b)) },
   { id: "4v6", pj: 4, az: 6, lvl: b => Math.max(1, Math.min(20, Math.round(b * 4 / 6))) },
   { id: "4v8", pj: 4, az: 8, lvl: b => Math.max(1, Math.min(20, Math.ceil(b / 2))) },
-  { id: "2v4", pj: 2, az: 4, lvl: b => Math.max(1, Math.min(20, Math.ceil(b / 2))) },
   { id: "4v2", pj: 4, az: 2, lvl: b => Math.max(1, Math.min(20, b * 2)) },
+  { id: "5v5", pj: 5, az: 5, lvl: b => Math.max(1, Math.min(20, b)) },
+  { id: "5v8", pj: 5, az: 8, lvl: b => Math.max(1, Math.min(20, Math.round(b * 5 / 8))) },
+  { id: "5v3", pj: 5, az: 3, lvl: b => Math.max(1, Math.min(20, Math.round(b * 5 / 3))) },
 ];
 
 // Modo maestro paralelo: lanza 1 worker por clase hasta WORKERS en paralelo
 if (!CLASE_SINGLE && WORKERS > 1) {
   const t0 = Date.now();
-  console.log(`=== OPTIMIZADOR MONÓTONO Á1→Á9 · 6 FORMATOS (2v2,4v4,4v6,4v8,2v4,4v2) · 1-2 COMBATES SEGUIDOS (solo PS persiste) ===`);
-  console.log(`Config: beam=${BEAM}, N=${N} pares × 6 formatos = ${N * 6} cadenas (1-2 combates)/cand, IA=${IA}, workers=${WORKERS}`);
+  console.log(`=== OPTIMIZADOR MONÓTONO Á1→Á9 · 10 FORMATOS MIXTOS 3/4/5 PJ (3v3,3v6,3v2,4v4,4v6,4v8,4v2,5v5,5v8,5v3) · 1-2 COMBATES SEGUIDOS (solo PS persiste) ===`);
+  console.log(`Config: beam=${BEAM}, N=${N} pares × 10 formatos = ${N * 10} cadenas (1-2 combates)/cand, IA=${IA}, workers=${WORKERS}`);
   const results = {};
   let nextIdx = 0;
   let active = 0;
