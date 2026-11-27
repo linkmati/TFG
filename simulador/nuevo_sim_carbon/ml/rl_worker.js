@@ -71,7 +71,9 @@ function forwardSample(net, obs, mask, greedy, rng, temp) {
   for (let i = 0; i < h1; i++) {
     let s = b1[i];
     const off = i * obsDim;
-    for (let j = 0; j < obsDim; j++) s += w1[off + j] * obs[j];
+    // Soporta pesos antiguos con obs_dim < OBS_DIM (48) y actuales (56).
+    const lim = Math.min(obsDim, obs.length);
+    for (let j = 0; j < lim; j++) s += w1[off + j] * obs[j];
     z1[i] = Math.tanh(s);
   }
   for (let i = 0; i < h2; i++) {
@@ -119,7 +121,7 @@ function teamPsFrac(eq) {
   return max > 0 ? ps / max : 0;
 }
 
-function runEpisode(clase, ep, reglas, policyHook) {
+function runEpisode(clase, ep, reglas, policyHook, epBuf) {
   const anima = ep.anima;
   const nA = ep.nA;
   const nB = ep.nB;
@@ -147,48 +149,109 @@ function runEpisode(clase, ep, reglas, policyHook) {
     const win = r.ganador === uPJ;
     const psA = Math.max(0, uPJ.est.ps) / Math.max(1, uPJ.d.psMax);
     const psB = Math.max(0, uAZ.est.ps) / Math.max(1, uAZ.d.psMax);
-    return { win, ciclos: r.ciclo || 1, psA, psB };
+    return {
+      win, win2: false, score: win ? 1.0 : 0.0,
+      ciclos: r.ciclo || 1, psA, psB, psA2: 0, psB2: 0,
+      c1EndIdx: epBuf ? epBuf.length : 0, chain: false,
+    };
   }
 
-  let eqPJ;
-  if (Array.isArray(ep.allies) && ep.allies.length > 0) {
-    const clasesEq = [clase].concat(ep.allies.slice(0, Math.max(0, nA - 1)));
-    eqPJ = clasesEq.map((cl, idx) => {
-      const arq = idx === 0 ? ep.arq : (Array.isArray(ep.allyArqs) ? ep.allyArqs[idx - 1] : null);
-      const u = crearPJCarbon({ clase: cl, anima, nombre: cl + "_" + (idx + 1), arquetipoRC: arq || undefined }, reglas);
+  // Guardamos el cfg exacto (clase/arquetipo/nombre) de cada PJ para poder
+  // reconstruir el equipo en el Combate 2 de una cadena sin depender del RNG.
+  let cfgPJ = [];
+  const crearEqPJ = () => {
+    cfgPJ = [];
+    if (Array.isArray(ep.allies) && ep.allies.length > 0) {
+      const clasesEq = [clase].concat(ep.allies.slice(0, Math.max(0, nA - 1)));
+      return clasesEq.map((cl, idx) => {
+        const arq = idx === 0 ? ep.arq : (Array.isArray(ep.allyArqs) ? ep.allyArqs[idx - 1] : null);
+        cfgPJ.push({ clase: cl, arquetipoRC: arq || undefined, nombre: cl + "_" + (idx + 1) });
+        const u = crearPJCarbon({ clase: cl, anima, nombre: cl + "_" + (idx + 1), arquetipoRC: arq || undefined }, reglas);
+        uniformarRSJugadorCarbon(u);
+        return u;
+      });
+    }
+    const eq = tablas.crearEquipoPJ({ clase, anima }, nA, reglas, motor);
+    if (ep.arq && eq[0] && eq[0].pj) eq[0].pj.arquetipoRC = ep.arq;
+    eq.forEach((u, idx) => {
       uniformarRSJugadorCarbon(u);
-      return u;
+      const pjCfg = u.pj || {};
+      cfgPJ.push({
+        clase: pjCfg.clase || clase,
+        arquetipoRC: pjCfg.arquetipoRC || (idx === 0 && ep.arq ? ep.arq : undefined),
+        nombre: u.nombre || (clase + "_" + (idx + 1)),
+      });
     });
-  } else {
-    eqPJ = tablas.crearEquipoPJ({ clase, anima }, nA, reglas, motor);
-    if (ep.arq && eqPJ[0] && eqPJ[0].pj) eqPJ[0].pj.arquetipoRC = ep.arq;
-    eqPJ.forEach(u => uniformarRSJugadorCarbon(u));
-  }
-  let eqAZ;
-  if (ep.boss) {
-    eqAZ = tablas.crearEquipoBoss(az, nA, eqPJ, reglas, motor);
-  } else if (ep.sumBudget != null) {
-    eqAZ = tablas.crearEquipoAZPresupuesto(Number(ep.sumBudget), nB, eqPJ, reglas, motor);
-  } else {
-    const cal = calibracion.calibracionEnemigo(az, eqPJ[0], {
+    return eq;
+  };
+  const crearEqAZ = (eqPJRef) => {
+    if (ep.boss) return tablas.crearEquipoBoss(az, eqPJRef.length, eqPJRef, reglas, motor);
+    if (ep.sumBudget != null) return tablas.crearEquipoAZPresupuesto(Number(ep.sumBudget), nB, eqPJRef, reglas, motor);
+    const cal = calibracion.calibracionEnemigo(az, eqPJRef[0], {
       az20: tablas.AZ20, reglas, danoMedioEnemigo,
     });
-    eqAZ = tablas.crearEquipoAZ(az, nB, cal.dano, reglas, motor);
-  }
-  tablas.aplicarContratoGrupo(eqPJ, eqAZ, motor);
-  const r = GRUPO_BATALLA.batallaGrupo(eqPJ, eqAZ, {
+    return tablas.crearEquipoAZ(az, nB, cal.dano, reglas, motor);
+  };
+  const combatir = (eqA, eqB) => GRUPO_BATALLA.batallaGrupo(eqA, eqB, {
     reglas,
     turnoIA,
     iniciativa: { tirar, pasivaSimDe, rng: () => RNG(), reglas },
     maxCiclos: 30,
     truncarLog: 1,
   });
-  const win = r.ganador === "pj";
+
+  const eqPJ = crearEqPJ();
+  const eqAZ = crearEqAZ(eqPJ);
+  tablas.aplicarContratoGrupo(eqPJ, eqAZ, motor);
+  const r1 = combatir(eqPJ, eqAZ);
+  const win1 = r1.ganador === "pj";
+  const psA1 = teamPsFrac(eqPJ);
+  const psB1 = teamPsFrac(eqAZ);
+  const ciclos1 = r1.ciclos || r1.ciclo || 1;
+  const c1EndIdx = epBuf ? epBuf.length : 0;
+
+  let win2 = false, psA2 = 0, psB2 = 0, ciclos2 = 0;
+  if (ep.chain && win1) {
+    // Cadena canónica (optimizar_anima.js / estudio_pareado.js): del Combate 1
+    // al Combate 2 SOLO persiste el PS superviviente de cada PJ. AG, RC,
+    // buffs, caídos y enemigos se reconstruyen desde cero.
+    const psSobrev = eqPJ.map(u => (!u.est.caido && u.est.ps > 0) ? Math.min(u.d.psMax, u.est.ps) : 0);
+    if (psSobrev.some(p => p > 0)) {
+      semilla((ep.seed | 0) + 7919);
+      reglas._ordenActual = null;
+      const eqPJ2 = [];
+      for (let i = 0; i < eqPJ.length; i++) {
+        if (psSobrev[i] <= 0) continue;
+        const cfg = cfgPJ[i] || { clase };
+        const u = crearPJCarbon({
+          clase: cfg.clase || clase, anima, nombre: cfg.nombre,
+          arquetipoRC: cfg.arquetipoRC || undefined,
+        }, reglas);
+        u.est.ps = psSobrev[i];
+        uniformarRSJugadorCarbon(u);
+        eqPJ2.push(u);
+      }
+      const eqAZ2 = crearEqAZ(eqPJ2);
+      tablas.aplicarContratoGrupo(eqPJ2, eqAZ2, motor);
+      const r2 = combatir(eqPJ2, eqAZ2);
+      win2 = r2.ganador === "pj";
+      psA2 = teamPsFrac(eqPJ2);
+      psB2 = teamPsFrac(eqAZ2);
+      ciclos2 = r2.ciclos || r2.ciclo || 1;
+    }
+  }
+  const score = ep.chain ? (win1 ? (win2 ? 1.0 : 0.5) : 0.0) : (win1 ? 1.0 : 0.0);
   return {
-    win,
-    ciclos: r.ciclos || 1,
-    psA: teamPsFrac(eqPJ),
-    psB: teamPsFrac(eqAZ),
+    win: win1,
+    win2: Boolean(win2),
+    score,
+    ciclos: ciclos1 + ciclos2,
+    psA: psA1,
+    psB: psB1,
+    psA2: psA2 || 0,
+    psB2: psB2 || 0,
+    c1EndIdx,
+    chain: Boolean(ep.chain),
   };
 }
 
@@ -298,18 +361,53 @@ function _computeDenseRewards(epBuf, r) {
   const T = epBuf.length;
   const rews = new Array(T).fill(0);
   const dones = new Array(T).fill(0);
-  // obs[41] = teamA meanPs, obs[44] = teamE meanPs, obs[3] = teamE vivos / 8
-  for (let t = 0; t < T - 1; t++) {
+  const denseStep = (t) => {
+    // obs[41] = teamA meanPs, obs[44] = teamE meanPs, obs[3] = teamE vivos / 8
     const o0 = epBuf[t].obs;
     const o1 = epBuf[t + 1].obs;
     const dPsE = (o0[44] || 0) - (o1[44] || 0); // positivo si enemigo perdió PS
     const dPsA = (o0[41] || 0) - (o1[41] || 0); // positivo si aliado perdió PS
     const dKill = (o0[3] || 0) - (o1[3] || 0);  // positivo si cayó un enemigo
-    rews[t] = 0.45 * (dPsE - dPsA) + 0.15 * dKill;
+    return 0.45 * (dPsE - dPsA) + 0.15 * dKill;
+  };
+
+  if (!r.chain) {
+    // Combate único / boss: lógica original intacta.
+    for (let t = 0; t < T - 1; t++) rews[t] = denseStep(t);
+    const termR = r.win ? (1.0 + 0.40 * r.psA) : (-1.0 - 0.25 * r.psB);
+    rews[T - 1] += termR;
+    dones[T - 1] = 1;
+    return { rews, dones };
   }
-  const termR = r.win ? (1.0 + 0.40 * r.psA) : (-1.0 - 0.25 * r.psB);
-  rews[T - 1] += termR;
-  dones[T - 1] = 1;
+
+  // Cadena de 2 combates: `split` = primer paso del Combate 2 en epBuf.
+  const split = Math.min(T, r.c1EndIdx || T);
+  for (let t = 0; t < T - 1; t++) {
+    // Frontera C1 -> C2: no calcular o0 - o1 cruzando el reset de combate
+    // (enemigos, AG, RC y buffs se reconstruyen; solo persiste el PS).
+    if (t === split - 1) { rews[t] = 0; continue; }
+    rews[t] = denseStep(t);
+  }
+
+  if (!r.win) {
+    rews[T - 1] += (-1.0 - 0.25 * r.psB);
+    dones[T - 1] = 1;
+    return { rews, dones };
+  }
+
+  if (split > 0 && split < T) {
+    // El PJ objetivo actuó en C1 y en C2: la frontera NO es terminal para que
+    // GAE propague el valor del Combate 2 hacia el tramo del Combate 1.
+    rews[split - 1] += 0.75 + 0.25 * r.psA;
+    dones[split - 1] = 0;
+    rews[T - 1] += r.win2 ? (1.25 + 0.30 * r.psA2) : (-0.75 - 0.20 * r.psB2);
+    dones[T - 1] = 1;
+  } else {
+    // El PJ objetivo solo actuó en C1 (p.ej. cayó) mientras el equipo ganó C1
+    // y disputó C2 sin él.
+    rews[T - 1] += 0.75 + (r.win2 ? 1.00 : -0.75);
+    dones[T - 1] = 1;
+  }
   return { rews, dones };
 }
 
@@ -334,13 +432,16 @@ function handleCommand(msg) {
     const perKey = {};
     for (let i = 0; i < eps.length; i++) {
       const ep = eps[i];
-      const r = runEpisode(msg.clase, ep, reglasBase, null);
-      if (r.win) wins++;
+      const epBuf = [];
+      const r = runEpisode(msg.clase, ep, reglasBase, null, epBuf);
+      // `score` = Chain Score exacto (0.5*C1 + 0.5*C1yC2) para cadenas.
+      const sc = r.score != null ? r.score : (r.win ? 1 : 0);
+      wins += sc;
       sumCiclos += r.ciclos;
       if (ep.tag) {
         if (!perKey[ep.tag]) perKey[ep.tag] = { w: 0, n: 0 };
         perKey[ep.tag].n++;
-        if (r.win) perKey[ep.tag].w++;
+        perKey[ep.tag].w += sc;
       }
     }
     return { ok: true, wins, n: eps.length, avg_ciclos: sumCiclos / Math.max(1, eps.length), per_tag: perKey };
@@ -368,8 +469,8 @@ function handleCommand(msg) {
         });
         return act;
       };
-      const r = runEpisode(msg.clase, ep, reglasBase, hook);
-      if (r.win) wins++;
+      const r = runEpisode(msg.clase, ep, reglasBase, hook, epBuf);
+      wins += (r.score != null ? r.score : (r.win ? 1 : 0));
       if (epBuf.length > 0) {
         const { rews } = _computeDenseRewards(epBuf, r);
         const T = epBuf.length;
@@ -431,13 +532,14 @@ function handleCommand(msg) {
         }
         return act;
       };
-      const r = runEpisode(msg.clase, ep, reglasBase, hook);
-      if (r.win) wins++;
+      const r = runEpisode(msg.clase, ep, reglasBase, hook, epBuf);
+      const sc = r.score != null ? r.score : (r.win ? 1 : 0);
+      wins += sc;
       sumCiclos += r.ciclos;
       if (ep.tag) {
         if (!perKey[ep.tag]) perKey[ep.tag] = { w: 0, n: 0 };
         perKey[ep.tag].n++;
-        if (r.win) perKey[ep.tag].w++;
+        perKey[ep.tag].w += sc;
       }
       if (collect && epBuf.length > 0) {
         const { rews, dones } = _computeDenseRewards(epBuf, r);

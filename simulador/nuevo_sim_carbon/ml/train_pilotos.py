@@ -95,6 +95,9 @@ def build_val_episodes(clase, seed_base=700000):
                 "arq": ARQS[k % len(ARQS)],
             }
             ep.update(extra)
+            # Validación en cadenas reales C1 -> C2 (solo persiste el PS entre
+            # combates) para todos los formatos mixtos 3/4/5 PJ; jefes = 1 combate.
+            ep["chain"] = not bool(extra.get("boss"))
             if mixed and nA > 1:
                 ep["allies"] = _pick_allies(vrng, clase, nA - 1)
                 ep["allyArqs"] = _pick_ally_arqs(vrng, len(ep["allies"]))
@@ -128,6 +131,8 @@ def sample_train_episodes(rng, clase, batch_eps, seed_start, extra_az=0):
             "anima": anima, "nA": nA, "nB": nB,
             "az": base_a, "modo": modo, "seed": seed_start + i,
             "arq": rng.choice(ARQS),
+            # Cadena canónica de 2 combates salvo jefes (combate único).
+            "chain": kind != "boss",
         }
         if kind == "boss":
             jitter = rng.choice([0, 1, 2, 3, 4])
@@ -225,7 +230,7 @@ class NodeWorker:
 
 
 def train_class(args_tuple):
-    clase, iters, batch_eps, seed, h1, h2, bc_epochs = args_tuple
+    clase, iters, batch_eps, seed, h1, h2, bc_epochs, force_overwrite = args_tuple
     torch.set_num_threads(1)
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -243,7 +248,33 @@ def train_class(args_tuple):
         base_res = worker.call({"cmd": "eval_baseline", "clase": clase, "episodes": val_eps})
         base_wr = base_res["wins"] / max(1, base_res["n"])
 
-        extra_az = 1 if base_wr >= 0.78 else 0
+        # Benchmark del modelo anterior: mismo `val_eps`, misma política greedy.
+        # `wins` ya acumula Chain Score exacto en el worker.
+        prev_wr = None
+        prev_path = os.path.join(PESOS_DIR, f"{clase}.json")
+        if os.path.exists(prev_path):
+            try:
+                with open(prev_path, "r", encoding="utf-8") as f:
+                    prev_art = json.load(f)
+                prev_weights = dict(prev_art.get("weights") or {})
+                prev_weights.update({
+                    "obs_dim": prev_art["obs_dim"],
+                    "h1": prev_art["h1"],
+                    "h2": prev_art["h2"],
+                    "n_act": prev_art["n_act"],
+                })
+                ev_prev = worker.call({
+                    "cmd": "rollout", "clase": clase, "weights": prev_weights,
+                    "episodes": val_eps, "greedy": True, "collect": False,
+                })
+                prev_wr = ev_prev["wins"] / max(1, ev_prev["n"])
+            except Exception as e:
+                print(f"  {clase:11s} | [PREV SKIP] {e}", flush=True)
+                prev_wr = None
+
+        # En cadenas el `extra_az` solo se sube si la heurística ya domina
+        # (>=85%), para entrenar en la dificultad canónica real.
+        extra_az = 1 if base_wr >= 0.85 else 0
         net = ActorCritic(obs_dim, n_act, h1=h1, h2=h2)
         opt = torch.optim.Adam(net.parameters(), lr=2.5e-3, eps=1e-5)
 
@@ -405,8 +436,11 @@ def train_class(args_tuple):
                     )[:6]
 
         # Guardar pesos compactos en ml/pesos/<clase>.json
+        # Guard de no-regresión: sin --force-overwrite solo se sobrescribe si
+        # el modelo nuevo supera al que ya está en disco (mismo val_eps).
         os.makedirs(PESOS_DIR, exist_ok=True)
         out_path = os.path.join(PESOS_DIR, f"{clase}.json")
+        write_ok = bool(force_overwrite or prev_wr is None or best_wr > prev_wr)
         artifact = {
             "version": 1,
             "clase": clase,
@@ -424,7 +458,9 @@ def train_class(args_tuple):
                 "delta_pp": round((best_wr - base_wr) * 100, 2),
                 "best_iter": best_iter,
                 "iters": iters,
-                "curriculum": "4v4_group_mixed_v3_bc_gae",
+                "prev_ml_wr": round(prev_wr, 4) if prev_wr is not None else None,
+                "kept_prev": not write_ok,
+                "curriculum": "group_345_mixed_chain_v4",
                 "reac_used": best_reac[0],
                 "reac_total": best_reac[1],
                 "top_actions": best_top_acts,
@@ -442,12 +478,14 @@ def train_class(args_tuple):
                 "w3": best_weights["w3"], "b3": best_weights["b3"],
             },
         }
-        with open(out_path, "w", encoding="utf-8") as f:
-            json.dump(artifact, f, separators=(",", ":"))
-        kb = os.path.getsize(out_path) / 1024.0
+        if write_ok:
+            with open(out_path, "w", encoding="utf-8") as f:
+                json.dump(artifact, f, separators=(",", ":"))
+        kb = os.path.getsize(out_path) / 1024.0 if os.path.exists(out_path) else 0.0
         elapsed = time.time() - t0
         return {
             "clase": clase, "heur_wr": base_wr, "ml_wr": best_wr,
+            "prev_wr": prev_wr, "kept_prev": not write_ok,
             "delta_pp": (best_wr - base_wr) * 100, "best_iter": best_iter,
             "kb": kb, "sec": elapsed, "top_actions": best_top_acts,
             "per_bucket": artifact["metrics"]["per_bucket"],
@@ -459,16 +497,18 @@ def train_class(args_tuple):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--clases", default=",".join(ALL_CLASES))
-    ap.add_argument("--iters", type=int, default=180)
+    ap.add_argument("--iters", type=int, default=320)
     ap.add_argument("--batch", type=int, default=256)
     ap.add_argument("--workers", type=int, default=5)
     ap.add_argument("--h1", type=int, default=96)
     ap.add_argument("--h2", type=int, default=96)
     ap.add_argument("--bc-epochs", type=int, default=0)
+    ap.add_argument("--force-overwrite", action="store_true", default=False,
+                    help="Sobrescribe ml/pesos/<clase>.json aunque el modelo previo sea mejor.")
     args = ap.parse_args()
 
     clases = [c.strip() for c in args.clases.split(",") if c.strip()]
-    tasks = [(cl, args.iters, args.batch, 4200 + i * 131, args.h1, args.h2, args.bc_epochs)
+    tasks = [(cl, args.iters, args.batch, 4200 + i * 131, args.h1, args.h2, args.bc_epochs, args.force_overwrite)
              for i, cl in enumerate(clases)]
 
     t_all = time.time()
@@ -479,8 +519,12 @@ def main():
         for fut in concurrent.futures.as_completed(futs):
             res = fut.result()
             results.append(res)
+            prev = res.get("prev_wr")
+            prev_txt = f"{prev*100:5.1f}%" if prev is not None else "  n/a"
+            kept_txt = " [KEPT PREV]" if res.get("kept_prev") else ""
             print(
-                f"  {res['clase']:11s} | Val(300): Heur {res['heur_wr']*100:5.1f}% -> ML {res['ml_wr']*100:5.1f}% "
+                f"  {res['clase']:11s} | Val(300): Heur {res['heur_wr']*100:5.1f}% | "
+                f"Prev {prev_txt} -> New {res['ml_wr']*100:5.1f}%{kept_txt} "
                 f"({res['delta_pp']:+5.1f} pp) | iter={res['best_iter']:3d} | {res['kb']:4.1f} KB | {res['sec']:4.1f}s | top={res['top_actions'][:4]}",
                 flush=True,
             )

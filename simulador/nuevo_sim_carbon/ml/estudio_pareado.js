@@ -128,7 +128,8 @@ const pct1 = x => (x * 100).toFixed(1);
 const f2 = x => x.toFixed(2);
 
 function perCycle(arm, campo) {
-  return arm.n > 0 ? (arm[campo] || 0) / arm.n : 0;
+  const denom = arm.tt > 0 ? arm.tt : arm.n;
+  return denom > 0 ? (arm[campo] || 0) / denom : 0;
 }
 
 function aggArmList(arms) {

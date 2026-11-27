@@ -426,6 +426,43 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   - `BITACORA.md`
 - **Veredicto:** Todas las suites 100% en verde (`test_sots_system.js` 18/18, `test_carbon.js` 216/216, `test_rt_carbon.js` 8/8 · 163/163 contratos, `test_az.js` 36/36, `test_spec_usuario.js` 55/55, `test_ttrpg_metricas.js` 40/40, `test_nuevos_fixes.js` 146/146, `ml/test_pilotos_ml.js` **111/111** con **98.8% ML vs 93.6% Heur** en 12.800 batallas mixtas 3/4/5 PJs; 0 archivos congelados mutados).
 
+---
+
+## 2026-11-27 (Parte 3) — Fix de denominador por turno vivo en `estudio_pareado.js`, entrenamiento PPO v4 en cadenas reales de 2 combates (`320 iters × batch 256`) y re-optimización final de `ml/anima_builds.json`
+
+- **Hallazgo:**
+  1. **Bug de dilución en `ml/estudio_pareado.js`:** `perCycle()` dividía `rcGastado`, `rcGanadoArquetipo`, `habilidadesUsadas` y `danoInfligido` por los ciclos totales de la batalla del equipo (`arm.n`, incluyendo ciclos tras morir el PJ) en vez de por los **turnos vivos reales del PJ** (`arm.tt`). Al medir por turno vivo en Ánima 9, las 10 clases gastan en realidad **entre el 81% y el 99% de todo el RC disponible** (`3.78 RC/turno vivo` de media; Tormenta `5.87`, Destructor `4.24`, Cronomante `4.24`, Futurista `4.19`, Segador `4.13`).
+  2. **Desalineación entrenamiento ↔ evaluación resuelta:** los entrenamientos previos en combate único aprendían defensa lenta en C1 que perdía C2. Al entrenar PPO directamente sobre **cadenas reales de 2 combates (`ep.chain = true`, solo PS persiste, `dones[split-1] = 0` para propagar GAE de C2 hacia C1)** con **320 iteraciones × batch 256** (~81.920 cadenas ≈ 150.000 combates por clase; ~1,5M combates totales) y guard automático de no-regresión contra `ml/pesos/*.json`, **9/10 clases superaron estrictamente a los pesos previos** y `velocista` empató exacto (`[KEPT PREV]`).
+- **Cambio:**
+  - **`simulador/nuevo_sim_carbon/ml/estudio_pareado.js`:** `perCycle()` usa ahora `arm.tt > 0 ? arm.tt : arm.n` (turnos vivos reales del PJ objetivo).
+  - **`simulador/nuevo_sim_carbon/ml/rl_worker.js` y `ml/train_pilotos.py`:** soporte nativo de cadenas de 2 combates (`ep.chain`), reward de cadena con frontera C1→C2 no terminal en GAE (`dones[split-1]=0`, `rews[split-1]` sin salto espurio al reiniciar enemigos), evaluación automática del modelo previo en disco (`prev_wr`) y guard de no-regresión (`--force-overwrite` off por defecto). Curriculum `group_345_mixed_chain_v4`.
+  - **`simulador/nuevo_sim_carbon/ml/pesos/*.json` (`830.7 KB`, 9 clases actualizadas a `56-dim, 96×96` + `velocista` mantenido por empate exacto):**
+    - `Val(406)` en cadenas 3/4/5 PJs (`Heur | PrevML → NewML`):
+      - `segador`: `57.8% | 55.2% → 62.6% (+7.4 pp vs Prev)`
+      - `guardian`: `52.8% | 59.2% → 65.0% (+5.8 pp vs Prev, +12.2 pp vs Heur)`
+      - `futurista`: `62.9% | 72.5% → 77.6% (+5.1 pp vs Prev, +14.7 pp vs Heur)`
+      - `chaman`: `46.9% | 53.9% → 58.7% (+4.8 pp vs Prev, +11.8 pp vs Heur)`
+      - `aberrante`: `52.1% | 52.5% → 56.0% (+3.5 pp vs Prev)`
+      - `cronomante`: `49.5% | 53.9% → 56.7% (+2.8 pp vs Prev, +7.1 pp vs Heur)`
+      - `cazador`: `52.5% | 52.0% → 53.4% (+1.4 pp vs Prev)`
+      - `destructor`: `54.4% | 54.1% → 54.4% (+0.3 pp vs Prev)`
+      - `tormenta`: `48.5% | 48.0% → 48.2% (+0.2 pp vs Prev)`
+      - `velocista`: `50.1% | 55.5% → 55.5% [KEPT PREV]`
+  - **`simulador/nuevo_sim_carbon/ml/anima_builds.json`:** re-optimizado tras el reentrenamiento de pilotos (`node ml/optimizar_anima.js 80 ml 4 --workers=10`, 727.0s, 800 cadenas/candidato en 10 formatos 3/4/5 PJs). Nuevo reparto global (90 pts): **`PS 39 (43.3%) · RS 34 (37.8%) · RC 9 (10.0%) · AG 8 (8.9%)`**:
+    - `futurista`: `4/0/4/1` (`RS×3, PS, RC, PS×3, RS`) · `guardian`: `0/0/9/0` (`RS×9`) · `segador`: `5/0/2/2` (`RS×2, PS×4, RC×2, PS`) · `aberrante`: `0/3/6/0` (`RS×5, AG, RS, AG×2`) · `destructor`: `2/0/4/3` (`PS×2, RC×3, RS×4`) · `chaman`: `4/0/4/1` (`RS×2, PS, RS, RC, PS, RS, PS×2`) · `velocista`: `6/3/0/0` (`PS×4, AG, PS, AG, PS, AG`) · `cronomante`: `8/0/0/1` (`PS×7, RC, PS`) · `tormenta`: `5/2/1/1` (`PS×2, RC, RS, PS, AG×2, PS×2`) · `cazador`: `5/0/4/0` (`PS×4, RS×4, PS`).
+- **Resultados finales (estudio pareado CRN 36.000 cadenas mixtas 3/4/5 PJs, `N=40`, métricas por turno vivo):**
+  - **Arquetipos RC (antes → ahora):** `Vanguardia 77.4% → 80.4% (+3.0 pp; C1 92.3%, C1+2 68.6%)` · `Duelista 77.1% → 79.7% (+2.6 pp; C1 92.0%, C1+2 67.3%)` · `Estratega 75.6% → 78.2% (+2.6 pp; C1 91.0%, C1+2 65.5%)`. `Vang − Duel = +0.75 pp`, `Vang − Estr = +2.21 pp`. Reacciones globales suben `0.19 → 0.27/turno vivo` (`+42%`; Tormenta `0.00 → 0.74`).
+  - **Formatos clave en Ánima 9 (antes → ahora):** **`4v2 Á9` `38.6% → 57.4%` (`+18.8 pp`, C1 `67.5→87.7%`, C2 `9.7→27.1%`)** · **`4v8 Á9` `62.7% → 72.0%` (`+9.3 pp`, C2 `38.9→53.1%`)** · **`4v8 Á5` `77.3% → 81.9%` (`+4.6 pp`, C2 `56.7→67.7%`)** · **`5v3 Á9` `47.5% → 58.5%` (`+11.0 pp`)** · **`3v2 Á9` `37.3% → 47.7%` (`+10.4 pp`)** · **`3v6 Á9` `58.3% → 65.4%` (`+7.1 pp`)**.
+  - **Ranking final de clases (3.600 cadenas/clase, todas al alza `+1.4` a `+4.1 pp`):** `futurista 88.6%`, `guardian 82.8%`, `segador 80.5%`, `aberrante 80.3%`, `destructor 78.5%` (`VivoC1 71.8→84.4%`), `chaman 78.3%`, `velocista 76.9%`, `cronomante 76.4%`, `tormenta 76.0%`, `cazador 75.9%` (9/10 clases en banda compacta de `6.9 pp`).
+- **Archivos:**
+  - `simulador/nuevo_sim_carbon/ml/estudio_pareado.js`
+  - `simulador/nuevo_sim_carbon/ml/rl_worker.js`
+  - `simulador/nuevo_sim_carbon/ml/train_pilotos.py`
+  - `simulador/nuevo_sim_carbon/ml/pesos/*.json` y `_resumen_entrenamiento.json`
+  - `simulador/nuevo_sim_carbon/ml/anima_builds.json`
+  - `BITACORA.md`
+- **Veredicto:** Todas las suites 100% en verde (`test_sots_system` 18/18, `test_carbon` 216/216, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 55/55, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` 146/146, `ml/test_pilotos_ml` **111/111** con **98.9% ML vs 93.5% Heur (+5.4 pp)** en 12.800 batallas mixtas 3/4/5 PJs; 0 archivos congelados mutados).
+
 
 ---
 
