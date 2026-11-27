@@ -39,6 +39,9 @@ const CLASES_10 = [
   "chaman", "segador", "aberrante", "velocista", "tormenta",
 ];
 
+// Arquetipos RC del entorno 0.14 (Estratega limitado a 1/3 del equipo)
+const ARQS_3 = ["Vanguardia", "Duelista", "Estratega"];
+
 const FORMATOS = [
   { id: "2v2", pj: 2, az: 2, lvl: b => Math.max(1, Math.min(20, b)) },
   { id: "4v4", pj: 4, az: 4, lvl: b => Math.max(1, Math.min(20, b)) },
@@ -146,7 +149,12 @@ function sortearEquipoClases(claseTarget, nPJ, seed) {
   }
   const miembros = [{ clase: claseTarget, esTarget: true, tie: rnd() }];
   for (let i = 0; i < nPJ - 1; i++) {
-    miembros.push({ clase: pool[i], esTarget: false, tie: rnd() });
+    miembros.push({
+      clase: pool[i],
+      esTarget: false,
+      tie: rnd(),
+      arqAliado: ARQS_3[Math.floor(rnd() * 3)],
+    });
   }
   miembros.sort((a, b) => (durezaBaseClase(b.clase) - durezaBaseClase(a.clase)) || (a.tie - b.tie));
   return miembros;
@@ -160,13 +168,16 @@ function evalFormatoCadena(claseTarget, anima, fmt, azLvl, invTarget, n, seedBas
   let psSum = 0;
   for (let i = 0; i < n; i++) {
     const miembros = sortearEquipoClases(claseTarget, fmt.pj, seedBase + i * 7919);
+    // Rotación determinista del arquetipo del target entre réplicas
+    const arqTarget = ARQS_3[i % 3];
 
     // ── Combate 1 ──
-    const r1 = reglasCarbon(); r1.politicaIA = IA;
+    const r1 = reglasCarbon(); r1.politicaIA = IA; r1.animaInv = "ml";
     semilla(seedBase + i * 2);
     const eq1 = miembros.map((m, idx) => {
       const u = crearPJCarbon({
-        clase: m.clase, anima, animaInv: m.esTarget ? invTarget : "proporcional",
+        clase: m.clase, anima, animaInv: m.esTarget ? invTarget : "ml",
+        arquetipoRC: m.esTarget ? arqTarget : m.arqAliado,
         nombre: `${m.clase}#${idx + 1}`,
       }, r1);
       uniformarRSJugadorCarbon(u);
@@ -185,11 +196,12 @@ function evalFormatoCadena(claseTarget, anima, fmt, azLvl, invTarget, n, seedBas
       psSum += (res1.psPJ || 0) / 100;
 
       // ── Combate 2 (todo restablecido salvo la vida) ──
-      const r2 = reglasCarbon(); r2.politicaIA = IA;
+      const r2 = reglasCarbon(); r2.politicaIA = IA; r2.animaInv = "ml";
       semilla(seedBase + i * 2 + 1);
       const eq2 = miembros.map((m, idx) => {
         const u = crearPJCarbon({
-          clase: m.clase, anima, animaInv: m.esTarget ? invTarget : "proporcional",
+          clase: m.clase, anima, animaInv: m.esTarget ? invTarget : "ml",
+          arquetipoRC: m.esTarget ? arqTarget : m.arqAliado,
           nombre: `${m.clase}#${idx + 1}`,
         }, r2);
         uniformarRSJugadorCarbon(u);
