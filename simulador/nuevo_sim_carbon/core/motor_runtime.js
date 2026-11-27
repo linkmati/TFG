@@ -1800,6 +1800,18 @@ function consumirPieza(u, h) {
   }
 }
 
+// Fixes Futurista (Classes 0.14): al caer o quedar incapacitado se pierden
+// las piezas persistentes y cualquier Marca Orbital pendiente.
+function _limpiarEstadoCaido(u) {
+  if (!u || !u.est) return;
+  u.est.torretaActiva = false;
+  if (u.est.buffs) {
+    delete u.est.buffs.polimerosRS;
+    delete u.est.buffs.deusExMachina;
+  }
+  delete u.est.marcaOrbitalPendiente;
+}
+
 // Invocación de Familiar: la habilidad que además tiene perfil de ataque.
 // Otras invocaciones (p. ej. Visión Remota del Cazador) no crean Familiar.
 function esInvocacionFamiliar(h) {
@@ -2296,6 +2308,9 @@ function aplicarDano(u, valor, tipo, reglas, log, fuente, opts) {
       if (log) log.push(`${u.pj.nombre} cae (KO)`);
     }
   }
+  // Fixes Futurista (Classes 0.14): caer o quedar moribundo desactiva las
+  // piezas persistentes y cancela la Marca Orbital pendiente.
+  if (u.est.caido || u.est.moribundo) _limpiarEstadoCaido(u);
   // Fix 10: Almud. Cuando una criatura cae por debajo de 1 PS, el Segador
   // (atacante o víctima con el rasgo) genera un Alma Brotada.
   if (u.est.ps <= 0 && !u.est._almaGenerada) {
@@ -3645,21 +3660,28 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
   let riderImbuir = null;
   if (atk.est.buffs.imbuir) {
     const imb = atk.est.buffs.imbuir;
+    // Fix Futurista (Classes 0.14 L720): Potenciación Armamentística solo
+    // fortalece ATAQUES CON ARMA. Los ataques de habilidad pasan `opts.perfil`
+    // y no consumen el imbuido: queda armado para el siguiente ataque de arma.
+    const esAtaqueHabilidad = !!(opts && opts.perfil);
     if (imb.ee) imbuirPendiente = { id: imb.ee, pot: imb.eePot || 1 };
     if (imb.ignoraEscudo) ignoraEscudoAtaque = true;
     if (imb.basExtra || imb.agrExtra) {
-      let extraImb = 0;
-      if (pasaBas && !bloqueoSinBasico) extraImb += Number(imb.basExtra) || 0;
-      if (pasaAgr) extraImb += Number(imb.agrExtra) || 0;
-      if (extraImb > 0) bruto += extraImb;
+      if (!esAtaqueHabilidad) {
+        let extraImb = 0;
+        if (pasaBas && !bloqueoSinBasico) extraImb += Number(imb.basExtra) || 0;
+        if (pasaAgr) extraImb += Number(imb.agrExtra) || 0;
+        if (extraImb > 0) bruto += extraImb;
+        delete atk.est.buffs.imbuir;
+      }
     } else {
       riderImbuir = {
         dano: imb.danoExtra || 0,
         tipo: imb.tipo || tipo,
         ignoraEscudo: !!imb.ignoraEscudo,
       };
+      delete atk.est.buffs.imbuir;
     }
-    delete atk.est.buffs.imbuir;
   }
   if (opts.bonoDanoFijo) bruto += Number(opts.bonoDanoFijo) || 0;
   if (opts.multVsEE && opts.multVsEE.ee.some(id => tieneEE(def, id))) {
@@ -4041,14 +4063,45 @@ function inicioTurno(u, reglas, log, ciclo) {
   // Acredita el RC acumulado por daño del ciclo anterior con su tope por turno.
   cobrarRCPorDano(u, reglas, log);
   u.est.cicloActual = ciclo || 1;
-  // Fix 8: las ranuras de pieza se renuevan al empezar el turno del Futurista.
-  u.est.piezasUsadas = 0;
+  // Fix Futurista (Classes 0.14 L737): la Marca Orbital tarda un turno. Al
+  // inicio del turno siguiente detona sobre los enemigos vivos. Si el
+  // Futurista cayó o quedó expuesto, la marca se cancela sin daño.
+  if (u.est.caido || u.est.moribundo) _limpiarEstadoCaido(u);
+  if (u.est.caido || u.est.expuesto) {
+    delete u.est.marcaOrbitalPendiente;
+  } else if (u.est.marcaOrbitalPendiente) {
+    const mo = u.est.marcaOrbitalPendiente;
+    delete u.est.marcaOrbitalPendiente;
+    const vivos = _enemigosVivosDe(u, null, reglas);
+    if (!vivos.length) {
+      if (log) log.push(`${u.pj.nombre}: Marca Orbital no encuentra objetivos vivos`);
+    } else {
+      let rsOrb;
+      if (vivos.length > 1) {
+        rsOrb = resolverAtaqueArea(u, vivos, mo.optsAtaque, reglas, mo.turno);
+      } else {
+        rsOrb = [resolverAtaque(u, vivos[0], Object.assign({}, mo.optsAtaque, { area: false }), reglas, mo.turno)];
+      }
+      for (const rr of rsOrb) {
+        if (rr && rr.log && rr.log.length && log) for (const l of rr.log) log.push(l);
+      }
+      if (log) log.push(`${u.pj.nombre}: Marca Orbital detona sobre ${vivos.map(x => x.pj.nombre).join(", ")}`);
+    }
+  }
+  // Fix 8 + Futurista 0.14: las ranuras de pieza se renuevan al empezar el
+  // turno, pero las piezas persistentes activas (Torreta de Hombro, Polímeros)
+  // siguen ocupando ranura mientras duren.
+  const piezasPersist = (u.est.torretaActiva ? 1 : 0)
+    + ((u.est.buffs && u.est.buffs.polimerosRS > 0) ? 1 : 0);
+  u.est.piezasUsadas = piezasPersist;
   // Fix 8: Defensas Adaptativas recuperan 1 inmunidad al inicio del turno si
-  // el Futurista no tiene ninguna.
+  // el Futurista no tiene ninguna y queda una ranura de pieza libre.
   const inmInicio = hookConocidoDe(u, "inmunidadInicioTurno");
-  if (inmInicio > 0 && (u.est.inmunidades || 0) === 0) {
+  if (inmInicio > 0 && (u.est.inmunidades || 0) === 0
+    && (u.est.piezasUsadas || 0) < slotsPiezaDe(u)) {
+    u.est.piezasUsadas = (u.est.piezasUsadas || 0) + 1;
     u.est.inmunidades = Math.min(u.est.maxInmunidades || 3, inmInicio);
-    if (log) log.push(`${u.pj.nombre}: Defensas Adaptativas +${u.est.inmunidades} inmunidad`);
+    if (log) log.push(`${u.pj.nombre}: Defensas Adaptativas +${u.est.inmunidades} inmunidad (ranura ${u.est.piezasUsadas}/${slotsPiezaDe(u)})`);
   }
   if (reglas && reglas.modoCarbon) {
     // El escudo temporal protege durante el turno rival y expira al inicio
@@ -5252,12 +5305,16 @@ function usarUtilidadHabilidad(u, foe, h, reglas, log) {
       curarPS(u, curaEP, log, "En Punto (AP)");
     }
   }
-  if (esCarbonUtil && h.sim && h.sim.pieza && u.est.buffs && u.est.buffs.matrizEjecucion) {
+  const destruidaMatriz = !!(esCarbonUtil && h.sim && h.sim.pieza && u.est.buffs && u.est.buffs.matrizEjecucion);
+  if (destruidaMatriz) {
     u.est.piezasDestruidas = u.est.piezasDestruidas || {};
     u.est.piezasDestruidas[h.id] = true;
     log.push(`Matriz de Ejecución: pieza ${h.nombre} destruida tras sobrecarga`);
   }
   consumirPieza(u, h);
+  // Fix Futurista (Classes 0.14 L771): la pieza destruida por Matriz de
+  // Ejecución deja su ranura libre de inmediato.
+  if (destruidaMatriz) u.est.piezasUsadas = Math.max(0, (u.est.piezasUsadas || 0) - 1);
   return true;
 }
 
@@ -5267,6 +5324,9 @@ function ejecutarAtaqueHabilidad(u, foe, h, reglas, log, opts) {
   // Fix 8: las piezas activas del Futurista respetan las ranuras del turno.
   if (!puedeUsarPieza(u, h)) return null;
   const carbonH = !!(reglas && reglas.modoCarbon);
+  // Fix Futurista (Classes 0.14 L737): una Marca Orbital ya armada impide
+  // volver a lanzar Infraestructura de Red (no se puede duplicar).
+  if (carbonH && h.id === "infraestructura_de_red" && u.est.marcaOrbitalPendiente) return null;
   const costeBaseRaw = rcDeCoste(h);
   const costeBase = carbonH ? _rcEfectivoCarbon(u, costeBaseRaw) : costeBaseRaw;
   if (u.est.rc < costeBase) return null;
@@ -5531,6 +5591,28 @@ function ejecutarAtaqueHabilidad(u, foe, h, reglas, log, opts) {
     statPlusAtk,
   };
 
+  // Fix Futurista (Classes 0.14 L737): Marca Orbital tarda un turno. Se paga
+  // acción, RC y ranura ahora, pero el daño no se resuelve hasta el inicio
+  // del siguiente turno del Futurista.
+  if (carbonH && h.id === "infraestructura_de_red") {
+    const destruidaMatrizOrb = multMatrizAtk > 1;
+    if (destruidaMatrizOrb) {
+      u.est.piezasDestruidas = u.est.piezasDestruidas || {};
+      u.est.piezasDestruidas[h.id] = true;
+      log.push(`Matriz de Ejecución: pieza ${h.nombre} destruida tras sobrecarga`);
+    }
+    consumirPieza(u, h);
+    if (destruidaMatrizOrb) u.est.piezasUsadas = Math.max(0, (u.est.piezasUsadas || 0) - 1);
+    u.est.marcaOrbitalPendiente = {
+      h, optsAtaque, tipo, perfil: perfilMod,
+      eeId: aplicaEE, eePot,
+      danoAlActivarEE: 30, tipoAlActivarEE: tipo,
+      turno: opts.turno || "orbital",
+    };
+    log.push(`${h.nombre}: Marca Orbital armada sobre ${foe.pj.nombre}; detonará al inicio del siguiente turno`);
+    return { ok: true, pendiente: true, danoBruto: 0, danoNeto: 0, impacto: false, log };
+  }
+
   // Finisher (Velocista): 1 tirada de TEC -> si impacta, 3 ataques consecutivos SIN DEFENSA!
   if (carbonH && h.id === "finisher") {
     const rIni = resolverAtaque(u, foe, Object.assign({}, optsAtaque, { perfil: [0, 0, 0] }), reglas, opts.turno || h.id);
@@ -5669,9 +5751,12 @@ function ejecutarAtaqueHabilidad(u, foe, h, reglas, log, opts) {
     } else if (h.id === "armamento_pesado") {
       // Andanada: 2 proyectiles adicionales (total 3) con la misma tirada.
       const rivalesAP = _enemigosVivosDe(u, foe, reglas);
-      for (let pi = 1; pi < 3; pi++) {
-        const objAP = rivalesAP[pi % rivalesAP.length] || foe;
-        if (!objAP || objAP.est.caido) continue;
+      // Fix Futurista (Classes 0.14 L732): los 3 proyectiles no pueden
+      // impactar la misma casilla/objetivo. Solo se disparan proyectiles
+      // adicionales si hay enemigos distintos del objetivo primario.
+      for (let pi = 1; pi < 3 && pi < rivalesAP.length; pi++) {
+        const objAP = rivalesAP[pi];
+        if (!objAP || objAP === foe || objAP.est.caido) continue;
         const rAP = resolverAtaque(u, objAP, Object.assign({}, optsAtaque, {
           tiroAtacante: r.tiroAtacante, area: false, esReaccion: true,
         }), reglas, `${opts.turno || h.id}:p${pi + 1}`);
@@ -5710,6 +5795,8 @@ function ejecutarAtaqueHabilidad(u, foe, h, reglas, log, opts) {
     log.push(`Matriz de Ejecución: pieza ${h.nombre} destruida tras sobrecarga`);
   }
   consumirPieza(u, h);
+  // Fix Futurista (Classes 0.14 L771): la pieza destruida libera su ranura.
+  if (multMatrizAtk > 1) u.est.piezasUsadas = Math.max(0, (u.est.piezasUsadas || 0) - 1);
   return r;
 }
 
@@ -5918,6 +6005,9 @@ function elegirAtaqueUtilidad(u, foe, reglas, filtro) {
     if (h.sim && h.sim.volCheck) continue;
     // Familiar sin invocar: esta habilidad es invocación, no ataque.
     if (esInvocacionFamiliar(h) && !familiarListo(u)) continue;
+    // Fix Futurista (Classes 0.14 L737): no ofrecer Marca Orbital si ya hay
+    // una armada esperando el siguiente turno.
+    if (h.id === "infraestructura_de_red" && u.est.marcaOrbitalPendiente) continue;
     // "as": solo habilidades pagables con AS (descarta AP-only/instantáneas).
     if (filtro === "as" && !(h.coste && h.coste.as)) continue;
     // "ap": descarta las AS-only; las alternativas AP/AS siguen siendo válidas.
@@ -6190,7 +6280,7 @@ function turnoCarbonAcciones(u, foe, reglas, log, ciclo, idx) {
     u.est.aaUsadas = (u.est.aaUsadas || 0) + 1;
     const targetTor = objetivoAtaqueDe(u, foe, reglas);
     const rTor = resolverAtaque(u, targetTor, {
-      defensa: "auto", accion: "as", tipoDano: "electrico", perfil: [20, 45, 20], esReaccion: true,
+      defensa: "auto", accion: "ap", tipoDano: "electrico", perfil: [20, 45, 20], esReaccion: true,
     }, reglas, `${ciclo}.${idx}torreta`);
     log.push(`Torreta de Hombro dispara a ${targetTor.pj.nombre}: ${rTor.aAG + rTor.aPS} eléctrico`);
     atacado = true;

@@ -382,6 +382,13 @@
     if (h.id === "tiempo_en_una_botella" && u.est.botellaCiclo === (u.est.cicloActual || 1)) return false;
     if (h.id === "calamidad" && u.est.calamidadUsada) return false;
     if (h.id === "matriz_de_ejecucion" && u.est.buffs && u.est.buffs.matrizEjecucion) return false;
+    // Fix Futurista (Classes 0.14 L737): no volver a lanzar la Marca Orbital
+    // mientras la anterior siga armada.
+    if (h.id === "infraestructura_de_red" && u.est.marcaOrbitalPendiente) return false;
+    // Fix Futurista (Classes 0.14 L765): no gastar el turno desactivando Deus
+    // Ex Machina mientras el Futurista siga sano (>=65% PS).
+    if (h.id === "deus_ex_machina" && u.est.buffs && u.est.buffs.deusExMachina
+      && u.est.ps >= u.d.psMax * 0.65) return false;
     if (h.id === "fronteras_del_eden" && (u.est.aliados || 0) <= 0) return false;
 
     // 1. Recuperación de AG (Sobrecarga de Tormenta)
@@ -758,7 +765,7 @@
       u.est.aaUsadas = (u.est.aaUsadas || 0) + 1;
       const targetTor = deps.objetivoAtaqueDe ? deps.objetivoAtaqueDe(u, foe, reglas) : foe;
       const rTor = deps.resolverAtaque(u, targetTor, {
-        defensa: "auto", accion: "as", tipoDano: "electrico", perfil: [20, 45, 20], esReaccion: true,
+        defensa: "auto", accion: "ap", tipoDano: "electrico", perfil: [20, 45, 20], esReaccion: true,
       }, reglas, "ml:torreta");
       log.push(`Torreta de Hombro dispara a ${targetTor.pj.nombre}: ${rTor.aAG + rTor.aPS} eléctrico`);
       atacado = true;

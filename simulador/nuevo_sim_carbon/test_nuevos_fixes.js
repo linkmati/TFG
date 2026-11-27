@@ -64,7 +64,7 @@ function apiDe(ctx) {
     resolverAtaqueArea, objetivosArea,
     familiarUnidad, rentabilidadFamiliar,
     statTECDe, slotsPiezaDe, iniciativa, inicioTurno, duelo,
-    usarUtilidadHabilidad, aplicarEfectosDeclarativos, gastarRC,
+    usarUtilidadHabilidad, aplicarEfectosDeclarativos, gastarRC, ejecutarAtaqueHabilidad,
     pasivaSimDe, habilidadesConocidas, turnoCarbonAcciones,
     uniformarRSJugadorCarbon, igualarTECDueloCarbon, danoMedioEnemigo,
     tieneEfectoBuffOUtilidad, valorAtaqueHabilidad, valorAtaqueNormal,
@@ -865,6 +865,209 @@ seccion("22. AZ Fraccionales, Presupuesto SUM(PJs)=SUM(Enemigos), Bosses y Futur
   api.resolverAtaque(f9, tgtF, { defensa: "sin", aplicaEE: "fractura", eePot: 1 }, R, 1);
   probar("Calibre Ajustable (bonoEEPot) se consume tras 1 ataque",
     !f9.est.buffs.bonoEEPot, JSON.stringify(f9.est.buffs));
+}
+
+// ── 23. Fixes de bugs del Futurista (Classes 0.14) ───────────────────────
+seccion("23. Fixes de bugs del Futurista (Classes 0.14)");
+{
+  const hRed = hDe("futurista", "infraestructura_de_red");
+  const hArm = hDe("futurista", "armamento_pesado");
+  const hPol = hDe("futurista", "polimeros_aeroespaciales");
+  const futuristaListo = (anima) => {
+    const u = mk("futurista", anima);
+    u.est.rc = 30;
+    u.est.acciones = { ap: true, as: true, apExtra: false };
+    return u;
+  };
+
+  // 1. Marca Orbital: arma en T y detona al inicio de T+1; se cancela al caer.
+  {
+    const reglasOrb = api.reglasCarbon();
+    const fut = futuristaListo(9);
+    const foe = enemigo({ ps: 5000, ag: 0, rs: 0, tec: 0 });
+    reglasOrb._rivalesGrupo = [foe];
+    forzar(0.99);
+    const logArm = [];
+    const rArm = api.ejecutarAtaqueHabilidad(fut, foe, hRed, reglasOrb, logArm, { turno: "1.0" });
+    probar("Marca Orbital se arma sin resolver daño en el turno T",
+      !!rArm && rArm.ok === true && rArm.pendiente === true
+      && rArm.danoBruto === 0 && rArm.danoNeto === 0 && rArm.impacto === false
+      && !!fut.est.marcaOrbitalPendiente && foe.est.ps === 5000,
+      JSON.stringify({ r: rArm && { ok: rArm.ok, pend: rArm.pendiente, db: rArm.danoBruto }, pend: !!fut.est.marcaOrbitalPendiente, ps: foe.est.ps }));
+
+    const rDoble = api.ejecutarAtaqueHabilidad(fut, foe, hRed, reglasOrb, [], { turno: "1.1" });
+    probar("Marca Orbital no puede armarse dos veces (segundo lanzamiento null)",
+      rDoble === null, rDoble);
+
+    forzar(0.99);
+    const logDet = [];
+    api.inicioTurno(fut, reglasOrb, logDet, 2);
+    probar("Marca Orbital detona al inicio del turno siguiente",
+      !fut.est.marcaOrbitalPendiente && foe.est.ps < 5000,
+      `ps=${foe.est.ps} pend=${!!fut.est.marcaOrbitalPendiente}`);
+
+    const futCaido = futuristaListo(9);
+    const foeCaido = enemigo({ ps: 5000, ag: 0, rs: 0, tec: 0 });
+    const reglasCaido = api.reglasCarbon();
+    reglasCaido._rivalesGrupo = [foeCaido];
+    forzar(0.99);
+    api.ejecutarAtaqueHabilidad(futCaido, foeCaido, hRed, reglasCaido, [], { turno: "3.0" });
+    futCaido.est.caido = true;
+    const logCaido = [];
+    api.inicioTurno(futCaido, reglasCaido, logCaido, 4);
+    probar("Marca Orbital se cancela si el Futurista cae antes de detonar",
+      !futCaido.est.marcaOrbitalPendiente && foeCaido.est.ps === 5000
+      && !logCaido.some(l => /Marca Orbital detona/.test(l)),
+      `ps=${foeCaido.est.ps} pend=${!!futCaido.est.marcaOrbitalPendiente}`);
+  }
+
+  // 2. Termodinámica Aplicada: +20 Bas/+30 Agr solo en ataques con arma.
+  {
+    const foe = enemigo({ ps: 5000, ag: 0, rs: 0, tec: 0, dano: 0 });
+    const fut = mk("futurista", 9);
+    fut.est.buffs.imbuir = { basExtra: 20, agrExtra: 30 };
+    forzar(0.99);
+    api.resolverAtaque(fut, foe, { defensa: "sin", perfil: [30, 45, 60] }, R, 1);
+    probar("Termodinámica no se aplica ni se consume en ataques de habilidad",
+      !!(fut.est.buffs.imbuir && fut.est.buffs.imbuir.basExtra === 20
+        && fut.est.buffs.imbuir.agrExtra === 30),
+      JSON.stringify(fut.est.buffs.imbuir));
+
+    const ctrl = mk("futurista", 9);
+    const foeCtrl = enemigo({ ps: 5000, ag: 0, rs: 0, tec: 0, dano: 0 });
+    forzar(0.99);
+    const rCtrl = api.resolverAtaque(ctrl, foeCtrl, { defensa: "sin" }, R, 1);
+
+    const futArma = mk("futurista", 9);
+    futArma.est.buffs.imbuir = { basExtra: 20, agrExtra: 30 };
+    const foeArma = enemigo({ ps: 5000, ag: 0, rs: 0, tec: 0, dano: 0 });
+    forzar(0.99);
+    const rArma = api.resolverAtaque(futArma, foeArma, { defensa: "sin" }, R, 1);
+    probar("Termodinámica sí suma +50 al arma y se consume tras el ataque",
+      rArma.danoBruto === rCtrl.danoBruto + 50 && !futArma.est.buffs.imbuir,
+      `arma=${rArma.danoBruto} control=${rCtrl.danoBruto}`);
+  }
+
+  // 3. Piezas persistentes (Torreta/Polímeros) ocupan ranura al inicio del turno.
+  {
+    const fut = mk("futurista", 4); // 3 ranuras
+    fut.est.torretaActiva = true;
+    fut.est.buffs.polimerosRS = 10;
+    fut.est.inmunidades = 0;
+    const log = [];
+    api.inicioTurno(fut, R, log, 2);
+    probar("Torreta y Polímeros ocupan 2 ranuras persistentes al inicio del turno",
+      fut.est.piezasUsadas === 3 && log.some(l => /ranura 3\/3/.test(l)),
+      `piezas=${fut.est.piezasUsadas} log=${log.join(" | ")}`);
+    probar("Defensas Adaptativas usa la ranura libre (2 persist. + 1 inm. = 3)",
+      fut.est.inmunidades === 1 && fut.est.piezasUsadas === 3,
+      `inm=${fut.est.inmunidades} piezas=${fut.est.piezasUsadas}`);
+
+    const futLleno = mk("futurista", 1); // 2 ranuras, ambas persistentes
+    futLleno.est.torretaActiva = true;
+    futLleno.est.buffs.polimerosRS = 10;
+    futLleno.est.inmunidades = 0;
+    api.inicioTurno(futLleno, R, [], 2);
+    probar("Sin ranura libre, Defensas Adaptativas no concede inmunidad",
+      futLleno.est.inmunidades === 0 && futLleno.est.piezasUsadas === 2,
+      `inm=${futLleno.est.inmunidades} piezas=${futLleno.est.piezasUsadas}`);
+  }
+
+  // 4. Torreta automática: usa acción principal (ap), sin penalización de AS.
+  {
+    const fut = futuristaListo(9);
+    fut.est.torretaActiva = true;
+    fut.est.acciones = { ap: false, as: false, apExtra: false };
+    fut.est.rc = 0;
+    fut.est.aaUsadas = 0;
+    const foe = enemigo({ ps: 5000, ag: 100, rs: 0, tec: 0 });
+    vm.runInContext(`
+      globalThis.__raOrig = resolverAtaque;
+      globalThis.__raCap = [];
+      resolverAtaque = function (a, b, o) {
+        if (o && Array.isArray(o.perfil) && o.perfil.length === 3
+          && o.perfil[0] === 20 && o.perfil[1] === 45 && o.perfil[2] === 20) {
+          globalThis.__raCap.push({ accion: o.accion, perfil: o.perfil.slice() });
+        }
+        return globalThis.__raOrig(a, b, o, arguments[3], arguments[4]);
+      };
+    `, ctx);
+    try {
+      forzar(0.99);
+      api.turnoCarbonAcciones(fut, foe, R, [], 1, 0);
+    } finally {
+      vm.runInContext("resolverAtaque = globalThis.__raOrig; delete globalThis.__raOrig;", ctx);
+    }
+    const capTor = vm.runInContext("globalThis.__raCap", ctx).filter(x => x && x.perfil[0] === 20);
+    vm.runInContext("delete globalThis.__raCap;", ctx);
+    probar("Torreta de Hombro dispara como acción principal (ap), sin -2 AS",
+      capTor.length >= 1 && capTor[0].accion === "ap",
+      JSON.stringify(capTor));
+  }
+
+  // 5. Andanada: 3 proyectiles nunca repiten objetivo.
+  {
+    const fut1 = futuristaListo(9);
+    const foe1 = enemigo({ ps: 5000, ag: 0, rs: 0, tec: 0 });
+    const reglas1 = api.reglasCarbon();
+    forzar(0.99);
+    const log1 = [];
+    api.ejecutarAtaqueHabilidad(fut1, foe1, hArm, reglas1, log1, { turno: "5.0" });
+    const proyectiles1 = log1.filter(l => /Armamento Pesado proyectil/.test(l));
+    probar("Andanada contra 1 enemigo dispara solo el proyectil primario",
+      proyectiles1.length === 0, log1.join(" | "));
+
+    const fut3 = futuristaListo(9);
+    const foes = [
+      enemigo({ ps: 5000, ag: 0, rs: 0, tec: 0 }),
+      enemigo({ ps: 5000, ag: 0, rs: 0, tec: 0 }),
+      enemigo({ ps: 5000, ag: 0, rs: 0, tec: 0 }),
+    ];
+    foes[0].pj.nombre = "Andanada Alfa";
+    foes[1].pj.nombre = "Andanada Beta";
+    foes[2].pj.nombre = "Andanada Gamma";
+    const reglas3 = api.reglasCarbon();
+    reglas3._rivalesGrupo = foes;
+    forzar(0.99);
+    const log3 = [];
+    api.ejecutarAtaqueHabilidad(fut3, foes[0], hArm, reglas3, log3, { turno: "6.0" });
+    const proyectiles3 = log3.filter(l => /Armamento Pesado proyectil/.test(l));
+    const objetivos3 = new Set(proyectiles3.map(l => {
+      const m = l.match(/en ([^:]+):/);
+      return m ? m[1].trim() : "?";
+    }));
+    probar("Andanada contra 3 enemigos impacta 3 objetivos distintos sin repetir",
+      proyectiles3.length === 2 && objetivos3.size === 2
+      && !proyectiles3.some(l => l.includes(foes[0].pj.nombre + ":")),
+      log3.join(" | "));
+  }
+
+  // 6. Deus Ex Machina se desactiva al caer (junto a Torreta/Polímeros).
+  {
+    const fut = mk("futurista", 9);
+    fut.est.buffs.deusExMachina = true;
+    fut.est.torretaActiva = true;
+    fut.est.buffs.polimerosRS = 10;
+    api.aplicarDano(fut, 99999, "verdadero", R, [], null);
+    probar("Caer desactiva Deus Ex Machina, Torreta y Polímeros",
+      fut.est.caido === true && !fut.est.buffs.deusExMachina
+      && !fut.est.torretaActiva && !fut.est.buffs.polimerosRS,
+      JSON.stringify({ caido: fut.est.caido, deus: !!fut.est.buffs.deusExMachina, tor: fut.est.torretaActiva, pol: fut.est.buffs.polimerosRS }));
+  }
+
+  // 7. Matriz de Ejecución libera la ranura de la pieza destruida.
+  {
+    const fut = futuristaListo(9);
+    fut.est.buffs.matrizEjecucion = true;
+    fut.est.piezasUsadas = 0;
+    const log = [];
+    const okPol = api.usarUtilidadHabilidad(fut, enemigo(), hPol, R, log);
+    probar("Matriz de Ejecución destruye Polímeros y deja la ranura libre",
+      okPol === true && fut.est.piezasDestruidas
+      && fut.est.piezasDestruidas.polimeros_aeroespaciales === true
+      && fut.est.piezasUsadas === 0,
+      JSON.stringify({ ok: okPol, piezas: fut.est.piezasUsadas, dest: fut.est.piezasDestruidas }));
+  }
 }
 
 console.log(`\n${ok} ok, ${fallos} fallas`);

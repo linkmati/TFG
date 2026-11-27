@@ -463,6 +463,38 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   - `BITACORA.md`
 - **Veredicto:** Todas las suites 100% en verde (`test_sots_system` 18/18, `test_carbon` 216/216, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 55/55, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` 146/146, `ml/test_pilotos_ml` **111/111** con **98.9% ML vs 93.5% Heur (+5.4 pp)** en 12.800 batallas mixtas 3/4/5 PJs; 0 archivos congelados mutados).
 
+---
+
+## 2026-11-27 (Parte 4) — Corrección de los 7 bugs del Futurista (`Classes 0.14.md`), 14 tests de regresión y reentrenamiento del piloto ML de Futurista
+
+- **Hallazgo (auditoría forense 1-a-1 de Futurista frente a `design/Classes 0.14.md` L662–772 + traza en vivo `4v8 Á9`):**
+  1. **`infraestructura_de_red` (Marca Orbital):** detonaba de forma **instantánea** en el mismo turno (6 objetivos × 170 = 1.020 daño en turno 1) en vez de aplicarse el retardo canónico de 1 turno (*"al principio del siguiente turno del Futurista"*).
+  2. **`termodinamica_aplicada` (Potenciación Armamentística):** el `imbuir` (`basExtra:20, agrExtra:30`) se aplicaba a **habilidades de área** (`infraestructura_de_red` subía de `170 → 220`) en vez de restringirse exclusivamente a **ataques con arma**.
+  3. **Ranuras de piezas persistentes (`defensas_adaptativas`, `polimeros_aeroespaciales`, `prototipos_de_robotica`):** `inicioTurno` reseteaba `piezasUsadas = 0` sin contabilizar piezas activas persistentes ni consumir ranura al activar la inmunidad de `Defensas Adaptativas`, permitiendo mantener todas activas + 3 ataques de pieza a la vez.
+  4. **`prototipos_de_robotica` (Torreta de Hombro):** disparaba con `accion: "as"` (`−2` dados) en vez de `accion: "ap"` (acción principal).
+  5. **`armamento_pesado` (Andanada):** usaba módulo `pi % rivalesAP.length`, golpeando al mismo enemigo 2–3 veces cuando había `< 3` rivales vivos (violando *"no pueden atacar a la misma casilla"*).
+  6. **`deus_ex_machina`:** no se limpiaba al caer incapacitado y el piloto ML podía hacer toggle-spam estando sano.
+  7. **`matriz_de_ejecucion`:** al destruir una pieza sobrecargada no decrementaba `piezasUsadas` (*"dejando la ranura libre"*).
+- **Cambio:**
+  - **`simulador/nuevo_sim_carbon/core/motor_runtime.js` y `ml/piloto_runtime.js`:** implementados los 7 fixes sin tocar ningún archivo congelado ni añadir ramas por `clase.id`.
+  - **`simulador/nuevo_sim_carbon/test_nuevos_fixes.js`:** añadida sección `23. Fixes de bugs del Futurista (Classes 0.14)` con **14 aserciones de regresión** (`160/160 ok`).
+  - **`simulador/nuevo_sim_carbon/ml/pesos/futurista.json`:** reentrenado (`--clases futurista --iters 320 --batch 256`, cadenas C1+C2): bajo las reglas corregidas `Val(406)` pasó de `Heur 58.9% | Prev 62.8% → New 71.3% (+12.4 pp vs Heur, +8.5 pp vs Prev)`. Build de Ánima re-verificada (`N=80`): `4/0/4/1` (`RS×3, PS, RC, PS×3, RS`) se mantuvo óptima sin cambios.
+- **Impacto medido (estudio pareado CRN 36.000 cadenas mixtas 3/4/5 PJs, `N=40`, métricas por turno vivo):**
+  - **Futurista (antes de fixes → tras fixes con piloto previo → tras fixes + piloto reentrenado):**
+    - Daño / turno vivo: **`257.9` → `147.3` → `160.9` (−38%)**
+    - Puntuación media (`Sc`, 3.600 cadenas): **`88.6%` → `84.4%` → `86.0%` (−2.6 pp)**
+    - Rendimiento en **Ánima 9**: **`85.0%` → `75.6%` → `79.7%` (−5.3 pp; empatado con Guardián `79.2%`)**
+    - En `test_carbon.js` (`simular9Clases` heurístico): Futurista bajó de `82.3% → 76.0%` (−6.3 pp).
+  - **Ranking final de clases (`36.000 cadenas`):** `futurista 86.0%`, `guardian 82.3%`, `segador 80.0%`, `aberrante 80.0%`, `destructor 77.8%`, `chaman 77.3%`, `velocista 76.2%`, `cronomante 75.6%`, `cazador 75.1%`, `tormenta 75.0%` (**las 10 clases dentro de 11.0 pp; brecha #1 vs #2 reducida a `+3.7 pp`**).
+  - **Arquetipos RC:** `Vanguardia 79.5%` · `Duelista 78.8%` · `Estratega 77.3%`.
+- **Archivos:**
+  - `simulador/nuevo_sim_carbon/core/motor_runtime.js`
+  - `simulador/nuevo_sim_carbon/ml/piloto_runtime.js`
+  - `simulador/nuevo_sim_carbon/test_nuevos_fixes.js`
+  - `simulador/nuevo_sim_carbon/ml/pesos/futurista.json` y `_resumen_entrenamiento.json`
+  - `BITACORA.md`
+- **Veredicto:** Todas las suites 100% en verde (`test_sots_system` 18/18, `test_carbon` 216/216, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 55/55, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **160/160**, `ml/test_pilotos_ml` **111/111** con **98.8% ML vs 92.9% Heur (+6.0 pp)** en 12.800 batallas mixtas 3/4/5 PJs; 0 archivos congelados mutados).
+
 
 ---
 
