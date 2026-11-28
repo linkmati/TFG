@@ -547,6 +547,31 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   - `BITACORA.md`
 - **Veredicto:** Todas las suites 100% en verde (`test_sots_system` 18/18, `test_carbon` 216/216, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` **56/56**, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **197/197**, `ml/test_pilotos_ml` **111/111**; 0 archivos congelados mutados).
 
+---
+
+## 2026-11-27 (Parte 7) — Auditoría automática de 60 batallas aleatorias: 5 fixes mecánicos (`Moribundo`, `Choque de FUE`, `Alas Doradas`, `Prórroga 1×`, no `Desvío` en AoE) y 6 fixes de claridad de logs
+
+- **Hallazgo (escáner de anomalías sobre 60 batallas aleatorias mixtas 3/4/5 PJs × 10 clases × Á1/Á5/Á9, contrastado con el diseñador):**
+  1. **No `Desvío` contra AoE:** el desvío está prohibido contra áreas (sí permitido el resto de defensas, y sí permitido desviar ataques de `0 éxitos` drenando AG).
+  2. **`Choque de FUE` (186×):** saltaba en empates de `Esquivar` y en ataques a distancia/área; debe aplicarse únicamente en empates tras comparar 6s en **Bloqueo / Desvío / Rebate en CAC** (nunca en Esquivar ni a distancia; el ataque se anula siempre).
+  3. **`Alas Doradas` (33×):** disparaba el aviso `Reacción Alas Doradas` cuando el Guardián tenía `0 AG` y no podía reaccionar.
+  4. **`Prórroga`:** no impedía re-prorrogar un efecto de estado ya prorrogado (*`Classes 0.14.md:608`*).
+  5. **`Moribundo` (`PS ≤ 0`, 189×):** los combatientes moribundos seguían actuando y defendiendo normalmente en lugar de quedar incapacitados (solo pueden estabilizar / moverse 1 casilla) y levantarse a **1 recuperación de AG** al volver a `PS ≥ 0`.
+  6. **Fallos cosméticos de log:** `1.837×` ataques `AS` enemigos etiquetados como `(AP, ...)`, `621×` `Aturdimiento 0`, `44×` `Aturdimiento 1, aturdimiento 1`, `458×` `Impacto: 0 neto`, `4×` `Fisura: +0 arcano`, `+N RC` cuando ya estaba al tope y `Choque de FUE` impreso antes de la defensa.
+- **Cambio:**
+  - **`simulador/nuevo_sim_carbon/core/motor_runtime.js`:** aplicados los 5 fixes mecánicos (`opcionesDefensa`/`antiProyectilMEN` bloquean `desviar` en AoE; `evaluarDefensa` restringe `choqueFUE` a `!esRango && !opts.area && modo !== "esquivar"` e imprime su log tras `ataque anulado`; `alas_doradas` exige poder reaccionar; `eeProrrogados[id]` limita `Prórroga` a 1× por EE; `moribundo` bloquea acciones en `turnoHabilidades`/`turnoIA` y reacciones en `resolverAtaque`, levantándose a `u.d.recup` AG en `inicioTurno` y `curarPS`) y los 6 fixes de logs.
+  - **`simulador/nuevo_sim_carbon/test_nuevos_fixes.js`:** añadida sección `26` con **18 nuevas aserciones** (`215/215 ok`).
+- **Verificación (re-escaneo de 60 batallas + estudio pareado 36.000 cadenas mixtas 3/4/5 PJs):**
+  - Escáner de 60 batallas: **0** errores en `AS/AP`, `Aturdimiento 0`, `Aturdimiento duplicado`, `Impacto 0 neto`, `Choque en Esquivar`, `Alas sin AG` y `Fisura +0`.
+  - Estudio pareado 36.000 cadenas (`N=40`, métricas por turno vivo, tras activar `Moribundo` incapacitado):
+    - Arquetipos: `Vanguardia 78.5%` (C1 `90.5%` / C2 `66.6%`) · `Duelista 77.5%` (`90.0%` / `65.1%`) · `Estratega 75.7%` (`88.7%` / `62.7%`).
+    - Clases: `futurista 86.9%`, `guardian 81.4%`, `aberrante 78.5%`, `destructor 77.5%`, `segador 77.4%`, `chaman 75.6%`, `tormenta 74.3%`, `velocista 74.0%`, `cronomante 73.7%`, `cazador 73.2%`.
+- **Archivos:**
+  - `simulador/nuevo_sim_carbon/core/motor_runtime.js`
+  - `simulador/nuevo_sim_carbon/test_nuevos_fixes.js`
+  - `BITACORA.md`
+- **Veredicto:** Todas las suites 100% en verde (`test_sots_system` 18/18, `test_carbon` 216/216, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 56/56, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **215/215**, `ml/test_pilotos_ml` **111/111**; 0 archivos congelados mutados).
+
 
 ---
 

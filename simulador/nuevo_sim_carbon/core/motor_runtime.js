@@ -2657,8 +2657,8 @@ function opcionesDefensa(def, opts, reglas) {
   }
 
   // Legacy intacto: abanico histórico sin rebatir.
-  const permiteDesvio = !distancia || opts.permiteDesvio
-    || !!(def.est && def.est.buffs && def.est.buffs.deflectaProyectiles);
+  const permiteDesvio = !area && (!distancia || opts.permiteDesvio
+    || !!(def.est && def.est.buffs && def.est.buffs.deflectaProyectiles));
   if (permiteDesvio) op.push({ modo: "desviar", pool: statTECDe(def) });
   const pesoReq = area ? reglas.escudoBloqueaAreasPeso : (distancia ? reglas.escudoBloqueaProyectilesPeso : 0);
   if (peso >= pesoReq) op.push({ modo: "bloquear", pool: pj.atrs.FUE || 0 });
@@ -3359,7 +3359,12 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
       candsPre.push(hCalc);
     }
     const hAlas = habilidadDe(def, "alas_doradas");
-    if (hAlas && !def.est.alasBloqueoTurno && (def.est.vuelo || def.est.ag < def.d.agMax * 0.7 || opts.area)) {
+    // Fix: solo ofrecer Alas Doradas si el defensor puede reaccionar (AG o
+    // defensa gratis) y no está aturdido/moribundo.
+    const puedeReacAlas = (reglas.defensaGratisEnTurnoPropio || def.est.ag >= reglas.agPorDefensa)
+      && !tieneEE(def, "aturdimiento") && !(reglas.modoCarbon && def.est.moribundo);
+    if (hAlas && !def.est.alasBloqueoTurno && puedeReacAlas
+      && (def.est.vuelo || def.est.ag < def.d.agMax * 0.7 || opts.area)) {
       candsPre.push(hAlas);
     }
     const hPieza = habilidadDe(def, "piezas_de_armadura");
@@ -3487,7 +3492,8 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
   }
   res.tiroAtacante = { n: tiroAtk.n, dados: tiroAtk.dados, exitos: tiroAtk.exitos, efectivos: exitosAtk };
   if (log) {
-    const accLbl = opts.esContraataque ? "contraataque" : (opts.esAS ? "AS" : (opts.accion === "extra" ? "AP extra" : "AP"));
+    const esASLog = Boolean(opts.esAS || opts.accion === "as");
+    const accLbl = opts.esContraataque ? "contraataque" : (esASLog ? "AS" : (opts.accion === "extra" ? "AP extra" : "AP"));
     log.push(`${atk.pj.nombre} ataca a ${def.pj.nombre} (${accLbl}, ${tipo}${opts.perfil ? ", habilidad" : ""}): ${exitosAtk} éxito${exitosAtk === 1 ? "" : "s"}`);
   }
 
@@ -3500,7 +3506,8 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
     if (!modoDef) modoDef = elegirDefensa(def, opts, reglas);
   }
   if (modoDef.modo !== "sin") {
-    const sinReaccion = tieneEE(def, "aturdimiento") || (reglas.expuestoNoDefiende && def.est.expuesto);
+    const sinReaccion = tieneEE(def, "aturdimiento") || (reglas.expuestoNoDefiende && def.est.expuesto)
+      || (reglas && reglas.modoCarbon && def.est.moribundo);
     const puedePagar = reglas.defensaGratisEnTurnoPropio || def.est.ag >= reglas.agPorDefensa;
     if (sinReaccion || !puedePagar) {
       if (!puedePagar && !sinReaccion) log.push(`${def.pj.nombre} sin AG para reaccionar`);
@@ -3533,7 +3540,7 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
       def.est.stats.agGastado += reglas.agPorDefensa;
     }
     modoDef = { modo: "bloquear", pool: statTECDe(def) };
-  } else if (antiProyectilMEN && modoDef.modo !== "sin") {
+  } else if (antiProyectilMEN && !opts.area && modoDef.modo !== "sin") {
     modoDef = { modo: "desviar", pool: Math.max(modoDef.pool || 0, def.pj.atrs.MEN || statTECDe(def)) };
   }
   const desventDefExtra = (carbonAtk && def.est.desventajaDef ? def.est.desventajaDef : 0)
@@ -3549,6 +3556,10 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
       tope: reglas.modoCarbon ? modoDef.pool : undefined,
     }, reglas);
   let defiende = false;
+  // Fix 2: el Choque de FUE solo aplica a defensas CAC (Bloqueo/Desvío/Rebate),
+  // nunca a Esquivar ni a ataques a distancia o de área. El log se captura en
+  // un buffer local para imprimirlo después de "ataque anulado".
+  const choqueLog = [];
   const evaluarDefensa = () => {
     defiende = false;
     if (modoDef.modo !== "sin") {
@@ -3556,8 +3567,14 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
       else if (tiroDef.exitos === exitosAtk && reglas.empatePorSeises !== false) {
         if (tiroDef.seises > tiroAtk.seises) defiende = true;
         else if (tiroDef.seises === tiroAtk.seises && reglas.empateChoqueFUE) {
-          const ch = choqueFUE(atk, def, reglas, log);
-          res.choque = { perdedor: ch.perdedor ? ch.perdedor.pj.nombre : null };
+          // La restricción es una regla de Carbono; las suites legacy conservan
+          // el comportamiento histórico del Choque de FUE.
+          const permiteChoque = !carbonAtk
+            || (!esRango && !opts.area && modoDef.modo !== "esquivar");
+          if (permiteChoque && !res.choque) {
+            const ch = choqueFUE(atk, def, reglas, choqueLog);
+            res.choque = { perdedor: ch && ch.perdedor ? ch.perdedor.pj.nombre : null };
+          }
           defiende = true;
         }
       }
@@ -3632,6 +3649,7 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
     def.est.stats.defensas++;
     def.est.stats.defendido++;
     log.push(`Defensa ${modoDef.modo} de ${def.pj.nombre} (${tiroDef.exitos} vs ${exitosAtk}): ataque anulado`);
+    if (choqueLog.length) log.push(...choqueLog);
     if (modoDef.modo === "rebatir" || modoDef.modo === "resistir") {
       // Resistir = Rebate con CON (general). No hay daño de rebate.
       res.rebate = true;
@@ -3894,7 +3912,13 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
   });
   res.dano = r;
   res.aAG = r.aAG; res.aPS = r.aPS;
-  if (log && !r.inmunizado) log.push(`→ Impacto sobre ${def.pj.nombre}: ${r.trasDefensas} neto (${r.aAG} AG, ${r.aPS} PS) [PS ${def.est.ps}/${def.d.psMax} · AG ${def.est.ag}/${def.d.agMax}]`);
+  if (log && !r.inmunizado) {
+    if (r.trasDefensas <= 0 && r.aAG + r.aPS === 0) {
+      log.push(`→ Impacto absorbido sobre ${def.pj.nombre} (0 daño)`);
+    } else {
+      log.push(`→ Impacto sobre ${def.pj.nombre}: ${r.trasDefensas} neto (${r.aAG} AG, ${r.aPS} PS) [PS ${def.est.ps}/${def.d.psMax} · AG ${def.est.ag}/${def.d.agMax}]`);
+    }
+  }
   // Trigger on-hit: tras conectar el arma, cada imbuido aplica su daño
   // adicional con el tipo declarado. El retorno temprano por "fallo" ya
   // garantiza que nunca se dispare si el ataque no impacta.
@@ -3936,7 +3960,7 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
     if (fisura > 0 && tieneEE(def, "paralisis")) {
       const extra = danoDirecto(atk, def, fisura, "arcano", reglas, log);
       res.fisura = extra.aAG + extra.aPS;
-      log.push(`Fisura: +${res.fisura} arcano contra objetivo paralizado`);
+      if (res.fisura > 0) log.push(`Fisura: +${res.fisura} arcano contra objetivo paralizado`);
     }
     transferirContagio(atk, def, reglas, log);
     // Golpe del Juicio: +1 contador de iniciativa al dañar y +20 arcano si iniciativa rival es menor.
@@ -4380,6 +4404,14 @@ function inicioTurno(u, reglas, log, ciclo) {
     u.est.ps = Math.min(0, u.est.ps + c);
     log.push(`${u.pj.nombre} estabiliza ${c} PS (moribundo: ${u.est.ps})`);
   }
+  // Fix 5 (Carbono): al estabilizarse en 0+ PS se levanta de Moribundo con
+  // 1 recuperación de AG y deja de estar expuesto.
+  if (reglas && reglas.modoCarbon && u.est.moribundo && !u.est.caido && u.est.ps >= 0) {
+    u.est.moribundo = false;
+    u.est.expuesto = false;
+    u.est.ag = Math.min(u.d.agMax, u.d.recup);
+    if (log) log.push(`${u.pj.nombre} se levanta de Moribundo (${u.est.ps} PS, ${u.est.ag} AG)`);
+  }
   if (reglas.rcModo === "propuesta") {
     // Modo Carbono (Ánima): RC pasivo universal para todos los arquetipos.
     // rcMax 6..8 => 0 RC/turno; 9..11 => 1; 12..14 => 2; 15..17 => 3; 18..20 => 4; 21 => 5.
@@ -4389,8 +4421,10 @@ function inicioTurno(u, reglas, log, ciclo) {
     // Fix 1: tope de regeneración por datos (Guardián 1/turno).
     const capRegen = Number(pasivaSimMaxDe(u, "regenRCMax")) || 0;
     if (capRegen > 0) renta = Math.min(renta, capRegen);
+    const rcAntes = u.est.rc;
     u.est.rc = Math.min(u.d.rcMax, u.est.rc + renta);
-    if (renta) log.push(`${u.pj.nombre} +${renta} RC (${u.est.rc}/${u.d.rcMax})`);
+    const ganRC = u.est.rc - rcAntes;
+    if (ganRC > 0) log.push(`${u.pj.nombre} +${ganRC} RC (${u.est.rc}/${u.d.rcMax})`);
   } else {
     let renta = reglas.catalizacion ? reglas.catalizacionPorTurno : 0;
     if (reglas.racimoArquetipo && u.pj.enemigo === undefined) {
@@ -4403,7 +4437,8 @@ function inicioTurno(u, reglas, log, ciclo) {
       u.est.eeActivos[id]--;
       if (u.est.eeActivos[id] <= 0) {
         let prorrogado = false;
-        if (reglas && reglas.modoCarbon && u.pj && u.pj.enemigo) {
+        if (reglas && reglas.modoCarbon && u.pj && u.pj.enemigo
+          && !(u.est.eeProrrogados && u.est.eeProrrogados[id])) {
           const rivales = _enemigosVivosDe(u, null, reglas);
           const crono = rivales.find(r => !r.est.caido && !r.est.expuesto && habilidadDe(r, "prorroga") && r.est.rc >= _rcEfectivoCarbon(r, 3));
           if (crono) {
@@ -4412,6 +4447,8 @@ function inicioTurno(u, reglas, log, ciclo) {
             if (pick) {
               gastarRC(crono, _rcEfectivoCarbon(crono, 3), log, hPro.nombre + " (reacción)");
               u.est.eeActivos[id] = 1;
+              u.est.eeProrrogados = u.est.eeProrrogados || {};
+              u.est.eeProrrogados[id] = true;
               prorrogado = true;
               crono.est.stats.habilidadesUsadas = (crono.est.stats.habilidadesUsadas || 0) + 1;
               crono.est.stats.reacciones = (crono.est.stats.reacciones || 0) + 1;
@@ -4421,6 +4458,7 @@ function inicioTurno(u, reglas, log, ciclo) {
         }
         if (!prorrogado) {
           delete u.est.eeActivos[id];
+          if (u.est.eeProrrogados) delete u.est.eeProrrogados[id];
           log.push(`${u.pj.nombre} se recupera de ${nombreEE(u, id)}`);
         }
       }
@@ -4708,6 +4746,13 @@ function curarPS(u, cantidad, log, motivo, opts) {
   if (curado > 0) {
     u.est.stats.psCurado = (u.est.stats.psCurado || 0) + curado;
     if (log) log.push(`${u.pj.nombre} cura ${curado} PS${motivo ? " (" + motivo + ")" : ""} (${u.est.ps}/${u.d.psMax})`);
+    // Fix 5 (Carbono): curar hasta 0+ PS levanta al personaje de Moribundo.
+    if (u.est.moribundo && !u.est.caido && u.est.ps >= 0) {
+      u.est.moribundo = false;
+      u.est.expuesto = false;
+      u.est.ag = Math.min(u.d.agMax, Math.max(u.est.ag || 0, u.d.recup));
+      if (log) log.push(`${u.pj.nombre} se levanta de Moribundo (${u.est.ps} PS, ${u.est.ag} AG)`);
+    }
     if (!opts || opts.registrar !== false) {
       registrarCuracionRecibida(u, "PS", curado);
       // Reacción Fronteras del Edén: si un aliado (o el propio Guardián) tiene Fronteras y hay aliados heridos.
@@ -5735,7 +5780,11 @@ function ejecutarAtaqueHabilidad(u, foe, h, reglas, log, opts) {
     }
   }
 
-  log.push(`${h.nombre} de ${u.pj.nombre}${ef.extraRC ? ` (+${ef.extraRC} RC extra)` : ""}: perfil ${perfilMod.join("/")}, Aturdimiento ${ef.aturd}${aplicaEE ? `, ${aplicaEE} ${eePot}` : ""}`);
+  // Fix cosmético: no imprimir "Aturdimiento 0" ni duplicar "Aturdimiento N, aturdimiento N".
+  const aturdTxt = ef.aturd > 0 ? `, Aturdimiento ${ef.aturd}` : "";
+  const aplicaEETxt = (aplicaEE && !(normalizarEE(aplicaEE) === "aturdimiento" && ef.aturd > 0))
+    ? `, ${aplicaEE} ${eePot}` : "";
+  log.push(`${h.nombre} de ${u.pj.nombre}${ef.extraRC ? ` (+${ef.extraRC} RC extra)` : ""}: perfil ${perfilMod.join("/")}${aturdTxt}${aplicaEETxt}`);
   const optsAtaque = {
     defensa: "auto", distancia: usaPerfilArma ? posHab.distancia : 0,
     zona: posHab.zona, accion: accionHab, tipoDano: tipo,
@@ -6581,6 +6630,11 @@ function turnoHabilidades(u, foe, reglas, log, ciclo, idx) {
   }
   inicioTurno(u, reglas, log, ciclo);
   if (u.est.caido) return false;
+  // Fix 5 (Carbono): un Moribundo no puede actuar.
+  if (reglas && reglas.modoCarbon && u.est.moribundo && !u.est.caido) {
+    log.push(`${u.pj.nombre} está Moribundo y no puede actuar`);
+    return false;
+  }
   if (u.est.expuesto) { log.push(`${u.pj.nombre} está expuesto y no puede actuar`); return false; }
 
   const reserva = reservaRC(u, reglas);
@@ -6737,6 +6791,11 @@ function turnoIA(u, enemigo, reglas, log, ciclo, orden, idx) {
   }
   inicioTurno(u, reglas, log, ciclo);
   if (u.est.caido) return;
+  // Fix 5 (Carbono): un Moribundo no puede actuar (incluye enemigos).
+  if (reglas && reglas.modoCarbon && u.est.moribundo && !u.est.caido) {
+    log.push(`${u.pj.nombre} está Moribundo y no puede actuar`);
+    return;
+  }
   // Fix 11: Equinoccio anula el turno completo.
   if (u.est.anulado) {
     u.est.anulado = false;

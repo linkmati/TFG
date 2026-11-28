@@ -70,7 +70,8 @@ function apiDe(ctx) {
     pasivaSimDe, habilidadesConocidas, turnoCarbonAcciones,
     uniformarRSJugadorCarbon, igualarTECDueloCarbon, danoMedioEnemigo,
     tieneEfectoBuffOUtilidad, valorAtaqueHabilidad, valorAtaqueNormal,
-    elegirAtaqueUtilidad, elegirUtilidadCarbon
+    elegirAtaqueUtilidad, elegirUtilidadCarbon,
+    opcionesDefensa, turnoHabilidades, turnoIA, curarPS
   })`, ctx);
 }
 
@@ -1364,6 +1365,175 @@ seccion("Fixes de combate: Desvío, Iniciativa, Vía Crucis, Pausa y logs");
     && imp.indexOf("[PS ") >= 0 && imp.indexOf(" AG ") >= 0,
     lgs.join(" | "));
 }
+
+seccion("26. Fixes auditoría de logs: no Desvío en AoE, Choque solo CAC no-Esquivar, Alas con AG, Prórroga 1×, Moribundo incapacitado y logs limpios");
+
+  // a) Sin Desvío contra áreas (ni siquiera forzado).
+  const dArea = enemigo();
+  const opArea = api.opcionesDefensa(dArea, { area: true }, R);
+  probar("opcionesDefensa con area:true nunca ofrece desviar",
+    !opArea.some(o => o.modo === "desviar"),
+    JSON.stringify(opArea));
+  const rAreaForzado = api.resolverAtaque(mk("destructor", 0), enemigo(), { defensa: "desviar", area: true }, R, "aoe");
+  probar("No se puede forzar Desvío contra un AoE",
+    rAreaForzado.defensa === "sin",
+    `defensa=${rAreaForzado.defensa}`);
+
+  // b1) Empate esquivando: SIN Choque de FUE y ataque anulado.
+  const atkEsq = mk("destructor", 0);
+  const defEsq = enemigo();
+  defEsq.pj.atrs.AGI = 0;
+  const rEsq = api.resolverAtaque(atkEsq, defEsq,
+    { defensa: "esquivar", tiroAtacante: { n: 1, dados: [1], exitos: 0, seises: 0 } }, R, "emp-esq");
+  probar("Empate en Esquivar anula el ataque SIN Choque de FUE",
+    rEsq.defendido === true && rEsq.choque == null
+    && defEsq.est.derribado !== true && atkEsq.est.derribado !== true,
+    `def=${rEsq.defendido} choque=${JSON.stringify(rEsq.choque)} derr=${defEsq.est.derribado} log=${(rEsq.log || []).join(" | ")}`);
+
+  // b2) Empate a distancia: SIN Choque de FUE.
+  const atkRango = mk("destructor", 0);
+  const defRango = enemigo();
+  defRango.pj.atrs.TEC = 0;
+  const rRango = api.resolverAtaque(atkRango, defRango,
+    { defensa: "desviar", distancia: 3, permiteDesvio: true, tiroAtacante: { n: 1, dados: [1], exitos: 0, seises: 0 } }, R, "emp-rango");
+  probar("Empate a distancia (3 casillas) anula el ataque SIN Choque de FUE",
+    rRango.defendido === true && rRango.choque == null,
+    `def=${rRango.defendido} choque=${JSON.stringify(rRango.choque)} log=${(rRango.log || []).join(" | ")}`);
+
+  // b3) Empate bloqueando en CAC: SÍ Choque de FUE, ataque anulado y log posterior.
+  const atkMelee = mk("destructor", 0);
+  const defMelee = enemigo();
+  atkMelee.pj.atrs.FUE = 3;
+  defMelee.pj.atrs.FUE = 3;
+  forzarSecuencia([0, 0, 0, 0.99, 0.99, 0.99, 0, 0, 0]);
+  const rMelee = api.resolverAtaque(atkMelee, defMelee,
+    { defensa: "bloquear", tiroAtacante: { n: 1, dados: [1], exitos: 0, seises: 0 } }, R, "emp-cac");
+  const lgMelee = rMelee.log || [];
+  const iAnulado = lgMelee.findIndex(l => l.indexOf("ataque anulado") >= 0);
+  const iChoque = lgMelee.findIndex(l => l.indexOf("Choque de FUE") >= 0);
+  probar("Empate en Bloqueo CAC dispara Choque de FUE, anula el ataque y se loguea tras 'ataque anulado'",
+    rMelee.defendido === true && rMelee.choque != null && defMelee.est.derribado === true
+    && iAnulado >= 0 && iChoque > iAnulado,
+    `def=${rMelee.defendido} choque=${JSON.stringify(rMelee.choque)} derr=${defMelee.est.derribado} idxAnulado=${iAnulado} idxChoque=${iChoque} log=${lgMelee.join(" | ")}`);
+
+  // c) Alas Doradas exige AG real.
+  const gAlas = mk("guardian", 9);
+  const conoceAlas = api.habilidadesConocidas(gAlas).some(h => h.id === "alas_doradas");
+  const atkAlas = mk("destructor", 0);
+  gAlas.est.ag = 0;
+  forzar(0.99);
+  const rAlas = api.resolverAtaque(atkAlas, gAlas, { defensa: "auto", area: true, distancia: 3 }, R, "alas");
+  probar("Alas Doradas no se ofrece cuando el Guardián tiene 0 AG",
+    conoceAlas === true && gAlas.est.alasBloqueoTurno !== true
+    && !(rAlas.log || []).some(l => l.indexOf("Alas Doradas") >= 0),
+    `conoce=${conoceAlas} alasTurno=${gAlas.est.alasBloqueoTurno} log=${(rAlas.log || []).join(" | ")}`);
+
+  // d) Prórroga: máximo 1 extensión por EE.
+  const cronoPro = mk("cronomante", 9);
+  cronoPro.est.rc = 10;
+  const foePro = enemigo();
+  foePro.est.eeActivos = { debilidad: 1 };
+  R._ordenActual = [cronoPro, foePro];
+  R._aliadosGrupo = [cronoPro];
+  R._rivalesGrupo = [foePro];
+  const logPro1 = [];
+  api.inicioTurno(foePro, R, logPro1, 1);
+  probar("Prórroga extiende un EE que expira y lo marca como prorrogado",
+    foePro.est.eeActivos.debilidad === 1
+    && foePro.est.eeProrrogados && foePro.est.eeProrrogados.debilidad === true,
+    `ee=${JSON.stringify(foePro.est.eeActivos)} pro=${JSON.stringify(foePro.est.eeProrrogados)} log=${logPro1.join(" | ")}`);
+  const logPro2 = [];
+  api.inicioTurno(foePro, R, logPro2, 2);
+  probar("Prórroga no re-extiende el mismo EE y lo deja expirar",
+    !foePro.est.eeActivos.debilidad
+    && !(foePro.est.eeProrrogados && foePro.est.eeProrrogados.debilidad),
+    `ee=${JSON.stringify(foePro.est.eeActivos)} pro=${JSON.stringify(foePro.est.eeProrrogados)} log=${logPro2.join(" | ")}`);
+
+  // e) Moribundo: no actúa, no defiende y se levanta al curarse/estabilizarse.
+  const morHab = mk("destructor", 0);
+  morHab.est.moribundo = true;
+  morHab.est.caido = false;
+  morHab.est.ps = -500;
+  morHab.est.ag = 100;
+  const logMorHab = [];
+  const resMorHab = api.turnoHabilidades(morHab, enemigo(), R, logMorHab, 1, 0);
+  probar("Moribundo no puede actuar (turnoHabilidades)",
+    resMorHab === false && logMorHab.some(l => l.indexOf("Moribundo y no puede actuar") >= 0),
+    `res=${resMorHab} log=${logMorHab.join(" | ")}`);
+
+  const morIA = mk("destructor", 0);
+  morIA.est.moribundo = true;
+  morIA.est.caido = false;
+  morIA.est.ps = -500;
+  const logMorIA = [];
+  api.turnoIA(morIA, enemigo(), R, logMorIA, 1, [morIA], 0);
+  probar("Moribundo no puede actuar (turnoIA)",
+    logMorIA.some(l => l.indexOf("Moribundo y no puede actuar") >= 0),
+    logMorIA.join(" | "));
+
+  const atkMor = mk("destructor", 0);
+  const defMor = enemigo();
+  defMor.est.moribundo = true;
+  defMor.est.caido = false;
+  defMor.est.ps = -100;
+  forzar(0.99);
+  const rMorDef = api.resolverAtaque(atkMor, defMor, { defensa: "auto" }, R, "mor-def");
+  probar("Moribundo no puede defenderse ni reaccionar",
+    rMorDef.defensa === "sin" && rMorDef.defendido !== true,
+    `defensa=${rMorDef.defensa} defendido=${rMorDef.defendido} log=${(rMorDef.log || []).join(" | ")}`);
+
+  const morHeal = mk("destructor", 0);
+  morHeal.est.moribundo = true;
+  morHeal.est.caido = false;
+  morHeal.est.ps = -10;
+  morHeal.est.ag = 0;
+  const logMorHeal = [];
+  api.curarPS(morHeal, 40, logMorHeal, "prueba");
+  probar("Curar a un Moribundo lo levanta con 1 recuperación de AG",
+    morHeal.est.moribundo === false && morHeal.est.expuesto === false
+    && morHeal.est.ag === Math.min(morHeal.d.agMax, morHeal.d.recup)
+    && logMorHeal.some(l => l.indexOf("se levanta de Moribundo") >= 0),
+    `mor=${morHeal.est.moribundo} ag=${morHeal.est.ag} recup=${morHeal.d.recup} log=${logMorHeal.join(" | ")}`);
+
+  const morStab = mk("destructor", 0);
+  morStab.est.moribundo = true;
+  morStab.est.caido = false;
+  morStab.est.ps = 0;
+  morStab.est.ag = 0;
+  const logMorStab = [];
+  api.inicioTurno(morStab, R, logMorStab, 3);
+  probar("Moribundo a 0 PS se levanta al inicio del turno con AG de recuperación",
+    morStab.est.moribundo === false
+    && morStab.est.ag === Math.min(morStab.d.agMax, morStab.d.recup)
+    && logMorStab.some(l => l.indexOf("se levanta de Moribundo") >= 0),
+    `mor=${morStab.est.moribundo} ag=${morStab.est.ag} recup=${morStab.d.recup} log=${logMorStab.join(" | ")}`);
+
+  // f) Logs limpios.
+  const eAS = enemigo();
+  const pAS = mk("destructor", 0);
+  forzar(0.99);
+  const rAS = api.resolverAtaque(eAS, pAS, { defensa: "sin", accion: "as" }, R, "as-enemigo");
+  const cabAS = (rAS.log || []).find(l => l.indexOf("ataca a ") >= 0) || "";
+  probar("Cabecera de ataque enemigo AS imprime (AS, ...)",
+    cabAS.indexOf("(AS,") >= 0, cabAS);
+
+  const capRC = mk("guardian", 0);
+  capRC.est.rc = capRC.d.rcMax;
+  const logRCcap = [];
+  api.inicioTurno(capRC, R, logRCcap, 4);
+  probar("inicioTurno no loguea +N RC cuando ya está en rcMax",
+    capRC.est.rc === capRC.d.rcMax && !logRCcap.some(l => l.indexOf(" RC (") >= 0),
+    `rc=${capRC.est.rc}/${capRC.d.rcMax} log=${logRCcap.join(" | ")}`);
+
+  const srcMotor = fs.readFileSync(path.join(DIR, "core/motor_runtime.js"), "utf8");
+  probar("log de habilidad no imprime Aturdimiento 0 ni duplica aturdimiento",
+    srcMotor.indexOf("ef.aturd > 0 ? `, Aturdimiento ${ef.aturd}` : \"\"") >= 0
+    && srcMotor.indexOf('normalizarEE(aplicaEE) === "aturdimiento" && ef.aturd > 0') >= 0);
+  probar("Fisura solo se loguea cuando res.fisura > 0",
+    srcMotor.indexOf("if (res.fisura > 0) log.push(`Fisura: +${res.fisura} arcano") >= 0);
+  probar("Impacto con 0 daño se loguea como absorbido, no como '0 neto'",
+    srcMotor.indexOf("→ Impacto absorbido sobre ${def.pj.nombre} (0 daño)") >= 0);
+
 console.log(`\n${ok} ok, ${fallos} fallas`);
 if (fallos) {
   console.log("RESULTADO: FALLA");
