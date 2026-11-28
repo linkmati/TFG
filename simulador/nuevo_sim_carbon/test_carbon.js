@@ -1211,9 +1211,16 @@ seccion("Fixes 0.14 solicitados");
   const eDuelo = () => api.crearUnidad(api.crearEnemigo({
     ps: 9999, ag: 9999, dano: 0, tec: 0, rs: 9999,
   }), reglas);
-  const du = api.duelo(eDuelo(), eDuelo(), reglas);
-  probar("fix15 iniciativa se re-tira por ciclo",
-    du.log.some(l => /Iniciativa ciclo 2/.test(l)));
+  const duA = eDuelo();
+  const duB = eDuelo();
+  forzar(0.5);
+  api.iniciativa(duA, duB, reglas);
+  const rollIniA = duA.est.iniciativaRoll;
+  const rollIniB = duB.est.iniciativaRoll;
+  const du = api.duelo(duA, duB, reglas);
+  probar("fix15 iniciativa se tira una vez (sin re-tirar en ciclo 2)",
+    !du.log.some(l => /Iniciativa ciclo 2/.test(l))
+    && duA.est.iniciativaRoll === rollIniA && duB.est.iniciativaRoll === rollIniB);
 
   // 16. AOE: una tirada, reacción independiente; 2-3 objetivos reales.
   const atkA = unidad("guardian", { atrs: { TEC: 3 } });

@@ -65,7 +65,7 @@ function apiDe(ctx) {
     familiarUnidad, rentabilidadFamiliar,
     statTECDe, slotsPiezaDe, puedeUsarPieza, costeCambioPiezaDe, consumirPieza,
     tieneCambioGratisPieza, piezasPorCambioDe,
-    iniciativa, inicioTurno, duelo,
+    iniciativa, inicioTurno, duelo, dispararTrigger,
     usarUtilidadHabilidad, aplicarEfectosDeclarativos, gastarRC, ejecutarAtaqueHabilidad,
     pasivaSimDe, habilidadesConocidas, turnoCarbonAcciones,
     uniformarRSJugadorCarbon, igualarTECDueloCarbon, danoMedioEnemigo,
@@ -530,15 +530,37 @@ seccion("Iniciativa: re-tirada y moneda justa");
   const o2 = api.iniciativa(a, b, R);
   probar("empate + moneda 0.7 → primero B", o2[0] === b);
 
-  const dA = mk("guardian", 0);
-  const dB = mk("guardian", 0);
+  const dA = enemigo();
+  const dB = enemigo();
   dA.est.ps = 9999;
   dB.est.ps = 9999;
   forzar(0.5);
+  api.iniciativa(dA, dB, R);
+  const rollA = dA.est.iniciativaRoll;
+  const rollB = dB.est.iniciativaRoll;
   const du = api.duelo(dA, dB, api.reglasCarbon({ maxCiclosAuto: 2 }));
-  probar("la iniciativa se re-tira en el ciclo 2",
-    du.log.some(l => /Iniciativa ciclo 2/.test(l)),
+  probar("sin modificadores la iniciativa NO se re-tira en el ciclo 2",
+    !du.log.some(l => /Iniciativa ciclo 2/.test(l))
+    && dA.est.iniciativaRoll === rollA && dB.est.iniciativaRoll === rollB,
     du.log.filter(l => /Iniciativa/.test(l)).join(" | "));
+
+  // La tirada se conserva: un +2 de contador (En Punto) adelanta a la lenta.
+  const bg = require("./grupo/batallaGrupo.js");
+  const eA = mk("guardian", 0);
+  const eB = mk("guardian", 0);
+  for (const e of [eA, eB]) {
+    e.est.iniciativaRoll = 2;
+    e.est.iniciativaSeises = 0;
+    e.est.iniciativaMoneda = 0.5;
+    e.est.contadorIniciativa = 0;
+  }
+  eB.est.contadorIniciativa = 2;
+  const reord = bg.reordenarIniciativaDetalle([{ u: eA, i: 0 }, { u: eB, i: 1 }],
+    { pasivaSimDe: api.pasivaSimDe });
+  probar("un +2 de contador (En Punto) adelanta a la lenta sin re-tirar dados",
+    reord[0].u === eB && (reord[0].exitos - reord[1].exitos) === 2
+    && eA.est.iniciativaActual === reord[1].exitos,
+    reord.map(e => `${e.u.pj.nombre}:${e.exitos}`).join(" | "));
 }
 
 // ── 16. Área: mitad/tercio, tirada única y reacciones independientes ───
@@ -1257,6 +1279,91 @@ seccion("24. Futurista: piezasEquipadas y coste 1 RC por cambio (Classes 0.14)")
   }
 }
 
+
+// ── 25. Fixes de combate: Desvío por diferencia, Iniciativa fija, Vía ──
+//      Crucis propia, Pausa Atrapado y logs claros
+seccion("Fixes de combate: Desvío, Iniciativa, Vía Crucis, Pausa y logs");
+{
+  // a) Desvío: 20 AG × (éxitos defensa − éxitos ataque).
+  const RsinContra = Object.assign({}, R, { permitirContraataque: false });
+  const atkD = mk("guardian", 0, { atrs: { TEC: 2 } });
+  const defD = mk("guardian", 0, { atrs: { TEC: 3 } });
+  atkD.est.ag = 100;
+  forzar(0.99);
+  const rD = api.resolverAtaque(atkD, defD, { defensa: "desviar" }, RsinContra, "desvio");
+  const difD = Math.max(0, rD.tiroDefensor.exitos - rD.tiroAtacante.efectivos);
+  probar("Desvío 3 vs 2 drena 20 AG por la diferencia",
+    rD.defendido === true && difD === 1 && (100 - atkD.est.ag) === 20,
+    `def=${rD.defendido} defEx=${rD.tiroDefensor.exitos} atkEx=${rD.tiroAtacante.efectivos} ag=${atkD.est.ag}`);
+
+  const atkT = mk("guardian", 0, { atrs: { TEC: 2 } });
+  const defT = mk("guardian", 0, { atrs: { TEC: 2 } });
+  atkT.est.ag = 100;
+  forzar(0.99);
+  const rT = api.resolverAtaque(atkT, defT, { defensa: "desviar" }, RsinContra, "empate");
+  probar("Desvío con empate 2 vs 2 no drena AG",
+    rT.defendido === true && rT.tiroDefensor.exitos === rT.tiroAtacante.efectivos
+    && (100 - atkT.est.ag) === 0,
+    `def=${rT.defendido} defEx=${rT.tiroDefensor.exitos} atkEx=${rT.tiroAtacante.efectivos} ag=${atkT.est.ag}`);
+
+  // b) Vía Crucis: Debilidad solo sobre el Guardián. El gasto de 3 RC puede
+  //    sumar 1 inmunidad extra por Halo, por eso el mínimo es +3.
+  const vc = mk("guardian", 9);
+  const foeVC = enemigo();
+  const hVC = hDe("guardian", "via_crucis");
+  const logVC = [];
+  const inmAntes = vc.est.inmunidades || 0;
+  forzar(0.99);
+  api.usarUtilidadHabilidad(vc, foeVC, hVC, R, logVC);
+  probar("Vía Crucis: +6 Debilidad propia y +3 inmunidades, sin Debilidad al enemigo",
+    api.tieneEE(vc, "debilidad") === true
+    && vc.est.inmunidades >= inmAntes + 3
+    && vc.est.maxInmunidades >= 6
+    && api.tieneEE(foeVC, "debilidad") === false
+    && logVC.some(l => /\+6 cargas Debilidad propia/.test(l)),
+    `${JSON.stringify(vc.est.eeActivos)} inm=${vc.est.inmunidades} foeDeb=${api.tieneEE(foeVC, "debilidad")} ${logVC.join(" | ")}`);
+
+  // c) Pausa: Atrapado con cifra clamp(6 − iniciativa, 1, 20), no Parálisis.
+  const crono = mk("cronomante", 9);
+  const foeP = enemigo();
+  foeP.est.iniciativaActual = 4;
+  const logP = [];
+  const disparo = api.dispararTrigger(crono, foeP, "al_aplicar_paralisis", {}, R, logP);
+  const cifraEsp = Math.max(1, Math.min(20, 6 - 4));
+  probar("Pausa aplica Atrapado (clamp(6-inic,1,20)) sin Parálisis extra",
+    disparo === true && foeP.est.inmovilizado === true
+    && foeP.est.atrapadoCifra === cifraEsp && foeP.est.atrapadoTurnos === 1
+    && !api.tieneEE(foeP, "paralisis"),
+    JSON.stringify({ cifra: foeP.est.atrapadoCifra, par: api.tieneEE(foeP, "paralisis") }));
+  const logDecay = [];
+  api.inicioTurno(foeP, R, logDecay, 2);
+  probar("Atrapado decae al inicio del turno siguiente",
+    (foeP.est.atrapadoTurnos || 0) === 0 && (foeP.est.atrapadoCifra || 0) === 0
+    && foeP.est.inmovilizado !== true && logDecay.some(l => /se libera de Atrapado/.test(l)),
+    JSON.stringify({ t: foeP.est.atrapadoTurnos, inm: foeP.est.inmovilizado }));
+
+  // d) Logs claros: RC restante, cabecera de ataque e impacto.
+  const gRC = mk("guardian", 0);
+  gRC.est.rc = 5;
+  const logRC = [];
+  api.gastarRC(gRC, 2, logRC, "prueba de log");
+  const esperadoRC = "gasta 2 RC en prueba de log (queda 3/" + gRC.d.rcMax + " RC)";
+  probar("gastarRC registra el RC restante (queda X/Y RC)",
+    logRC.some(l => l.indexOf(esperadoRC) >= 0), logRC.join(" | "));
+
+  const lAtk = mk("destructor", 0);
+  const lDef = enemigo();
+  forzar(0.99);
+  const rHit = api.resolverAtaque(lAtk, lDef, { defensa: "sin" }, R, "log");
+  const lgs = rHit.log || [];
+  const cab = lgs.find(l => l.indexOf("ataca a ") >= 0) || "";
+  const imp = lgs.find(l => l.indexOf("Impacto sobre") >= 0) || "";
+  probar("logs claros: cabecera de ataque e impacto con neto y AG/PS",
+    cab.indexOf("(AP,") >= 0 && cab.indexOf(": ") >= 0
+    && imp.indexOf("neto") >= 0 && imp.indexOf(" AG, ") >= 0
+    && imp.indexOf("[PS ") >= 0 && imp.indexOf(" AG ") >= 0,
+    lgs.join(" | "));
+}
 console.log(`\n${ok} ok, ${fallos} fallas`);
 if (fallos) {
   console.log("RESULTADO: FALLA");

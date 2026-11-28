@@ -72,11 +72,41 @@
       const bono = (Number(d.pasivaSimDe(u, "bonoIniciativa")) || 0)
         + (Number(u.est.contadorIniciativa) || 0);
       const t = d.tirar(Number(u.pj.atrs && u.pj.atrs.VOL) || 0, {}, d.reglas);
+      const moneda = d.rng();
+      // La tirada se conserva para los ciclos siguientes: solo los
+      // modificadores de iniciativa (pasivas/contador) pueden alterar el orden.
+      u.est.iniciativaRoll = t.exitos;
+      u.est.iniciativaSeises = t.seises;
+      u.est.iniciativaMoneda = moneda;
+      u.est.iniciativaActual = t.exitos + bono;
       return {
         u, i, bono,
         exitos: t.exitos + bono,
         seises: t.seises,
-        moneda: d.rng(),
+        moneda,
+      };
+    }).sort((a, b) =>
+      (b.exitos - a.exitos)
+      || (b.seises - a.seises)
+      || (a.moneda - b.moneda)
+      || (a.i - b.i)
+    );
+  }
+
+  // Reordena con la tirada YA hecha (nunca llama a d.tirar): la iniciativa se
+  // altera únicamente por modificadores de habilidad.
+  function reordenarIniciativaDetalle(entradas, deps) {
+    const d = deps || {};
+    return (entradas || []).map((e) => {
+      const u = e.u;
+      const bono = (Number(d.pasivaSimDe(u, "bonoIniciativa")) || 0)
+        + (Number(u.est.contadorIniciativa) || 0);
+      const exitos = (u.est.iniciativaRoll || 0) + bono;
+      u.est.iniciativaActual = exitos;
+      return {
+        u, i: e.i, bono, exitos,
+        seises: u.est.iniciativaSeises || 0,
+        moneda: u.est.iniciativaMoneda != null ? u.est.iniciativaMoneda : 0.5,
       };
     }).sort((a, b) =>
       (b.exitos - a.exitos)
@@ -198,11 +228,25 @@
 
     while (ciclo < maxCiclos && !terminado) {
       ciclo++;
-      // Fix 15: se re-tira cada ciclo para que el orden no sea fijo.
+      // La iniciativa se tira UNA vez al inicio del combate. En ciclos
+      // posteriores solo se reordena con los modificadores (contador/pasivas),
+      // sin volver a tirar dados.
       if (ciclo > 1) {
         ordenPrevio = orden.map((u) => u.pj.nombre);
-        entradas = usaDetalle ? iniciativaDetalle(todas, depsInic) : null;
-        orden = expandirTurnosBoss(usaDetalle ? entradas.map((e) => e.u) : iniciativaGrupo(todas, depsInic));
+        if (usaDetalle) {
+          entradas = reordenarIniciativaDetalle(entradas, depsInic);
+          orden = expandirTurnosBoss(entradas.map((e) => e.u));
+        } else {
+          const valor = (u) => (u.est.iniciativaRoll || 0)
+            + (Number(depsInic.pasivaSimDe(u, "bonoIniciativa")) || 0)
+            + (Number(u.est.contadorIniciativa) || 0);
+          orden = expandirTurnosBoss(orden.slice().sort((a, b) =>
+            (valor(b) - valor(a))
+            || ((b.est.iniciativaSeises || 0) - (a.est.iniciativaSeises || 0))
+            || ((a.est.iniciativaMoneda != null ? a.est.iniciativaMoneda : 0.5)
+              - (b.est.iniciativaMoneda != null ? b.est.iniciativaMoneda : 0.5))
+          ));
+        }
       }
       if (o.alCiclo) o.alCiclo({ ciclo, orden, entradas, ordenPrevio, eqPJ, eqEN, todas });
 
@@ -279,6 +323,7 @@
     elegirObjetivo,
     iniciativaDetalle,
     iniciativaGrupo,
+    reordenarIniciativaDetalle,
     resolverGrupo,
     agregadoFocus,
     batallaGrupo,

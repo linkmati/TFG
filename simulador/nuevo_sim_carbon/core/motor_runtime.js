@@ -3159,6 +3159,15 @@ function ejecutarTrigger(u, foe, h, trigger, ctx, reglas, log) {
     if (h.aturd && eeId && eeId !== "aturdimiento") {
       aplicarEE(foe, eeId, eePot, reglas, log, { ignoraInmunidad: true });
     }
+  } else if (h.id === "pausa") {
+    const inicFoe = (foe.est && foe.est.iniciativaActual != null)
+      ? foe.est.iniciativaActual
+      : ((Number(foe.pj && foe.pj.atrs && foe.pj.atrs.VOL) || 0) + (Number(foe.est && foe.est.contadorIniciativa) || 0));
+    const cifra = clamp(6 - inicFoe, 1, 20);
+    foe.est.inmovilizado = true;
+    foe.est.atrapadoCifra = cifra;
+    foe.est.atrapadoTurnos = 1;
+    log.push(`${h.nombre} de ${u.pj.nombre}: aplica Atrapado (cifra ${cifra}, 6 − inic ${inicFoe}) a ${foe.pj.nombre}`);
   } else if (eeId && h.danoVerdadero == null) {
     // Reacciones de utilidad que solo aplican una EE (marca, herida, etc.).
     aplicarEE(foe, eeId, potEEPara(u, eeId, eePot, reglas), reglas, log, { ignoraInmunidad: true });
@@ -3217,7 +3226,7 @@ function gastarRC(u, n, log, motivo) {
     }
     if ((u.est.inmunidades || 0) >= cap) u.est.rcGastadoTurno = 0;
   }
-  if (log) log.push(`${u.pj.nombre} gasta ${n} RC${motivo ? " en " + motivo : ""} (${u.est.rc} RC)`);
+  if (log) log.push(`${u.pj.nombre} gasta ${n} RC${motivo ? " en " + motivo : ""} (queda ${u.est.rc}/${u.d.rcMax} RC)`);
   return n;
 }
 
@@ -3477,6 +3486,10 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
     }
   }
   res.tiroAtacante = { n: tiroAtk.n, dados: tiroAtk.dados, exitos: tiroAtk.exitos, efectivos: exitosAtk };
+  if (log) {
+    const accLbl = opts.esContraataque ? "contraataque" : (opts.esAS ? "AS" : (opts.accion === "extra" ? "AP extra" : "AP"));
+    log.push(`${atk.pj.nombre} ataca a ${def.pj.nombre} (${accLbl}, ${tipo}${opts.perfil ? ", habilidad" : ""}): ${exitosAtk} éxito${exitosAtk === 1 ? "" : "s"}`);
+  }
 
   let modoDef = null;
   if (opts.defensa && opts.defensa !== "auto") {
@@ -3590,6 +3603,7 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
         } else if (pick.id === "bucle_de_epoca") {
           gastarRC(def, _rcEfectivoCarbon(def, 1), log, pick.nombre + " (reacción)");
           delete def.est.buffs.bucleEpoca;
+          const exAntes = tiroDef.exitos;
           const rep = tirar(modoDef.pool, {
             ventaja: (def.est.ventajaDef || 0) + (coberturaDef ? 1 : 0),
             desventaja: (espalda ? 1 : 0) + (def.est.derribado ? 1 : 0),
@@ -3603,7 +3617,7 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
           evaluarDefensa();
           def.est.stats.habilidadesUsadas = (def.est.stats.habilidadesUsadas || 0) + 1;
           def.est.stats.reacciones = (def.est.stats.reacciones || 0) + 1;
-          log.push(`Reacción ${pick.nombre}: repite defensa (${tiroDef.exitos} vs ${exitosAtk})`);
+          log.push(`Reacción ${pick.nombre} de ${def.pj.nombre} ante ${atk.pj.nombre}: repite defensa (${exAntes} → ${tiroDef.exitos} éxitos vs ${exitosAtk})`);
         }
       }
     }
@@ -3627,12 +3641,13 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
       res.bloqueo = true;
     }
     if (modoDef.modo === "desviar" || modoDef.modo === "rebatir" || modoDef.modo === "resistir") {
-      // Spec usuario: 20 AG por éxito. Resistir/Rebate es el desvío con CON.
-      const dren = Math.max(0, tiroDef.exitos) * reglas.desvioAGPorHito;
+      // 20 AG por éxito de diferencia (defensa − ataque). Resistir/Rebate es el desvío con CON.
+      const diffEx = Math.max(0, (tiroDef.exitos || 0) - (exitosAtk || 0));
+      const dren = diffEx * reglas.desvioAGPorHito;
       if (dren > 0) {
         atk.est.ag = Math.max(0, atk.est.ag - dren);
         atk.est.stats.agGastado += dren;
-        log.push(`${modoDef.modo === "desviar" ? "Desvío" : "Rebate"}: ${atk.pj.nombre} pierde ${dren} AG`);
+        log.push(`${modoDef.modo === "desviar" ? "Desvío" : "Rebate"} (+${diffEx} dif., ${tiroDef.exitos} vs ${exitosAtk}): ${atk.pj.nombre} pierde ${dren} AG`);
       }
     }
     const _pilotoContra = _pilotoMLActivo(def, reglas);
@@ -3702,7 +3717,7 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
   let exitosEfectivos = exitosAtk;
   if (reglas.defensaParcialResta && (modoDef.modo === "esquivar" || modoDef.modo === "bloquear") && tiroDef.exitos > 0 && tiroDef.exitos < exitosEfectivos) {
     exitosEfectivos -= tiroDef.exitos;
-    log.push(`${def.pj.nombre} resta ${tiroDef.exitos} éxito${tiroDef.exitos > 1 ? "s" : ""} (${exitosEfectivos} restantes)`);
+    log.push(`${def.pj.nombre} ${modoDef.modo === "bloquear" ? "bloquea" : "esquiva"} parcialmente (${tiroDef.exitos} vs ${exitosAtk} → resta ${tiroDef.exitos}, entran ${exitosEfectivos})`);
   }
 
   const thrBas = reglas.exitosBasico;
@@ -3879,6 +3894,7 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
   });
   res.dano = r;
   res.aAG = r.aAG; res.aPS = r.aPS;
+  if (log && !r.inmunizado) log.push(`→ Impacto sobre ${def.pj.nombre}: ${r.trasDefensas} neto (${r.aAG} AG, ${r.aPS} PS) [PS ${def.est.ps}/${def.d.psMax} · AG ${def.est.ag}/${def.d.agMax}]`);
   // Trigger on-hit: tras conectar el arma, cada imbuido aplica su daño
   // adicional con el tipo declarado. El retorno temprano por "fallo" ya
   // garantiza que nunca se dispare si el ataque no impacta.
@@ -4415,6 +4431,14 @@ function inicioTurno(u, reglas, log, ciclo) {
     if (u.est.buffs.ventajaDefCiclos <= 0) { u.est.ventajaDef = 0; u.est.buffs.ventajaDef = 0; }
   }
   u.est.expuesto = u.est.ag <= 0;
+  if (u.est.atrapadoTurnos != null && u.est.atrapadoTurnos > 0) {
+    u.est.atrapadoTurnos--;
+    if (u.est.atrapadoTurnos <= 0) {
+      u.est.atrapadoCifra = 0;
+      if (!u.est.agarrado && !tieneEE(u, "paralisis")) u.est.inmovilizado = false;
+      log.push(`${u.pj.nombre} se libera de Atrapado`);
+    }
+  }
 }
 
 function elegirPoder(u, reglas, log) {
@@ -5204,7 +5228,7 @@ function usarUtilidadHabilidad(u, foe, h, reglas, log) {
   }
 
   const eeDeclarada = (h.ee && h.ee.id) || h.aplicaEE || null;
-  if (eeDeclarada && normalizarEE(eeDeclarada) !== "invocacion") {
+  if (eeDeclarada && normalizarEE(eeDeclarada) !== "invocacion" && h.id !== "via_crucis") {
     const norm = normalizarEE(eeDeclarada);
     const yaEnEes = Array.isArray(h.ees)
       && h.ees.some(e => e && normalizarEE(e.id) === norm);
@@ -6833,15 +6857,33 @@ function iniciativa(a, b, reglas) {
     : 0);
   const bonoA = bonoVol(a);
   const bonoB = bonoVol(b);
+  const guardar = (u, t, bono) => {
+    u.est.iniciativaRoll = t.exitos;
+    u.est.iniciativaSeises = t.seises;
+    u.est.iniciativaActual = t.exitos + bono;
+  };
   for (let i = 0; i < 10; i++) {
     const ta = tirar(a.pj.atrs.VOL || 0, {}, reglas);
     const tb = tirar(b.pj.atrs.VOL || 0, {}, reglas);
+    guardar(a, ta, bonoA);
+    guardar(b, tb, bonoB);
     const ea = ta.exitos + bonoA;
     const eb = tb.exitos + bonoB;
-    if (ea !== eb) return ea > eb ? [a, b] : [b, a];
-    if (ta.seises !== tb.seises) return ta.seises > tb.seises ? [a, b] : [b, a];
+    if (ea !== eb) {
+      a.est.iniciativaMoneda = 0.5;
+      b.est.iniciativaMoneda = 0.5;
+      return ea > eb ? [a, b] : [b, a];
+    }
+    if (ta.seises !== tb.seises) {
+      a.est.iniciativaMoneda = 0.5;
+      b.est.iniciativaMoneda = 0.5;
+      return ta.seises > tb.seises ? [a, b] : [b, a];
+    }
   }
-  return RNG() < 0.5 ? [a, b] : [b, a];
+  const moneda = RNG() < 0.5 ? 0.2 : 0.7;
+  a.est.iniciativaMoneda = moneda;
+  b.est.iniciativaMoneda = moneda;
+  return moneda < 0.5 ? [a, b] : [b, a];
 }
 
 function duelo(uA, uB, reglas, opciones) {
@@ -6861,8 +6903,23 @@ function duelo(uA, uB, reglas, opciones) {
   while (ciclo < reglas.maxCiclosAuto && !uA.est.caido && !uB.est.caido) {
     ciclo++;
     if (ciclo > 1) {
-      orden = iniciativa(uA, uB, reglas);
-      log.push(`Iniciativa ciclo ${ciclo}: ${orden[0].pj.nombre} vs ${orden[1].pj.nombre}`);
+      // La iniciativa se tira UNA vez al inicio; solo cambia por modificadores
+      // (pasivas o contador de iniciativa). Nunca se re-tiran los dados.
+      const previo = orden.map(u => u.pj.nombre).join("|");
+      for (const u of [uA, uB]) {
+        u.est.iniciativaActual = (u.est.iniciativaRoll || 0)
+          + (Number(pasivaSimDe(u, "bonoIniciativa")) || 0)
+          + (Number(u.est.contadorIniciativa) || 0);
+      }
+      orden = orden.slice().sort((x, y) =>
+        (y.est.iniciativaActual - x.est.iniciativaActual)
+        || ((y.est.iniciativaSeises || 0) - (x.est.iniciativaSeises || 0))
+        || ((x.est.iniciativaMoneda != null ? x.est.iniciativaMoneda : 0.5)
+          - (y.est.iniciativaMoneda != null ? y.est.iniciativaMoneda : 0.5))
+      );
+      if (orden.map(u => u.pj.nombre).join("|") !== previo) {
+        log.push(`Iniciativa ciclo ${ciclo}: ${orden[0].pj.nombre} vs ${orden[1].pj.nombre}`);
+      }
     }
     for (let i = 0; i < orden.length; i++) {
       const u = orden[i], foe = orden[1 - i];

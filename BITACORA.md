@@ -519,6 +519,34 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   - `BITACORA.md`
 - **Veredicto:** Todas las suites 100% en verde (`test_sots_system` 18/18, `test_carbon` 216/216, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 55/55, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **189/189**, `ml/test_pilotos_ml` **111/111**; 0 archivos congelados mutados).
 
+---
+
+## 2026-11-27 (Parte 6) — Fixes de 4 bugs de combate (Desvío por diferencia, Iniciativa única, Vía Crucis propia, Pausa → Atrapado) y mejora de logs de combate
+
+- **Hallazgo (revisión línea a línea de log 3v3):**
+  1. **Desvío y Rebate** drenaban `20 AG × éxitos totales` en vez de `20 AG × éxitos de diferencia` (`3 vs 2` quitaba `60 AG` en lugar de `20 AG`; empates `2 vs 2` quitaban `40 AG` en lugar de `0 AG`).
+  2. **Iniciativa** se estaba re-tirando aleatoriamente en cada ciclo (`batallaGrupo.js` y `duelo()`), en vez de tirarse una sola vez al inicio del combate y modificarse únicamente por habilidades (`En Punto`, `Ajuste de Agujas`, `Aureola`, etc.).
+  3. **`Vía Crucis` (Guardián)** colaba `1 Debilidad` al enemigo vía `eeDeclarada` antes de aplicar las 6 cargas propias (`Classes 0.14.md:247`: solo sobre el propio Guardián).
+  4. **`Pausa` (Cronomante)** aplicaba `2 Parálisis` extra en vez de **Atrapado** con cifra `clamp(6 − iniciativa, 1, 20)` (`Classes 0.14.md:638`).
+  5. **Logs poco claros:** `gastarRC` imprimía `(6 RC)` (confundible con coste en vez de RC restante), y faltaban encabezados de ataque, contexto de defensa parcial, de `Bucle de Época` y resumen de daño neto.
+- **Cambio:**
+  - **`simulador/nuevo_sim_carbon/core/motor_runtime.js`:**
+    - Desvío/Rebate: `diffEx = Math.max(0, tiroDef.exitos - exitosAtk)`, `dren = diffEx * reglas.desvioAGPorHito`.
+    - `iniciativa()` / `duelo()`: tirada única al inicio (`iniciativaRoll`, `iniciativaSeises`, `iniciativaMoneda`, `iniciativaActual`), reordenando en ciclos siguientes solo si cambia `contadorIniciativa` / `bonoIniciativa`.
+    - `usarUtilidadHabilidad`: excluido `h.id === "via_crucis"` de aplicar `eeDeclarada` al enemigo.
+    - `ejecutarTrigger` / `inicioTurno`: `h.id === "pausa"` aplica Atrapado (`inmovilizado = true`, `atrapadoCifra = clamp(6 − inicFoe, 1, 20)`, `atrapadoTurnos = 1`) con decaimiento en `inicioTurno`.
+    - Logs mejorados en `gastarRC` (`queda X/Y RC`), cabecera de ataque, `Bucle de Época`, defensas parciales y resumen de impacto neto.
+  - **`simulador/nuevo_sim_carbon/grupo/batallaGrupo.js`:** tirada de iniciativa única en ciclo 1 y nuevo helper `reordenarIniciativaDetalle` (sin re-tirar dados en ciclos `>1`, respetando cambios dinámicos por `contadorIniciativa`).
+  - **`simulador/nuevo_sim_carbon/test_spec_usuario.js`, `test_nuevos_fixes.js`, `test_carbon.js`:** actualizados tests de Desvío (`56/56`) e Iniciativa, y añadida sección `25` en `test_nuevos_fixes.js` (`197/197 ok`).
+- **Archivos:**
+  - `simulador/nuevo_sim_carbon/core/motor_runtime.js`
+  - `simulador/nuevo_sim_carbon/grupo/batallaGrupo.js`
+  - `simulador/nuevo_sim_carbon/test_spec_usuario.js`
+  - `simulador/nuevo_sim_carbon/test_nuevos_fixes.js`
+  - `simulador/nuevo_sim_carbon/test_carbon.js`
+  - `BITACORA.md`
+- **Veredicto:** Todas las suites 100% en verde (`test_sots_system` 18/18, `test_carbon` 216/216, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` **56/56**, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **197/197**, `ml/test_pilotos_ml` **111/111**; 0 archivos congelados mutados).
+
 
 ---
 

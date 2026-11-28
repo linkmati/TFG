@@ -291,9 +291,21 @@ seccion("Desvío y distancia");
   const RsinContra = Object.assign({}, R, { permitirContraataque: false });
   forzarSecuencia([0.99, 0.99, 0.99, 0.99, 0.99, 0.99]);
   const r = api.resolverAtaque(atk, def, { defensa: "desviar" }, RsinContra, "d");
-  probar("Desvío: 20 AG por éxito",
-    r.defendido === true && (100 - atk.est.ag) === (r.tiroDefensor.exitos * 20),
-    `def=${r.defendido} ag=${atk.est.ag} exitos=${r.tiroDefensor.exitos}`);
+  const diffEx = Math.max(0, r.tiroDefensor.exitos - r.tiroAtacante.efectivos);
+  probar("Desvío: 20 AG por éxito de diferencia (def 2 vs atk 1)",
+    r.defendido === true && diffEx === 1 && (100 - atk.est.ag) === diffEx * 20,
+    `def=${r.defendido} ag=${atk.est.ag} defEx=${r.tiroDefensor.exitos} atkEx=${r.tiroAtacante.efectivos}`);
+
+  const atkEmp = mk("guardian", 0, { atrs: { TEC: 2 } });
+  const defEmp = mk("guardian", 0, { atrs: { TEC: 2 } });
+  atkEmp.est.ag = 100;
+  forzarSecuencia([0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99]);
+  const rEmp = api.resolverAtaque(atkEmp, defEmp, { defensa: "desviar" }, RsinContra, "e");
+  probar("Desvío con empate 2 vs 2: defiende sin drenar AG",
+    rEmp.defendido === true
+    && rEmp.tiroDefensor.exitos === 2 && rEmp.tiroAtacante.efectivos === 2
+    && (100 - atkEmp.est.ag) === 0,
+    `def=${rEmp.defendido} ag=${atkEmp.est.ag} defEx=${rEmp.tiroDefensor.exitos} atkEx=${rEmp.tiroAtacante.efectivos}`);
 
   const tirador = mk("guardian", 0, { atrs: { TEC: 5 }, armaId: "pistola" });
   forzar(0.99);
