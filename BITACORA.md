@@ -572,6 +572,44 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   - `BITACORA.md`
 - **Veredicto:** Todas las suites 100% en verde (`test_sots_system` 18/18, `test_carbon` 216/216, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 56/56, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **215/215**, `ml/test_pilotos_ml` **111/111**; 0 archivos congelados mutados).
 
+---
+
+## 2026-11-27 (Parte 8) — Repaso completo Corebook 0.14 + 9 clases: 5 fixes de combate base y fixes de habilidades en las 9 clases (65 nuevos tests)
+
+- **Hallazgo (auditoría sistemática contra `Core book SOTS (0.14).md` y `Classes 0.14.md`):**
+  1. **Combate base:**
+     - **Parálisis (`L9167`):** solo reducía movimiento a la mitad en vez de inmovilizar (`0`) y derribar al activarse.
+     - **Aturdimiento (`L9171`):** prohibía reacciones por completo (versión antigua `L832`) en vez de **duplicar el coste en AG** de AA y Reacciones (`40 AG` defensa, `40/120 AG` AA, `80 AG` contraataque).
+     - **Marca (`L9168`):** mantenía además una penalización legacy (`+1` umbral) sobre el atacante marcado.
+     - **Ataque Cargado (`L760/940`):** `accionCargaCarbon` no cobraba `20 AG` (o `AS`).
+     - **Rabia (`L9175`):** solo bloqueaba poderes legacy; debía bloquear únicamente habilidades activas (sin tocar pasivas) y forzar ataque con arma al enemigo vivo con **más PS**.
+  2. **Habilidades de las 9 clases:** múltiples riders, costes efectivos y efectos faltantes o desviados respecto a `Classes 0.14.md` (`Forma Tormenta`, `Golpe Sobrecarga`, `Ataque Penetrante`, `Infierno Balístico`, `Impacto Decisivo`, `Golpe Brutal`, `Esquirla Luminosa`, `Golpe del Juicio`, `Reloj de Bolsillo`, `Equinoccio`, `Aullido Profano`, `Mutilación del Alma`, `Empacadora`, `Cosecha en Movimiento`, `Tsunami`, `Garras Extensibles`, `aberrante_ii_7`, `Tag`, `Cierre`, `Celeridad Imposible`).
+- **Cambio (sin mutar ningún archivo congelado ni añadir ramas por `clase.id`):**
+  - **`simulador/nuevo_sim_carbon/core/motor_runtime.js` y `ml/piloto_runtime.js`:**
+    - **5 fixes de combate base (Carbono):** Parálisis inmoviliza (`mov = 0`) + derriba (salvo `inmuneDerribo`) y limpia `inmovilizado` al expirar; Aturdimiento duplica costes AG de defensas, contraataques, oportunidades y AA (`multCosteAturdCarbon`); Marca solo rebaja umbrales del defensor marcado (`!reglas.marcaEnDefensor` para legacy); Carga cobra `20 AG` o `AS`; Rabia bloquea activas (conservando pasivas) y dirige ataques al enemigo vivo con mayor PS (`objetivoRabiaCarbon`).
+    - **Fixes de habilidades en las 9 clases:**
+      - **Tormenta:** `Forma Tormenta` dispara Invocación de Rayo `60/30/20` gratis a enemigos con `≥3` Aturdimiento; `Golpe Sobrecarga` acumula `cargasSobrecarga` por daño eléctrico (`+20 Agr / +1 Aturd` por carga).
+      - **Cazador:** `Ataque Penetrante` no aplica Marca gratis; `Infierno Balístico` aplica Marca `+3`; `Impacto Decisivo` suma `+20 Crit` por carga de Marca.
+      - **Destructor:** `Golpe Brutal` aplica Herida 3 solo potenciado a `5 RC`, daño verdadero vs Expuesto a `4 RC` y ejecución `<200 PS` a `6 RC`.
+      - **Guardián:** `Esquirla Luminosa` `+20 Bas` vs Debilidad; `Golpe del Juicio` `+20` daño vs iniciativa inferior.
+      - **Cronomante:** `Reloj de Bolsillo` lanzable por `1 AP` (1 reloj) o `2 AP` (2 relojes) sin mutar `h.coste`; `Equinoccio` exige `AP+AS`, limpia Parálisis del objetivo y no la reaplica.
+      - **Chamán:** `Aullido Profano` `+40 Bas` sin Fractura si el rival ya tiene Fractura y hay aliados; `Mutilación del Alma` `+2` Fractura con Familiar activo.
+      - **Segador:** `Empacadora` conectada (`balasHeno`, conversión `2→1 / 3→2 / 4→3` almas con 1 bala de arancel en `Aqueronte`/`Día del Juicio`); `Cosecha en Movimiento` hereda perfil/tipo del arma y área circular con varios enemigos.
+      - **Aberrante:** `Tsunami` sin escudo inventado, cura `60 PS` cada 6 cargas de EE (`60–180 PS`) y otorga `tsunamiDesarmado (+10 Bas / +30 Agr)`; `Garras Extensibles` usa daño químico con Tentáculos; `aberrante_ii_7` elimina Parálisis inventada y da `+1 bonoEEPot`.
+      - **Velocista:** `Tag` objetivo único (`area: false`); `Cierre` escala Vulnerabilidad `2→4` en 6.º/8.º golpe; `Celeridad Imposible` anula daño básico en Esquiva parcial.
+  - **`simulador/nuevo_sim_carbon/test_nuevos_fixes.js` y `test_carbon.js`:** añadidas secciones `27` (31 aserciones de combate Corebook 0.14) y `28` (34 aserciones de habilidades de las 9 clases) → **`280/280 ok`**.
+- **Resultados verificados (36.000 cadenas mixtas 3/4/5 PJs + 12.800 batallas ML + escáner 60 batallas):**
+  - Escáner 60 batallas: **0 anomalías reales** (y 0 dobles Prórrogas).
+  - Estudio pareado (`N=40`, 36.000 cadenas): `Vanguardia 78.6%` · `Duelista 77.7%` · `Estratega 75.8%`. Clases: `futurista 86.9%`, `guardian 81.5%`, `aberrante 78.5%`, `segador 77.8%`, `destructor 77.6%`, `chaman 76.3%`, `velocista 74.3%`, `tormenta 74.3%`, `cronomante 73.8%`, `cazador 72.8%`.
+  - Benchmark `ml/test_pilotos_ml.js` (12.800 batallas mixtas 3/4/5 PJs): **Heurística `87.5%` → Piloto ML `98.5%` (`+11.0 pp`)**, `111/111 ok`.
+- **Archivos:**
+  - `simulador/nuevo_sim_carbon/core/motor_runtime.js`
+  - `simulador/nuevo_sim_carbon/ml/piloto_runtime.js`
+  - `simulador/nuevo_sim_carbon/test_nuevos_fixes.js`
+  - `simulador/nuevo_sim_carbon/test_carbon.js`
+  - `BITACORA.md`
+- **Veredicto:** Todas las suites 100% en verde (`test_sots_system` 18/18, `test_carbon` 216/216, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 56/56, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **280/280**, `ml/test_pilotos_ml` **111/111**; 0 archivos congelados mutados).
+
 
 ---
 

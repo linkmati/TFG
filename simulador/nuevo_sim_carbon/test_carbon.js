@@ -696,6 +696,7 @@ seccion("Velocista");
   forzar(0);
   const fMiss = enemigo();
   fMiss.est.eeActivos.aturdimiento = 1; // no puede defenderse: un fallo limpio
+  fMiss.est.ag = 0; // 0.14: el aturdido defiende pagando 40 AG; sin AG no puede
   const rMiss = atacar(u, fMiss, { tipoDano: "cortante" });
   probar("elegancia: resetea combo al fallar",
     u.est.comboCount === 0 && rMiss.tier === "fallo", `${u.est.comboCount}/${rMiss.tier}`);
@@ -817,6 +818,7 @@ seccion("Regresiones RCA Carbono 0.14");
   const atk = unidad("guardian", { atrs: { TEC: 0 } });
   const def = unidad("guardian", { atrs: { AGI: 6 } });
   def.est.eeActivos.aturdimiento = 1; // no puede defenderse: fallo limpio
+  def.est.ag = 0; // 0.14: el aturdido defiende pagando 40 AG; sin AG no puede
   forzar(0.9);
   const r = api.ejecutarAtaqueHabilidad(atk, def, hStub, reglas, [], {});
   probar("ataque fallado no otorga escudo ni inmunidades",

@@ -338,16 +338,29 @@
   }
 
   // Comprueba sin mutar si `pagarAccionHabilidad` tendría éxito para `h`.
+  // 0.14 (Aturdimiento): en Carbono el coste de AA/reacciones se duplica.
+  function _multAturdCarbon(reglas, deps, u) {
+    return (reglas && reglas.modoCarbon && deps && deps.tieneEE && deps.tieneEE(u, "aturdimiento")) ? 2 : 1;
+  }
+
   function _puedePagarAccion(u, h, reglas, deps) {
     const c = (h && h.coste) || {};
     const acc = u.est.acciones;
     if (!acc) return false;
+    if (reglas && reglas.modoCarbon && h) {
+      // Classes 0.14: Reloj de Bolsillo admite 1 AP (1 reloj) o 2 AP (2).
+      if (h.id === "reloj_de_bolsillo") return Boolean(acc.ap);
+      // Equinoccio exige AP + AS (alternativa desactivada).
+      if (h.id === "equinoccio") return Boolean(acc.ap && acc.as);
+    }
     const armaAlt = deps.esAtaqueArmaCanonico(h);
     if (c.alternativa === false && !armaAlt) return Boolean(acc.ap && acc.as);
     if (c.ap === 2) {
       if (acc.ap && acc.apExtra) return true;
       if (acc.ap && reglas && reglas.modoCarbon) {
-        const cAP = (u.est.buffs && u.est.buffs.descuentoFlujoAP) || deps.costeAACarbon(u, reglas, "ap");
+        const cAP = (u.est.buffs && u.est.buffs.descuentoFlujoAP)
+          ? u.est.buffs.descuentoFlujoAP * _multAturdCarbon(reglas, deps, u)
+          : deps.costeAACarbon(u, reglas, "ap");
         const gasto = cAP;
         if (u.est.ag < gasto) return false;
         return (u.est.aaUsadas || 0) < deps.maxAATurnoDe(u, reglas);
@@ -365,6 +378,9 @@
 
   function _puedeUsarHabilidadTurno(u, foe, h, reglas, deps, usadasTurno) {
     if (!h || foe.est.caido) return false;
+    // 0.14 (Rabia): bloquea habilidades activas en ML; ATK_NORMAL, las
+    // compras de AA y las defensas siguen disponibles.
+    if (reglas && reglas.modoCarbon && deps.tieneEE && deps.tieneEE(u, "rabia")) return false;
     if (usadasTurno && usadasTurno.has(h.id)) return false;
     const costeRaw = deps.rcDeCoste(h);
     const coste = deps._rcEfectivoCarbon ? deps._rcEfectivoCarbon(u, costeRaw) : costeRaw;
@@ -469,7 +485,9 @@
         if (!acc.as && u.est.ag > cAS) mask[2] = 1;
       }
       if ((u.est.aaUsadas || 0) < maxAA) {
-        const cAP = (u.est.buffs && u.est.buffs.descuentoFlujoAP) || deps.costeAACarbon(u, reglas, "ap");
+        const cAP = (u.est.buffs && u.est.buffs.descuentoFlujoAP)
+          ? u.est.buffs.descuentoFlujoAP * _multAturdCarbon(reglas, deps, u)
+          : deps.costeAACarbon(u, reglas, "ap");
         if (!acc.ap && u.est.ag > cAP) mask[3] = 1;
       }
     }
@@ -551,7 +569,9 @@
       return { done: false, attacked: false };
     }
     if (actionIdx === 3) {
-      const gasto = (u.est.buffs && u.est.buffs.descuentoFlujoAP) || deps.costeAACarbon(u, reglas, "ap");
+      const gasto = (u.est.buffs && u.est.buffs.descuentoFlujoAP)
+        ? u.est.buffs.descuentoFlujoAP * _multAturdCarbon(reglas, deps, u)
+        : deps.costeAACarbon(u, reglas, "ap");
       if (u.est.buffs && u.est.buffs.descuentoFlujoAP) delete u.est.buffs.descuentoFlujoAP;
       if (u.est.ag <= gasto) return { done: false, attacked: false };
       u.est.ag -= gasto;
@@ -653,7 +673,10 @@
     const cat = obtenerCatalogoClase(claseId, deps, reglas);
     const mask = new Uint8Array(cat.nAct);
     mask[0] = 1; // no contraatacar
-    mask[4] = 1; // sí contraatacar (-40 AG)
+    // 0.14 (Aturdimiento): el contraataque cuesta 2× (80 AG) en Carbono.
+    const costeContraML = (reglas && reglas.costeContraataque != null ? reglas.costeContraataque : 0)
+      * _multAturdCarbon(reglas, deps, def);
+    mask[4] = (def.est.ag || 0) >= costeContraML ? 1 : 0;
     const meta = { mode: "contra" };
     const obs = extractObs(def, atk, reglas, deps, meta);
     const act = _decidir(claseId, obs, mask, reglas, meta, { u: def, foe: atk, cat, deps });

@@ -123,6 +123,13 @@ function tieneBarrido(u) {
 // El coste se calcula aquí, ignorando cualquier flag `ambidiestro` que los
 // datos pudieran declarar; solo un descuento explícito (`descuentoAPExtra`)
 // reduce la compra de la AP adicional.
+// 0.14 §Combate (Aturdimiento, Core book L9171): en modo Carbono, las
+// Acciones Adicionales y las reacciones cuestan el doble de AG. También las
+// defensas (el llamador multiplica por este factor).
+function multCosteAturdCarbon(u, reglas) {
+  return (reglas && reglas.modoCarbon && u && tieneEE(u, "aturdimiento")) ? 2 : 1;
+}
+
 function costeAACarbon(u, reglas, tipo) {
   const base = tipo === "ap"
     ? (reglas && reglas.costeAPextra != null ? reglas.costeAPextra : 60)
@@ -133,7 +140,7 @@ function costeAACarbon(u, reglas, tipo) {
     || esps.some(e => String(typeof e === "object" ? (e && (e.id || e.nombre)) : e).toLowerCase().includes("ambidiestr"));
   const descuento = (tipo === "ap" && !ambidiestro)
     ? (Number(pasivaSimDe(u, "descuentoAPExtra")) || 0) : 0;
-  return Math.max(tipo === "ap" ? 20 : 0, base - descuento);
+  return Math.max(tipo === "ap" ? 20 : 0, base - descuento) * multCosteAturdCarbon(u, reglas);
 }
 
 // ── Modo Carbono: constantes de contrato ──────────────────────────────
@@ -250,8 +257,8 @@ function pasoAlcanceArmaCarbon(arma) {
 }
 
 // Movimiento canon 0.14: AP = AGL + 3; AS = AGL. Derribado: 3/1.
-// Parálisis reduce a la mitad; inmovilizado a 0. Solo cuenta el movimiento
-// de la acción que sigue disponible.
+// Parálisis inmoviliza (0 movimiento); inmovilizado también 0. Solo cuenta
+// el movimiento de la acción que sigue disponible.
 function movimientoBaseCarbon(u, reglas, tipo) {
   tipo = tipo || "ap";
   if (!u || !u.est) return 0;
@@ -262,7 +269,8 @@ function movimientoBaseCarbon(u, reglas, tipo) {
   let base = tipo === "as" ? agl : agl + 3;
   if (u.est.derribado) base = tipo === "as" ? 1 : 3;
   if (u.est.inmovilizado) base = 0;
-  if (tieneEE(u, "paralisis")) base = Math.floor(base / 2);
+  // 0.14 (Parálisis, Core book L9167): inmovilización total.
+  if (tieneEE(u, "paralisis")) return 0;
   // Sprint (spec usuario): 40 AG duplican el movimiento de una acción.
   if (u.est.sprintActivo || u.est.sprint) base *= 2;
   return Math.max(0, base);
@@ -306,10 +314,28 @@ function accionCargaCarbon(u, foe, reglas, log) {
   const alcanza = !u.est.pos || !foe.est.pos
     || distanciaCasillasCarbon(u.est.pos, foe.est.pos) <= alcanceArmaCarbon(arma, u);
   if (!alcanza) return { cargada: true, mov, ataque: null };
+  // 0.14 (Ataque Cargado, Core book L760/940): la carga cuesta 20 AG o, si no
+  // alcanza el AG, consume la AS. Sin pago no hay bonificación de carga.
+  const costeCargaAG = Number(reglas && reglas.cargadoCosteAG) || 0;
+  let cargado = false;
+  let pagoCarga = null;
+  if (costeCargaAG > 0) {
+    if (u.est.ag >= costeCargaAG) {
+      u.est.ag -= costeCargaAG;
+      u.est.stats.agGastado += costeCargaAG;
+      cargado = true;
+      pagoCarga = `Carga (−${costeCargaAG} AG)`;
+    } else if (u.est.acciones && u.est.acciones.as) {
+      u.est.acciones.as = false;
+      cargado = true;
+      pagoCarga = "Carga (AS)";
+    }
+  }
   u.est.acciones.ap = false;
+  if (log && pagoCarga) log.push(`${u.pj.nombre}: ${pagoCarga}`);
   const r = resolverAtaque(u, foe, {
     defensa: "auto", distancia: 0, zona: zonaAtaqueCarbon(u, foe),
-    accion: "carga", cargado: true,
+    accion: "carga", cargado,
     aplicaEE: u.pj.enemigo ? u.pj.aplicaEE : firmaAplicable(u),
   }, reglas, "carga");
   if (log) log.push(...(r.log || []));
@@ -358,7 +384,7 @@ function zonaAtaqueCarbon(atk, def) {
 function ataqueOportunidadCarbon(def, atk, reglas, log) {
   if (!def || !atk || !def.est || !atk.est || def.est.caido || def.est.oportunidadUsada) return null;
   if (!reglas || !reglas.modoCarbon) return null;
-  const coste = reglas.agPorDefensa || 0;
+  const coste = (reglas.agPorDefensa || 0) * multCosteAturdCarbon(def, reglas);
   if (def.est.ag < coste) return null;
   def.est.oportunidadUsada = true;
   if (coste > 0) {
@@ -1371,7 +1397,9 @@ function probUmbrales(poolTEC, opts) {
   const marca = !!opts.marca;
   // 0.14 §6.2: la Marca sobre el defensor rebaja sus umbrales (≥1).
   const defMarcado = !!opts.defMarcado;
-  const ajusteMarca = marca ? (reglas.marcaExtraExitos || 1) : 0;
+  // 0.14: la Marca del atacante no modifica umbrales; solo la Marca sobre el
+  // defensor (`marcaEnDefensor`) los rebaja. Coherente con `resolverAtaque`.
+  const ajusteMarca = (marca && !reglas.marcaEnDefensor) ? (reglas.marcaExtraExitos || 1) : 0;
   const ajusteDefMarca = defMarcado ? (reglas.marcaExtraExitos || 1) : 0;
   const thrAgr = Math.max(1, thrAgrBase + ajusteMarca - ajusteDefMarca);
   const thrCrit = Math.max(1, thrCritBase + ajusteMarca - ajusteDefMarca);
@@ -1688,7 +1716,21 @@ function _refrescarRivalGrupo(foe, reglas) {
   return foe;
 }
 
+// 0.14 (Rabia, Core book L9175): el afectado ataca al enemigo vivo con más PS.
+function objetivoRabiaCarbon(u, foe, reglas) {
+  const vivos = _enemigosVivosDe(u, foe, reglas);
+  if (!vivos.length) return foe;
+  let mejor = vivos[0];
+  for (const e of vivos) {
+    if ((Number(e.est && e.est.ps) || 0) > (Number(mejor.est && mejor.est.ps) || 0)) mejor = e;
+  }
+  return mejor;
+}
+
 function objetivoAtaqueDe(u, foe, reglas) {
+  if (reglas && reglas.modoCarbon && u && tieneEE(u, "rabia")) {
+    return objetivoRabiaCarbon(u, foe, reglas);
+  }
   let elegido = foe;
   if (reglas && Array.isArray(reglas._rivalesGrupo) && reglas._rivalesGrupo.length > 1) {
     const pick = elegirRivalGeometrico(reglas._rivalesGrupo, reglas._rngGrupo);
@@ -2156,7 +2198,18 @@ function aplicarEE(u, id, pot, reglas, log, opts) {
     } else {
       u.est.eeActivos[id] = reglas.eeDuracionCiclos;
       if (id === "aturdimiento") u.est.stats.aturdidos++;
-      if (log) log.push(`${u.pj.nombre} sufre ${ee.nombre} (${reglas.eeDuracionCiclos} ciclo${reglas.eeDuracionCiclos > 1 ? "s" : ""})`);
+      // 0.14 (Parálisis, Core book L9167): inmoviliza y derriba al afectado.
+      // El derribo lo evita la pasiva `inmuneDerribo`.
+      let extraParal = "";
+      if (id === "paralisis" && reglas && reglas.modoCarbon) {
+        u.est.inmovilizado = true;
+        extraParal = " — inmovilizado";
+        if (!(Number(pasivaSimDe(u, "inmuneDerribo")) > 0)) {
+          u.est.derribado = true;
+          extraParal += " y derribado";
+        }
+      }
+      if (log) log.push(`${u.pj.nombre} sufre ${ee.nombre} (${reglas.eeDuracionCiclos} ciclo${reglas.eeDuracionCiclos > 1 ? "s" : ""})${extraParal}`);
     }
     return true;
   }
@@ -2666,7 +2719,9 @@ function opcionesDefensa(def, opts, reglas) {
 }
 
 function elegirDefensa(def, opts, reglas) {
-  if (tieneEE(def, "aturdimiento")) return { modo: "sin", pool: 0 };
+  // 0.14: en Carbono el aturdido puede defenderse pagando el doble de AG
+  // (el coste se aplica en `resolverAtaque`).
+  if (!(reglas && reglas.modoCarbon) && tieneEE(def, "aturdimiento")) return { modo: "sin", pool: 0 };
   // Port PPO: si el PJ Carbono tiene inmunidades suficientes (>=2) o AG baja con inmunidad,
   // deja que la inmunidad absorba el golpe por 0 AG en vez de gastar AG innecesario.
   if (reglas && reglas.modoCarbon && def && def.pj && !def.pj.enemigo
@@ -2683,7 +2738,7 @@ function elegirDefensa(def, opts, reglas) {
 
 function defensaForzada(def, modo, opts, reglas) {
   if (!modo || modo === "sin" || modo === "ninguna" || modo === "pasiva") return { modo: "sin", pool: 0 };
-  if (tieneEE(def, "aturdimiento")) return { modo: "sin", pool: 0, motivo: "aturdido" };
+  if (!(reglas && reglas.modoCarbon) && tieneEE(def, "aturdimiento")) return { modo: "sin", pool: 0, motivo: "aturdido" };
   const alias = { resistir: "rebatir", rebate: "rebatir", "rebatir": "rebatir" }[modo] || modo;
   const op = opcionesDefensa(def, opts, reglas).find(o => o.modo === alias || o.modo === modo);
   return op || { modo: "sin", pool: 0, motivo: "no disponible" };
@@ -3361,8 +3416,10 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
     const hAlas = habilidadDe(def, "alas_doradas");
     // Fix: solo ofrecer Alas Doradas si el defensor puede reaccionar (AG o
     // defensa gratis) y no está aturdido/moribundo.
-    const puedeReacAlas = (reglas.defensaGratisEnTurnoPropio || def.est.ag >= reglas.agPorDefensa)
-      && !tieneEE(def, "aturdimiento") && !(reglas.modoCarbon && def.est.moribundo);
+    const puedeReacAlas = (reglas.defensaGratisEnTurnoPropio
+      || def.est.ag >= reglas.agPorDefensa * multCosteAturdCarbon(def, reglas))
+      && (!tieneEE(def, "aturdimiento") || (reglas && reglas.modoCarbon))
+      && !(reglas.modoCarbon && def.est.moribundo);
     if (hAlas && !def.est.alasBloqueoTurno && puedeReacAlas
       && (def.est.vuelo || def.est.ag < def.d.agMax * 0.7 || opts.area)) {
       candsPre.push(hAlas);
@@ -3505,10 +3562,14 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
     if (_pilotoDef) modoDef = _pilotoDef.elegirDefensa(def, atk, opts, reglas, _pilotoMLDeps());
     if (!modoDef) modoDef = elegirDefensa(def, opts, reglas);
   }
+  // 0.14 (Aturdimiento): en Carbono la defensa sigue permitida pero cuesta el
+  // doble de AG (40). Fuera de Carbono el aturdido no puede reaccionar.
+  const costeDefAG = (reglas.agPorDefensa || 0) * multCosteAturdCarbon(def, reglas);
   if (modoDef.modo !== "sin") {
-    const sinReaccion = tieneEE(def, "aturdimiento") || (reglas.expuestoNoDefiende && def.est.expuesto)
+    const sinReaccion = (!(reglas && reglas.modoCarbon) && tieneEE(def, "aturdimiento"))
+      || (reglas.expuestoNoDefiende && def.est.expuesto)
       || (reglas && reglas.modoCarbon && def.est.moribundo);
-    const puedePagar = reglas.defensaGratisEnTurnoPropio || def.est.ag >= reglas.agPorDefensa;
+    const puedePagar = reglas.defensaGratisEnTurnoPropio || def.est.ag >= costeDefAG;
     if (sinReaccion || !puedePagar) {
       if (!puedePagar && !sinReaccion) log.push(`${def.pj.nombre} sin AG para reaccionar`);
       modoDef = { modo: "sin", pool: 0 };
@@ -3516,8 +3577,8 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
   }
   const esc = def.pj.enemigo ? null : (ESCUDOS.find(e => e.id === def.pj.escudoId) || ESCUDOS[0]);
   if (modoDef.modo !== "sin" && !reglas.defensaGratisEnTurnoPropio && !def.est.buffs.aguanteGratis) {
-    def.est.ag -= reglas.agPorDefensa;
-    def.est.stats.agGastado += reglas.agPorDefensa;
+    def.est.ag -= costeDefAG;
+    def.est.stats.agGastado += costeDefAG;
   }
   const umbralDef = tieneEE(def, "terror") ? reglas.umbralExito + (reglas.terrorUmbralMas || 0) : null;
   def.est.stats.ataquesRecibidos++;
@@ -3534,10 +3595,13 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
   if (coberturaDef) log.push(`${def.pj.nombre} está en cobertura: +1 ventaja defensiva`);
   if (bloqueoDivinoAlas && modoDef.modo !== "sin") {
     modoDef = { modo: "bloquear", pool: Math.max(modoDef.pool || 0, statTECDe(def)) };
-  } else if (bloqueoDivinoAlas && opts.area && !def.est.caido && !tieneEE(def, "aturdimiento") && def.est.ag >= reglas.agPorDefensa) {
+  } else if (bloqueoDivinoAlas && opts.area && !def.est.caido
+    && (!tieneEE(def, "aturdimiento") || (reglas && reglas.modoCarbon))
+    && def.est.ag >= reglas.agPorDefensa * multCosteAturdCarbon(def, reglas)) {
     if (!reglas.defensaGratisEnTurnoPropio && !def.est.buffs.aguanteGratis) {
-      def.est.ag -= reglas.agPorDefensa;
-      def.est.stats.agGastado += reglas.agPorDefensa;
+      const costeAlas = reglas.agPorDefensa * multCosteAturdCarbon(def, reglas);
+      def.est.ag -= costeAlas;
+      def.est.stats.agGastado += costeAlas;
     }
     modoDef = { modo: "bloquear", pool: statTECDe(def) };
   } else if (antiProyectilMEN && !opts.area && modoDef.modo !== "sin") {
@@ -3669,22 +3733,26 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
       }
     }
     const _pilotoContra = _pilotoMLActivo(def, reglas);
-    const _puedeContraBase = reglas.permitirContraataque && !opts.esContraataque && (modoDef.modo === "desviar" || modoDef.modo === "bloquear") && !def.est.caido && !tieneEE(def, "aturdimiento");
+    // 0.14 (Aturdimiento): en Carbono el aturdido puede contraatacar pagando
+    // el doble (80 AG). Fuera de Carbono no puede reaccionar.
+    const _puedeContraBase = reglas.permitirContraataque && !opts.esContraataque && (modoDef.modo === "desviar" || modoDef.modo === "bloquear") && !def.est.caido
+      && (!tieneEE(def, "aturdimiento") || (reglas && reglas.modoCarbon));
+    const costeContra = reglas.costeContraataque * multCosteAturdCarbon(def, reglas);
     let _hacerContra = false;
-    if (_puedeContraBase && _pilotoContra && def.est.ag >= reglas.costeContraataque) {
+    if (_puedeContraBase && _pilotoContra && def.est.ag >= costeContra) {
       const dec = _pilotoContra.elegirContraataque(def, atk, reglas, _pilotoMLDeps());
       _hacerContra = dec != null ? dec : false;
     } else if (_puedeContraBase) {
-      // Port PPO: el PJ Carbono evita contraatacar (-40 AG) si le deja sin AG para defender el siguiente golpe.
+      // Port PPO: el PJ Carbono evita contraatacar si le deja sin AG para defender el siguiente golpe.
       const agMinContra = (reglas.modoCarbon && def && def.pj && !def.pj.enemigo && atk.est.ps > 80)
-        ? (reglas.costeContraataque + (reglas.agPorDefensa || 20))
-        : reglas.costeContraataque;
+        ? (costeContra + (reglas.agPorDefensa || 20) * multCosteAturdCarbon(def, reglas))
+        : costeContra;
       _hacerContra = def.est.ag >= agMinContra;
     }
     if (_hacerContra) {
-      def.est.ag -= reglas.costeContraataque;
-      def.est.stats.agGastado += reglas.costeContraataque;
-      log.push(`${def.pj.nombre} contraataca (−${reglas.costeContraataque} AG)`);
+      def.est.ag -= costeContra;
+      def.est.stats.agGastado += costeContra;
+      log.push(`${def.pj.nombre} contraataca (−${costeContra} AG)`);
       res.contraataque = resolverAtaque(def, atk, { defensa: "auto", esContraataque: true, aplicaEE: def.pj.enemigo ? def.pj.aplicaEE : firmaAplicable(def) }, reglas, turno);
       log.push(...(res.contraataque.log || []));
     }
@@ -3741,7 +3809,9 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
   const thrBas = reglas.exitosBasico;
   let thrAgr = espalda ? reglas.exitosAgravadoEspalda : reglas.exitosAgravado;
   let thrCrit = espalda ? reglas.exitosCriticoEspalda : reglas.exitosCritico;
-  if (tieneEE(atk, "marca")) { thrAgr += reglas.marcaExtraExitos; thrCrit += reglas.marcaExtraExitos; }
+  // 0.14 (Marca, Core book L9168): con `marcaEnDefensor`, la Marca solo rebaja
+  // los umbrales del defensor marcado; el atacante marcado no obtiene nada.
+  if (!reglas.marcaEnDefensor && tieneEE(atk, "marca")) { thrAgr += reglas.marcaExtraExitos; thrCrit += reglas.marcaExtraExitos; }
   // 0.14 §6.2: la Marca sobre el DEFENSOR rebaja sus umbrales de Agravado y
   // Crítico (nunca por debajo de 1). Solo con `reglas.marcaEnDefensor`.
   const marcaDefensor = !!(reglas.marcaEnDefensor && tieneEE(def, "marca"));
@@ -3773,6 +3843,15 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
     valores[0] += atk.est.buffs.tentacionTurno.bas || 0;
     valores[1] += atk.est.buffs.tentacionTurno.agr || 0;
   }
+  // Tsunami (Aberrante): los ataques desarmados/Tentáculos ganan +10 Bas y
+  // +30 Agr hasta el final del combate.
+  if (carbonAtk && atk.est.buffs && atk.est.buffs.tsunamiDesarmado) {
+    const armaTs = atk.pj && !atk.pj.enemigo ? armaDePJ(atk.pj) : null;
+    if ((!armaTs || armaTs.id === "desarmado") && (!opts.perfil || opts.perfilArma)) {
+      valores[0] += atk.est.buffs.tsunamiDesarmado.bas || 0;
+      valores[1] += atk.est.buffs.tsunamiDesarmado.agr || 0;
+    }
+  }
   // Fix 11: Anacronismo consume hasta 3 puntos del contador de iniciativa y
   // convierte cada uno en +10 Bas / +15 Agr en este ataque.
   if (atk.est.buffs.anacronismo) {
@@ -3790,7 +3869,8 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
   }
   // Bloqueo sin daño básico (spec usuario): el bloqueo elimina el tramo
   // Básico del golpe; solo Agravado/Crítico atraviesan el bloqueo.
-  const bloqueoSinBasico = !!(reglas && reglas.modoCarbon && modoDef.modo === "bloquear");
+  const bloqueoSinBasico = !!(reglas && reglas.modoCarbon && (modoDef.modo === "bloquear"
+    || (modoDef.modo === "esquivar" && tiroDef.exitos > 0 && !!habilidadDe(def, "celeridad_imposible"))));
   if (bloqueoSinBasico && !pasaAgr) {
     if (pasaBas) log.push(`Bloqueo de ${def.pj.nombre}: anula el daño básico`);
     pasaBas = false;
@@ -3847,6 +3927,7 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
         dano: imb.danoExtra || 0,
         tipo: imb.tipo || tipo,
         ignoraEscudo: !!imb.ignoraEscudo,
+        golpeDelJuicio: !!imb.golpeDelJuicio,
       };
       delete atk.est.buffs.imbuir;
     }
@@ -3944,6 +4025,11 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
     log.push(`Imbuido: +${rider.dano} ${rider.tipo} al impactar`);
   }
   if (r.aAG + r.aPS > 0) {
+    // Golpe Sobrecarga (Classes 0.14 L141): cada impacto eléctrico suma 1
+    // carga de Sobrecarga (máx. 6) para el siguiente Golpe Sobrecarga.
+    if (reglas && reglas.modoCarbon && tipo === "electrico" && habilidadDe(atk, "golpe_sobrecarga")) {
+      atk.est.cargasSobrecarga = Math.min(6, (atk.est.cargasSobrecarga || 0) + 1);
+    }
     if (psicopompo) {
       aplicarEE(def, "debilidad", 1, reglas, log, { ignoraInmunidad: true });
     }
@@ -3966,7 +4052,11 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
     // Golpe del Juicio: +1 contador de iniciativa al dañar y +20 arcano si iniciativa rival es menor.
     if (carbonAtk && riderImbuir && riderImbuir.golpeDelJuicio) {
       atk.est.contadorIniciativa = (atk.est.contadorIniciativa || 0) + 1;
-      if ((def.est.contadorIniciativa || 0) < (atk.est.contadorIniciativa || 0)) {
+      const iniAtkGJ = atk.est.iniciativaActual != null
+        ? atk.est.iniciativaActual : (atk.est.contadorIniciativa || 0);
+      const iniDefGJ = def.est.iniciativaActual != null
+        ? def.est.iniciativaActual : (def.est.contadorIniciativa || 0);
+      if (iniDefGJ < iniAtkGJ) {
         const extraGJ = danoDirecto(atk, def, 20, "arcano", reglas, log, { sinHerida: true });
         res.aAG += extraGJ.aAG; res.aPS += extraGJ.aPS;
         log.push("Golpe del Juicio: +1 iniciativa y +20 arcano (iniciativa rival inferior)");
@@ -4459,6 +4549,12 @@ function inicioTurno(u, reglas, log, ciclo) {
         if (!prorrogado) {
           delete u.est.eeActivos[id];
           if (u.est.eeProrrogados) delete u.est.eeProrrogados[id];
+          // 0.14 (Parálisis): al expirar se libera la inmovilización, salvo que
+          // siga agarrado o atrapado.
+          if (id === "paralisis" && reglas && reglas.modoCarbon
+            && !u.est.agarrado && !(u.est.atrapadoTurnos > 0)) {
+            u.est.inmovilizado = false;
+          }
           log.push(`${u.pj.nombre} se recupera de ${nombreEE(u, id)}`);
         }
       }
@@ -4553,6 +4649,20 @@ function pagarAccionHabilidad(u, h, preferAP, reglas) {
   const c = (h && h.coste) || {};
   const acc = u.est.acciones;
   if (!acc) return null;
+
+  // Classes 0.14: Reloj de Bolsillo puede lanzarse con 1 AP (1 reloj) o con
+  // 2 AP (2 relojes). Equinoccio exige SIEMPRE AP + AS (sin alternativa).
+  if (reglas && reglas.modoCarbon && h) {
+    if (h.id === "reloj_de_bolsillo") {
+      if (acc.ap && acc.apExtra) { acc.ap = false; acc.apExtra = false; return "2AP"; }
+      if (acc.ap) { acc.ap = false; return "AP"; }
+      return null;
+    }
+    if (h.id === "equinoccio") {
+      if (acc.ap && acc.as) { acc.ap = false; acc.as = false; return "AP+AS"; }
+      return null;
+    }
+  }
 
   // Cualquier ataque de arma 30/45/60 es alternativa AP/AS aunque los datos
   // declaren `alternativa:false`; el resto de costes conserva su contrato.
@@ -4932,10 +5042,10 @@ function usarBuff(u, h, logOrReglas, arg3, arg4) {
         } else if (reglas && reglas.modoCarbon) {
           const rRayo = resolverAtaque(u, objFT, {
             defensa: "auto", tipoDano: rayo.tipoDano || "electrico",
-            perfil: [40, 60, 20],
-            aplicaEE: "aturdimiento", eePot: rayo.aturd || 2,
+            perfil: [60, 30, 20],
+            aplicaEE: "aturdimiento", eePot: 1,
             ignoraInmunidad: true, noReacciones: true, esReaccion: true,
-          }, reglas, "activacion:" + h.id);
+          }, reglas, "forma_tormenta:rayo");
           log.push(...(rRayo.log || []));
         } else {
           log.push(`${h.nombre}: rayo de activación sobre ${objFT.pj.nombre} (${objFT.est.eeContadores.aturdimiento} contadores; perfil de daño TODO, no se aplica)`);
@@ -5006,7 +5116,8 @@ function aplicarEfectosDeclarativos(u, foe, h, reglas, log) {
     if (reglas && reglas.modoCarbon) u.est.buffs.fijarObjetivo = true;
     log.push(`${h.nombre}: el siguiente ataque ignora escudos, distancia y desventajas`);
   }
-  if (h.sim && h.sim.escudo != null) {
+  // Tsunami (Aberrante): no concede escudo; su defensa es la absorción de EE.
+  if (h.sim && h.sim.escudo != null && h.id !== "tsunami") {
     const esc = (typeof h.sim.escudo === "number" ? h.sim.escudo : 40) * multMatriz;
     const antesEsc = u.est.escudoTemp || 0;
     u.est.escudoTemp = Math.min(u.d.psMax, antesEsc + esc);
@@ -5093,6 +5204,13 @@ function aplicarEfectosDeclarativos(u, foe, h, reglas, log) {
     const gane = Number(h.sim.almas) || 0;
     const antesAlmas = u.est.almas || 0;
     u.est.almas = Math.min(tope, antesAlmas + gane);
+    const exceso = (antesAlmas + gane) - u.est.almas;
+    if (exceso > 0 && reglas && reglas.modoCarbon && habilidadDe(u, "empacadora") && (u.est.rc || 0) >= 1) {
+      const nBalas = Math.min(exceso, u.est.rc);
+      u.est.rc -= nBalas;
+      u.est.balasHeno = (u.est.balasHeno || 0) + nBalas;
+      log.push(`Empacadora: ${nBalas} Alma(s) excedente(s) → ${nBalas} bala(s) de heno (${nBalas} RC)`);
+    }
     log.push(`${h.nombre}: +${u.est.almas - antesAlmas} Alma(s) Brotada(s) (${u.est.almas}/${tope})`);
   }
   // Fix 11: hooks de utilidad del Cronomante (iniciativa, prórroga, acciones).
@@ -5245,6 +5363,10 @@ function usarUtilidadHabilidad(u, foe, h, reglas, log) {
     accionPagada = pagarAccionHabilidad(u, h, false, reglas);
   }
   if (!accionPagada) return false;
+  // Tsunami cuenta las cargas de EE de todas las criaturas antes de limpiar
+  // las propias (limpiaEEPropia: "todas").
+  let cargasTsunami = 0;
+  if (esCarbonUtil && h.id === "tsunami") cargasTsunami = _cargasEETotales(u, foe, reglas);
   // Fix 3c: Tentación Oscura quema los escudos propios ANTES de pagar RC.
   // Así Halo (que concede inmunidad al gastar RC) se resuelve después de la
   // quema y el escudo/inmunidad ganado no se consume en la propia Tentación.
@@ -5264,16 +5386,29 @@ function usarUtilidadHabilidad(u, foe, h, reglas, log) {
     danoDirecto(u, foe, h.danoVerdadero, h.tipoDano || "arcano", reglas, log, { directoPS: true });
   }
   // Día del Juicio: los espectros consumen Semillas de Alma para dañar.
-  if (h.sim && h.sim.danoVerdaderoPorAlma && (u.est.almas || 0) > 0) {
-    const almas = Math.min(3, u.est.almas);
-    u.est.almas -= almas;
+  if (h.sim && h.sim.danoVerdaderoPorAlma && ((u.est.almas || 0) > 0 || (u.est.balasHeno || 0) >= 2)) {
+    let almas = Math.min(3, u.est.almas || 0);
+    if (almas < 3) {
+      const almasBalas = _gastarBalasHeno(u, 3 - almas);
+      if (almasBalas > 0) {
+        almas += almasBalas;
+        log.push(`Empacadora: balas de heno → ${almasBalas} Alma(s) extra`);
+      }
+    }
+    u.est.almas = Math.max(0, (u.est.almas || 0) - Math.min(almas, u.est.almas || 0));
     const extra = almas * Number(h.sim.danoVerdaderoPorAlma);
     danoDirecto(u, foe, extra, h.tipoDano || "quimico", reglas, log, { directoPS: true });
     log.push(`${h.nombre}: ${almas} alma(s) consumida(s) → ${extra} daño verdadero extra`);
   }
 
+  // Equinoccio (Classes 0.14 L651): el objetivo elimina la Parálisis.
+  if (esCarbonUtil && h.id === "equinoccio" && foe && foe.est) {
+    delete foe.est.eeActivos.paralisis;
+    if (foe.est.eeContadores) foe.est.eeContadores.paralisis = 0;
+    log.push(`Equinoccio: ${foe.pj.nombre} elimina la Parálisis`);
+  }
   const eeDeclarada = (h.ee && h.ee.id) || h.aplicaEE || null;
-  if (eeDeclarada && normalizarEE(eeDeclarada) !== "invocacion" && h.id !== "via_crucis") {
+  if (eeDeclarada && normalizarEE(eeDeclarada) !== "invocacion" && h.id !== "via_crucis" && h.id !== "equinoccio") {
     const norm = normalizarEE(eeDeclarada);
     const yaEnEes = Array.isArray(h.ees)
       && h.ees.some(e => e && normalizarEE(e.id) === norm);
@@ -5323,7 +5458,17 @@ function usarUtilidadHabilidad(u, foe, h, reglas, log) {
   // Efectos específicos de las 15 habilidades activas Carbono y utilidades únicas
   if (esCarbonUtil) {
     const esAP = accionPagada === "AP" || accionPagada === "AP+AS" || accionPagada === "2AP";
-    if (h.id === "apoptosis") {
+    if (h.id === "tsunami") {
+      const curasTsunami = Math.max(1, Math.min(3, Math.floor(cargasTsunami / 6))) * 60;
+      curarPS(u, curasTsunami, log, "Tsunami");
+      u.est.buffs.tsunamiDesarmado = { bas: 10, agr: 30 };
+      log.push(`Tsunami: ${cargasTsunami} carga(s) de EE absorbidas → ${curasTsunami} PS y +10 Bas / +30 Agr desarmado`);
+    } else if (h.id === "empacadora") {
+      const almasConv = Math.min(2, u.est.almas || 0);
+      if (almasConv > 0) u.est.almas -= almasConv;
+      u.est.balasHeno = (u.est.balasHeno || 0) + 2;
+      log.push(`Empacadora: ${almasConv} Alma(s) → ${u.est.balasHeno} bala(s) de heno disponibles`);
+    } else if (h.id === "apoptosis") {
       const poolApo = esAP ? statTECDe(u) : poolASCarbon(statTECDe(u), reglas);
       const tApo = tirar(poolApo, {}, reglas);
       const ex = Math.max(1, tApo.exitos || 0);
@@ -5530,6 +5675,34 @@ function usarUtilidadHabilidad(u, foe, h, reglas, log) {
   return true;
 }
 
+// Cargas totales de EE de todas las criaturas vivas (Tsunami): 6 por EE activa
+// más los contadores acumulados.
+function _cargasEETotales(u, foe, reglas) {
+  let total = 0;
+  const unidades = [];
+  for (const e of _enemigosVivosDe(u, foe, reglas)) unidades.push(e);
+  for (const a of _aliadosVivosDe(u, reglas, true)) {
+    if (unidades.indexOf(a) < 0) unidades.push(a);
+  }
+  for (const x of unidades) {
+    if (!x || !x.est) continue;
+    total += Object.keys(x.est.eeActivos || {}).length * 6;
+    const cont = x.est.eeContadores || {};
+    for (const k of Object.keys(cont)) total += Number(cont[k]) || 0;
+  }
+  return total;
+}
+
+// Empacadora: gasta balas de heno como almas (2→1, 3→2, 4→3; 1 de arancel).
+function _gastarBalasHeno(u, faltan) {
+  const disp = u.est.balasHeno || 0;
+  if (!(faltan > 0) || disp < 2) return 0;
+  const n = Math.min(disp, faltan + 1);
+  if (n < 2) return 0;
+  u.est.balasHeno = disp - n;
+  return n - 1;
+}
+
 function ejecutarAtaqueHabilidad(u, foe, h, reglas, log, opts) {
   opts = opts || {};
   if (!h || !h.dano || foe.est.caido) return null;
@@ -5576,12 +5749,15 @@ function ejecutarAtaqueHabilidad(u, foe, h, reglas, log, opts) {
   let formaEtereaRC = 1;
   if (carbonH) {
     if (h.id === "golpe_brutal") {
-      if (u.est.rc >= _rcEfectivoCarbon(u, 6) && (foe.est.ps <= 320 || (foe.est.expuesto && foe.est.ps <= 380))) {
+      // Classes 0.14 L392-394: 6 RC ejecuta (<200 PS), 5 RC Herida 3,
+      // 4 RC daño verdadero vs Expuesto, 3 RC base (sin Herida).
+      const rcDispGB = Math.max(u.est.rc || 0, Number(opts.rcExtra) || 0);
+      if (foe.est.ps < 200 && rcDispGB >= _rcEfectivoCarbon(u, 6)) {
         golpeBrutalTier = 6; costeFinal = _rcEfectivoCarbon(u, 6);
-      } else if (u.est.rc >= _rcEfectivoCarbon(u, 4) && foe.est.expuesto) {
-        golpeBrutalTier = 4; costeFinal = _rcEfectivoCarbon(u, 4);
-      } else if (u.est.rc >= _rcEfectivoCarbon(u, 5)) {
+      } else if (rcDispGB >= _rcEfectivoCarbon(u, 5)) {
         golpeBrutalTier = 5; costeFinal = _rcEfectivoCarbon(u, 5);
+      } else if (foe.est.expuesto && rcDispGB >= _rcEfectivoCarbon(u, 4)) {
+        golpeBrutalTier = 4; costeFinal = _rcEfectivoCarbon(u, 4);
       } else {
         golpeBrutalTier = 3; costeFinal = _rcEfectivoCarbon(u, 3);
       }
@@ -5631,10 +5807,17 @@ function ejecutarAtaqueHabilidad(u, foe, h, reglas, log, opts) {
   // Aqueronte: consume hasta 3 Semillas de Alma por daño básico extra.
   let bonoAlmas = 0;
   if (reglas && reglas.modoCarbon && h.sim && h.sim.consumeAlmasBono) {
-    const almas = Math.min(3, u.est.almas || 0);
+    let almas = Math.min(3, u.est.almas || 0);
+    if (almas < 3) {
+      const almasBalas = _gastarBalasHeno(u, 3 - almas);
+      if (almasBalas > 0) {
+        almas += almasBalas;
+        log.push(`Empacadora: balas de heno → ${almasBalas} Alma(s) extra`);
+      }
+    }
     if (almas > 0) {
       bonoAlmas = almas * Number(h.sim.consumeAlmasBono);
-      u.est.almas -= almas;
+      u.est.almas = Math.max(0, (u.est.almas || 0) - Math.min(almas, u.est.almas || 0));
       log.push(`${h.nombre}: ${almas} alma(s) consumida(s) → +${bonoAlmas} daño`);
     }
   }
@@ -5737,12 +5920,16 @@ function ejecutarAtaqueHabilidad(u, foe, h, reglas, log, opts) {
     }
     // ── Cazador ──
     else if (h.id === "impacto_decisivo") {
-      const cargasMarca = (foe.est.eeContadores.marca || 0) + (tieneEE(foe, "marca") ? 3 : 0);
-      perfilMod[2] += 20 * cargasMarca;
+      const cMarca = tieneEE(foe, "marca") ? 6 : ((foe.est.eeContadores && foe.est.eeContadores.marca) || 0);
+      if (cMarca > 0) perfilMod[2] += cMarca * 20;
       aplicaEE = "marca"; eePot = 1;
       critExtraAlActivarMarca = true;
     } else if (h.id === "infierno_balistico") {
       aplicaEE = "marca"; eePot = 3;
+    } else if (h.id === "ataque_penetrante") {
+      // Classes 0.14 L474-478: solo explota una Marca existente para ignorar
+      // RS/escudos; el ataque NO aplica Marca por sí mismo.
+      aplicaEE = null; eePot = 0;
     }
     // ── Guardián ──
     else if (h.id === "esquirla_luminosa") {
@@ -5756,10 +5943,67 @@ function ejecutarAtaqueHabilidad(u, foe, h, reglas, log, opts) {
     }
     // ── Destructor ──
     else if (h.id === "golpe_brutal") {
-      if (golpeBrutalTier === 4) { directoPSAtk = true; }
-      else if (golpeBrutalTier === 5) { aplicaEE = "herida"; eePot = 3; }
+      if (golpeBrutalTier === 6) {
+        directoPSAtk = true;
+        perfilMod[0] = Math.max(perfilMod[0], 200);
+        aplicaEE = null; eePot = 0;
+      } else if (golpeBrutalTier === 5) {
+        aplicaEE = "herida"; eePot = 3;
+      } else if (golpeBrutalTier === 4) {
+        directoPSAtk = true;
+        aplicaEE = null; eePot = 0;
+      } else {
+        // 3 RC: la Herida 3 solo aparece al potenciar a >= 5 RC.
+        aplicaEE = null; eePot = 0;
+      }
     } else if (h.id === "arremetida_imparable") {
       danoEnDefensa = perfilMod[0] || 30;
+    }
+    // ── Chamán ──
+    else if (h.id === "aullido_profano") {
+      const aliadosAull = _aliadosVivosDe(u, reglas, true);
+      const grupoAliAull = (reglas && reglas._aliadosGrupo) || [];
+      const hayAliadoAull = aliadosAull.some(a => a && a !== u)
+        || _aliadosVivosDe(u, reglas, false).length > 0
+        || grupoAliAull.some(a => a && a !== u && !(a.est && a.est.caido));
+      const hayFracturaAull = tieneEE(foe, "fractura")
+        || ((foe.est.eeContadores && foe.est.eeContadores.fractura) || 0) > 0;
+      if (hayFracturaAull && hayAliadoAull) {
+        perfilMod[0] += 40;
+        aplicaEE = null; eePot = 0;
+      }
+    } else if (h.id === "mutilacion_del_alma") {
+      if (u.est.familiarActivo) eePot = (eePot || 1) + 2;
+    } else if (h.id === "golpe_sobrecarga") {
+      // Classes 0.14 L141: cada carga acumulada da +20 Agr y +1 Aturdimiento
+      // al lanzar; el contador se consume en el golpe.
+      const cargasGS = u.est.cargasSobrecarga || 0;
+      if (cargasGS > 0) {
+        perfilMod[1] += 20 * cargasGS;
+        eePot = (eePot || 1) + cargasGS;
+        u.est.cargasSobrecarga = 0;
+        log.push(`Golpe Sobrecarga: consume ${cargasGS} carga(s) (+${20 * cargasGS} Agr, +${cargasGS} Aturdimiento)`);
+      }
+    }
+    // ── Aberrante ──
+    else if (h.id === "garras_extensibles") {
+      const armaGar = u.pj && !u.pj.enemigo ? armaDePJ(u.pj) : null;
+      if (pasivaSimDe(u, "usaCONenTEC") > 0
+        || (armaGar && armaGar.id === "desarmado" && pasivaSimDe(u, "desarmadoQuimicoCON") > 0)) {
+        tipo = "quimico";
+      }
+    } else if (h.id === "aberrante_ii_7") {
+      aplicaEE = null; eePot = 0;
+      u.est.buffs.bonoEEPot = (u.est.buffs.bonoEEPot || 0) + 1;
+    } else if (h.id === "cosecha_en_movimiento") {
+      // Hereda el perfil y tipo del arma equipada del Segador.
+      if (u.pj && !u.pj.enemigo) {
+        const vaCos = valoresArma(u.pj, reglas);
+        perfilMod[0] = vaCos.valores[0];
+        perfilMod[1] = vaCos.valores[1];
+        perfilMod[2] = vaCos.valores[2];
+        if (vaCos.arma && vaCos.arma.tipo) tipo = vaCos.arma.tipo;
+      }
     }
     // ── Futurista ──
     else if (h.id === "piezas_de_armadura") {
@@ -5791,7 +6035,12 @@ function ejecutarAtaqueHabilidad(u, foe, h, reglas, log, opts) {
     perfil: perfilMod,
     aplicaEE: aplicaEE,
     eePot: eePot,
-    area: esAreaHabilidad(h), multVsEE: h.multVsEE || null,
+    area: h.id === "tag"
+      ? false
+      : (h.id === "cosecha_en_movimiento"
+        ? _enemigosVivosDe(u, foe, reglas).length > 1
+        : esAreaHabilidad(h)),
+    multVsEE: h.multVsEE || null,
     limpiaEE: ef.limpiaEE || h.limpiaEE || null,
     destruyeInmunidad: !!(h.sim && h.sim.destruyeInmunidad),
     destruyeInmunidadN: h.id === "arremetida_imparable" ? arremetidaRC : 1,
@@ -5865,7 +6114,9 @@ function ejecutarAtaqueHabilidad(u, foe, h, reglas, log, opts) {
     const rsZ = resolverZonalCarbon(u, enemigosArea, optsAtaque, reglas, opts.turno || h.id);
     r = rsZ[0] || null;
   } else if (carbonH && optsAtaque.area && enemigosArea.length > 1) {
-    const rsA = resolverAtaqueArea(u, enemigosArea, Object.assign({}, optsAtaque, { formaArea: formaAreaHabilidad(h, u) }), reglas, opts.turno || h.id);
+    const rsA = resolverAtaqueArea(u, enemigosArea, Object.assign({}, optsAtaque, {
+      formaArea: h.id === "cosecha_en_movimiento" ? "circular" : formaAreaHabilidad(h, u),
+    }), reglas, opts.turno || h.id);
     r = rsA[0] || null;
     for (let ai = 1; ai < rsA.length; ai++) log.push(...(rsA[ai].log || []));
   } else {
@@ -6389,6 +6640,22 @@ function turnoCarbonAcciones(u, foe, reglas, log, ciclo, idx) {
   if (!foe.est.caido) faseMovimientoCarbon(u, foe, reglas, log);
   if (bloqueado()) return false;
 
+  // 0.14 (Rabia, Core book L9175 + ruling): el afectado solo puede atacar
+  // (AP + AS) al enemigo vivo con más PS. Se bloquean las habilidades
+  // activas; pasivas y triggers reactivos siguen operativos.
+  if (reglas && reglas.modoCarbon && tieneEE(u, "rabia")) {
+    const objetivoR = objetivoRabiaCarbon(u, foe, reglas);
+    if (!objetivoR || objetivoR.est.caido) return false;
+    let atacadoR = false;
+    if (u.est.acciones.ap) {
+      atacadoR = !!ataqueNormalGenerico(u, objetivoR, reglas, log, ciclo, idx, "rabia", "ap") || atacadoR;
+    }
+    if (u.est.acciones.as && !bloqueado() && !objetivoR.est.caido) {
+      atacadoR = !!ataqueNormalGenerico(u, objetivoR, reglas, log, ciclo, idx, "rabia-as", "as") || atacadoR;
+    }
+    return atacadoR;
+  }
+
   // 1. Utilidades antes de atacar: primero los imbuidos/instantáneos de 0
   // acciones (Filo Mortuorio, Fijar Objetivo, Golpe Devastador...) y después
   // UNA utilidad que sí consuma acción (sembrado, bendición...).
@@ -6556,7 +6823,9 @@ function turnoCarbonAcciones(u, foe, reglas, log, ciclo, idx) {
 
   foe = _refrescarRivalGrupo(foe, reglas);
   // 5. Acciones compradas con AG (hasta maxAA): primero AP 60 (o 20 con Flujo 5º golpe), luego AS 20.
-  const costeAP = (u.est.buffs && u.est.buffs.descuentoFlujoAP) ? u.est.buffs.descuentoFlujoAP : costeAACarbon(u, reglas, "ap");
+  const costeAP = (u.est.buffs && u.est.buffs.descuentoFlujoAP)
+    ? u.est.buffs.descuentoFlujoAP * multCosteAturdCarbon(u, reglas)
+    : costeAACarbon(u, reglas, "ap");
   const costeDef = reglas.agPorDefensa || 20;
   const preferirAAAP = (foe.est.expuesto || foe.est.ag <= 0 || foe.est.ps <= 90)
     ? (u.est.ag >= costeAP + Math.round(u.d.recup * 0.5))
@@ -6665,7 +6934,7 @@ function turnoHabilidades(u, foe, reglas, log, ciclo, idx) {
   }
 
   // Refuerzo de estado (1 RC = N cargas) antes de atacar.
-  if (!u.est.refuerzoEstado && !tieneEE(foe, "aturdimiento")) {
+  if (!tieneEE(u, "rabia") && !u.est.refuerzoEstado && !tieneEE(foe, "aturdimiento")) {
     for (const h of habs) {
       if (!h.refuerzoEstadoPorRC) continue;
       if (!puedeGastarRC(u, 1, reserva)) break;
@@ -6676,6 +6945,8 @@ function turnoHabilidades(u, foe, reglas, log, ciclo, idx) {
 
   // Buffs declarados por datos.
   for (const h of habs) {
+    // 0.14 (Rabia): las habilidades activas de buff quedan bloqueadas.
+    if (tieneEE(u, "rabia")) break;
     if (!h.sim || !h.sim.buff) continue;
     if (!puedeGastarRC(u, rcDeCoste(h), reserva)) continue;
     if (h.sim.buff === "imbuidoElectrico") {

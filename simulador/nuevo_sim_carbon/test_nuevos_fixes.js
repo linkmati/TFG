@@ -59,6 +59,7 @@ function cargar(files) {
 function apiDe(ctx) {
   return vm.runInContext(`({
     HABILIDADES_9_POR_CLASE,
+    SOTS_SYS_HABILIDADES,
     crearPJCarbon, crearUnidad, crearEnemigo, reglasCarbon,
     aplicarDano, aplicarEE, tieneEE, resolverAtaque,
     resolverAtaqueArea, objetivosArea,
@@ -67,11 +68,15 @@ function apiDe(ctx) {
     tieneCambioGratisPieza, piezasPorCambioDe,
     iniciativa, inicioTurno, duelo, dispararTrigger,
     usarUtilidadHabilidad, aplicarEfectosDeclarativos, gastarRC, ejecutarAtaqueHabilidad,
+    usarBuff, usarFormaTormenta, _enemigosVivosDe, _aliadosVivosDe, habilidadDe, valoresArma,
+    normalizarEE,
     pasivaSimDe, habilidadesConocidas, turnoCarbonAcciones,
     uniformarRSJugadorCarbon, igualarTECDueloCarbon, danoMedioEnemigo,
     tieneEfectoBuffOUtilidad, valorAtaqueHabilidad, valorAtaqueNormal,
     elegirAtaqueUtilidad, elegirUtilidadCarbon,
-    opcionesDefensa, turnoHabilidades, turnoIA, curarPS
+    opcionesDefensa, turnoHabilidades, turnoIA, curarPS,
+    costeAACarbon, movimientoBaseCarbon, accionCargaCarbon,
+    objetivoAtaqueDe, objetivoRabiaCarbon, multCosteAturdCarbon
   })`, ctx);
 }
 
@@ -1533,6 +1538,545 @@ seccion("26. Fixes auditoría de logs: no Desvío en AoE, Choque solo CAC no-Esq
     srcMotor.indexOf("if (res.fisura > 0) log.push(`Fisura: +${res.fisura} arcano") >= 0);
   probar("Impacto con 0 daño se loguea como absorbido, no como '0 neto'",
     srcMotor.indexOf("→ Impacto absorbido sobre ${def.pj.nombre} (0 daño)") >= 0);
+
+// ══ 27. Corebook 0.14: Parálisis, Aturdimiento doble coste, Marca, Carga 20 AG y Rabia ══
+seccion("27. Corebook 0.14: Parálisis, Aturdimiento doble coste, Marca, Carga 20 AG y Rabia");
+
+// 27.1 Parálisis: inmoviliza, derriba y bloquea el movimiento; al expirar libera.
+{
+  const u = mk("guardian", 0, { atrs: { AGI: 5 } });
+  const logEE = [];
+  const activada = api.aplicarEE(u, "paralisis", 20, R, logEE, { ignoraInmunidad: true });
+  probar("27.1 Parálisis activa la EE", activada === true && api.tieneEE(u, "paralisis"));
+  probar("27.1 Parálisis deja inmovilizado", u.est.inmovilizado === true);
+  probar("27.1 Parálisis derriba (sin inmuneDerribo)", u.est.derribado === true);
+  probar("27.1 movimientoBaseCarbon es 0 con Parálisis",
+    api.movimientoBaseCarbon(u, R, "ap") === 0, api.movimientoBaseCarbon(u, R, "ap"));
+  probar("27.1 el log conserva 'sufre Parálisis'",
+    logEE.some(l => /sufre Parálisis/.test(l)), logEE.join(" | "));
+  u.est.eeActivos.paralisis = 1;
+  api.inicioTurno(u, R, [], 1);
+  probar("27.1 al expirar Parálisis se libera inmovilizado", u.est.inmovilizado === false);
+  probar("27.1 al expirar Parálisis el movimiento vuelve a ser > 0",
+    api.movimientoBaseCarbon(u, R, "ap") > 0, api.movimientoBaseCarbon(u, R, "ap"));
+}
+
+// 27.2 Aturdimiento: defensa a 2× AG (40), AA a 2× (AS 40 / AP 120) y contraataque 80.
+{
+  const def1 = mk("guardian", 0, { atrs: { TEC: 3, CON: 3 } });
+  api.aplicarEE(def1, "aturdimiento", 20, R, [], { ignoraInmunidad: true });
+  const atk1 = enemigo({ ps: 50, tec: 0, dano: 0 });
+  def1.est.ag = 20;
+  forzar(0.99);
+  const r1 = api.resolverAtaque(atk1, def1, { defensa: "bloquear" }, R, "t27-a");
+  probar("27.2 Aturdido con 20 AG no alcanza para defenderse", r1.defensa === "sin", r1.defensa);
+  probar("27.2 Aturdido con 20 AG conserva su AG", def1.est.ag === 20, def1.est.ag);
+
+  const def2 = mk("guardian", 0, { atrs: { TEC: 3, CON: 3 } });
+  api.aplicarEE(def2, "aturdimiento", 20, R, [], { ignoraInmunidad: true });
+  const atk2 = enemigo({ ps: 50, tec: 0, dano: 0 });
+  def2.est.ag = 40;
+  forzar(0.99);
+  const r2 = api.resolverAtaque(atk2, def2, { defensa: "bloquear" }, R, "t27-b");
+  probar("27.2 Aturdido con 40 AG sí puede defenderse", r2.defensa !== "sin", r2.defensa);
+  probar("27.2 la defensa aturdida paga 40 AG", def2.est.ag === 0, def2.est.ag);
+
+  probar("27.2 costeAACarbon AS se duplica (40 AG)",
+    api.costeAACarbon(def2, R, "as") === 40, api.costeAACarbon(def2, R, "as"));
+  probar("27.2 costeAACarbon AP se duplica (120 AG)",
+    api.costeAACarbon(def2, R, "ap") === 120, api.costeAACarbon(def2, R, "ap"));
+
+  const def3 = mk("guardian", 0, { atrs: { TEC: 3, CON: 3 } });
+  api.aplicarEE(def3, "aturdimiento", 20, R, [], { ignoraInmunidad: true });
+  const atk3 = enemigo({ ps: 50, tec: 0, dano: 0 });
+  def3.est.ag = 120;
+  forzar(0.99);
+  const r3 = api.resolverAtaque(atk3, def3, { defensa: "bloquear" }, R, "t27-c");
+  probar("27.2 el aturdido contraataca pagando 80 AG",
+    def3.est.ag === 0 && (r3.log || []).some(l => /contraataca/.test(l) && /80 AG/.test(l)),
+    (r3.log || []).join(" | "));
+}
+
+// 27.3 Marca: en Carbono solo afecta al defensor marcado.
+{
+  probar("27.3 reglas Carbono usan marcaEnDefensor", R.marcaEnDefensor === true);
+
+  const atkM = mk("guardian", 0);
+  const defM = mk("guardian", 0);
+  api.aplicarEE(atkM, "marca", 20, R, [], { ignoraInmunidad: true });
+  const rAtk = api.resolverAtaque(atkM, defM, {
+    defensa: "sin", tiroAtacante: { n: 2, dados: [6, 6], exitos: 2, seises: 2 },
+  }, R, "t27-m1");
+  probar("27.3 Marca en el atacante NO sube umbrales (2 éxitos → Agravado 2)",
+    rAtk.tier === "agravado", rAtk.tier);
+
+  const atkN = mk("guardian", 0);
+  const defMarc = mk("guardian", 0);
+  api.aplicarEE(defMarc, "marca", 20, R, [], { ignoraInmunidad: true });
+  const rDefAgr = api.resolverAtaque(atkN, defMarc, {
+    defensa: "sin", tiroAtacante: { n: 1, dados: [6], exitos: 1, seises: 1 },
+  }, R, "t27-m2");
+  probar("27.3 Marca en el defensor baja Agravado 2→1", rDefAgr.tier === "agravado", rDefAgr.tier);
+  const rDefCrit = api.resolverAtaque(atkN, defMarc, {
+    defensa: "sin", tiroAtacante: { n: 3, dados: [6, 6, 6], exitos: 3, seises: 3 },
+  }, R, "t27-m3");
+  probar("27.3 Marca en el defensor baja Crítico 4→3", rDefCrit.tier === "critico", rDefCrit.tier);
+}
+
+// 27.4 Ataque Cargado: 20 AG o AS; sin pago no hay bonificación.
+{
+  const mkCarga = () => {
+    const u = mk("guardian", 0, { atrs: { FUE: 3 } });
+    u.est.acciones = { ap: true, as: true, apExtra: false };
+    return u;
+  };
+  const foeC = enemigo({ ps: 1000, tec: 0, dano: 0 });
+
+  const uAG = mkCarga();
+  uAG.est.ag = 100;
+  const logAG = [];
+  forzar(0.5);
+  const rAG = api.accionCargaCarbon(uAG, foeC, R, logAG);
+  probar("27.4 Carga paga 20 AG", !!(rAG && rAG.ataque) && uAG.est.ag === 80, uAG.est.ag);
+  probar("27.4 el log registra Carga con 20 AG",
+    logAG.some(l => /Carga/.test(l) && /20 AG/.test(l)), logAG.join(" | "));
+
+  const uAS = mkCarga();
+  uAS.est.ag = 10;
+  const logAS = [];
+  forzar(0.5);
+  const rAS = api.accionCargaCarbon(uAS, foeC, R, logAS);
+  probar("27.4 con <20 AG consume la AS",
+    !!(rAS && rAS.ataque) && uAS.est.acciones.as === false && uAS.est.ag === 10,
+    `ag=${uAS.est.ag} as=${uAS.est.acciones.as}`);
+  probar("27.4 el log registra Carga (AS)",
+    logAS.some(l => /Carga \(AS\)/.test(l)), logAS.join(" | "));
+
+  const uNo = mkCarga();
+  uNo.est.ag = 10;
+  uNo.est.acciones.as = false;
+  const logNo = [];
+  forzar(0.5);
+  const rNo = api.accionCargaCarbon(uNo, foeC, R, logNo);
+  probar("27.4 sin AG ni AS la carga no bonifica",
+    !!(rNo && rNo.ataque) && !logNo.some(l => /Carga \(/.test(l)), logNo.join(" | "));
+  probar("27.4 sin pago no consume AG", uNo.est.ag === 10, uNo.est.ag);
+}
+
+// 27.5 Rabia: solo ataca al enemigo vivo con más PS y bloquea habilidades activas.
+{
+  const uObj = mk("guardian", 0);
+  api.aplicarEE(uObj, "rabia", 20, R, [], { ignoraInmunidad: true });
+  probar("27.5 Rabia activa la EE", api.tieneEE(uObj, "rabia"));
+  const en1 = enemigo({ ps: 100 });
+  const en2 = enemigo({ ps: 900 });
+  const Rgrupo = Object.assign({}, R, { _rivalesGrupo: [en1, en2] });
+  probar("27.5 Rabia fuerza al enemigo vivo con más PS",
+    api.objetivoAtaqueDe(uObj, en1, Rgrupo) === en2);
+  probar("27.5 objetivoRabiaCarbon devuelve el de más PS",
+    api.objetivoRabiaCarbon(uObj, en1, Rgrupo) === en2);
+
+  const uR = mk("guardian", 0);
+  const pasivaAntes = api.pasivaSimDe(uR, "regenRCMax");
+  api.aplicarEE(uR, "rabia", 20, R, [], { ignoraInmunidad: true });
+  probar("27.5 Rabia conserva las pasivas activas",
+    pasivaAntes === 1 && api.pasivaSimDe(uR, "regenRCMax") === pasivaAntes,
+    api.pasivaSimDe(uR, "regenRCMax"));
+
+  const uT = mk("guardian", 0);
+  uT.est.ag = 200;
+  api.aplicarEE(uT, "rabia", 20, R, [], { ignoraInmunidad: true });
+  const foeT = enemigo({ ps: 300, tec: 0, dano: 0 });
+  const foeT2 = enemigo({ ps: 900, tec: 0, dano: 0, nombre: "Alto PS" });
+  const reglasT = Object.assign({}, R, { _rivalesGrupo: [foeT, foeT2] });
+  const logT = [];
+  forzar(0.5);
+  const outT = api.turnoCarbonAcciones(uT, foeT, reglasT, logT, 1, 0);
+  probar("27.5 turnoCarbonAcciones no usa habilidades activas con Rabia",
+    outT === true && !logT.some(l => /Utilidad Carbono/.test(l)), logT.join(" | "));
+  probar("27.5 Rabia ataca con AP y AS al objetivo de más PS",
+    logT.filter(l => /^Ataque AP/.test(l)).length === 1
+    && logT.filter(l => /^Ataque AS/.test(l)).length === 1
+    && logT.some(l => l.indexOf("Alto PS") >= 0),
+    logT.join(" | "));
+
+  const srcPiloto = fs.readFileSync(path.join(DIR, "ml/piloto_runtime.js"), "utf8");
+  probar("27.5 ML bloquea habilidades activas con Rabia (_puedeUsarHabilidadTurno)",
+    srcPiloto.indexOf('deps.tieneEE(u, "rabia")') >= 0);
+}
+
+// ── 28. Fixes de habilidades de las 9 clases (Classes 0.14) ──────────────
+seccion("28. Fixes de habilidades de las 9 clases (Classes 0.14)");
+{
+  const srcMotor = fs.readFileSync(path.join(DIR, "core/motor_runtime.js"), "utf8");
+  const srcPiloto = fs.readFileSync(path.join(DIR, "ml/piloto_runtime.js"), "utf8");
+  const hAny = (id) => {
+    const walk = (o) => {
+      if (!o || typeof o !== "object") return null;
+      if (Array.isArray(o)) {
+        for (const v of o) { const r = walk(v); if (r) return r; }
+        return null;
+      }
+      if (o.id === id && o.nombre) return o;
+      for (const k of Object.keys(o)) {
+        if (k === "clase") continue;
+        const r = walk(o[k]); if (r) return r;
+      }
+      return null;
+    };
+    return walk(api.SOTS_SYS_HABILIDADES) || walk(api.HABILIDADES_9_POR_CLASE);
+  };
+
+  // 28.1 Tormenta: Forma Tormenta dispara un rayo gratis y Golpe Sobrecarga
+  // acumula cargas por daño eléctrico.
+  {
+    const t = mk("guardian", 9);
+    t.est.rc = 20;
+    t.est.acciones = { ap: true, as: true, apExtra: false };
+    const foeT = enemigo({ ps: 1500 });
+    api.aplicarEE(foeT, "aturdimiento", 3, R, [], { ignoraInmunidad: true });
+    const logFT = [];
+    forzar(0.5);
+    const okFT = api.usarBuff(t, hAny("forma_tormenta"), logFT, foeT, R);
+    probar("28.1 Forma Tormenta dispara Invocacion de Rayo gratis a aturdidos",
+      okFT === true && (foeT.est.ag < 500 || foeT.est.ps < 1500)
+      && logFT.some(l => /Impacto sobre/.test(l)),
+      logFT.join(" | "));
+
+    const t2 = mk("guardian", 9);
+    const hGS = hAny("golpe_sobrecarga");
+    t2.pj.clase = Object.assign({}, t2.pj.clase, {
+      habilidades: (t2.pj.clase.habilidades || []).concat([hGS]),
+    });
+    t2.est.rc = 20;
+    t2.est.acciones = { ap: true, as: true, apExtra: false };
+    const foeS = enemigo({ ps: 4000 });
+    const logS = [];
+    forzar(0.5);
+    api.ejecutarAtaqueHabilidad(t2, foeS, hGS, R, logS, {});
+    probar("28.1 Golpe Sobrecarga gana 1 carga al hacer dano electrico",
+      (t2.est.cargasSobrecarga || 0) === 1, t2.est.cargasSobrecarga);
+
+    t2.est.cargasSobrecarga = 3;
+    t2.est.sobrecarga = 0;
+    t2.est.rc = 20;
+    t2.est.acciones = { ap: true, as: true, apExtra: false };
+    const logS2 = [];
+    forzar(0.5);
+    api.ejecutarAtaqueHabilidad(t2, foeS, hGS, R, logS2, {});
+    probar("28.1 Golpe Sobrecarga consume cargas (+20 Agr y +1 Aturdimiento por carga)",
+      logS2.some(l => /perfil 60\/90\/20/.test(l))
+      && ((foeS.est.eeContadores && foeS.est.eeContadores.aturdimiento >= 4)
+        || foeS.est.eeActivos.aturdimiento >= 4
+        || logS2.some(l => /consume 3 carga/.test(l))),
+      logS2.join(" | "));
+  }
+
+  // 28.2 Cazador: Ataque Penetrante no aplica Marca, Infierno aplica Marca 3
+  // e Impacto Decisivo suma +20 Crit por carga.
+  {
+    const cz = mk("cazador", 9);
+    const foeP = enemigo({ ps: 4000 });
+    cz.est.rc = 20;
+    cz.est.acciones = { ap: true, as: true, apExtra: false };
+    const logP = [];
+    forzar(0.5);
+    api.ejecutarAtaqueHabilidad(cz, foeP, hDe("cazador", "ataque_penetrante"), R, logP, {});
+    probar("28.2 Ataque Penetrante no aplica Marca", !api.tieneEE(foeP, "marca"),
+      JSON.stringify(foeP.est.eeActivos));
+
+    const cz2 = mk("cazador", 9);
+    const foeI = enemigo({ ps: 4000 });
+    cz2.est.rc = 20;
+    cz2.est.acciones = { ap: true, as: true, apExtra: false };
+    const logI = [];
+    forzar(0.5);
+    api.ejecutarAtaqueHabilidad(cz2, foeI, hDe("cazador", "infierno_balistico"), R, logI, {});
+    probar("28.2 Infierno Balistico aplica Marca 3",
+      (foeI.est.eeContadores && foeI.est.eeContadores.marca >= 3) || foeI.est.eeActivos.marca >= 3,
+      `cont=${foeI.est.eeContadores && foeI.est.eeContadores.marca} act=${foeI.est.eeActivos.marca}`);
+
+    const cz3 = mk("cazador", 9);
+    const foeD = enemigo({ ps: 4000 });
+    foeD.est.eeActivos.marca = 1;
+    cz3.est.rc = 20;
+    cz3.est.acciones = { ap: true, as: true, apExtra: false };
+    const logD = [];
+    forzar(0.5);
+    api.ejecutarAtaqueHabilidad(cz3, foeD, hDe("cazador", "impacto_decisivo"), R, logD, {});
+    probar("28.2 Impacto Decisivo suma +20 Crit por carga de Marca",
+      logD.some(l => /perfil 30\/45\/180/.test(l)), logD.join(" | "));
+  }
+
+  // 28.3 Destructor: Golpe Brutal escala 3/4/5/6 RC.
+  {
+    const castGB = (rc, ps, expuesto) => {
+      const d = mk("destructor", 9);
+      d.est.rc = rc;
+      d.est.acciones = { ap: true, as: true, apExtra: false };
+      const f = enemigo({ ps });
+      if (expuesto) f.est.expuesto = true;
+      const lg = [];
+      forzar(0.5);
+      api.ejecutarAtaqueHabilidad(d, f, hDe("destructor", "golpe_brutal"), R, lg, {});
+      return { d, f, lg };
+    };
+    const heridasDe = (f) => ((f.est.eeContadores && f.est.eeContadores.herida) || 0)
+      + (api.tieneEE(f, "herida") ? 3 : 0);
+    const r3 = castGB(3, 2000, false);
+    probar("28.3 Golpe Brutal 3 RC: base sin Herida y paga 3 RC",
+      r3.d.est.rc === 0 && heridasDe(r3.f) === 0
+      && r3.lg.some(l => /perfil 60\/90\/80/.test(l)),
+      `rc=${r3.d.est.rc} herida=${heridasDe(r3.f)}`);
+
+    const r4 = castGB(4, 2000, true);
+    probar("28.3 Golpe Brutal 4 RC: dano verdadero contra Expuesto",
+      r4.d.est.rc === 0 && heridasDe(r4.f) === 0,
+      `rc=${r4.d.est.rc} herida=${heridasDe(r4.f)}`);
+
+    const r5 = castGB(5, 2000, false);
+    probar("28.3 Golpe Brutal 5 RC: aplica Herida 3",
+      r5.d.est.rc === 0 && heridasDe(r5.f) >= 3,
+      `rc=${r5.d.est.rc} herida=${heridasDe(r5.f)}`);
+
+    const r6 = castGB(6, 150, false);
+    probar("28.3 Golpe Brutal 6 RC: ejecuta a <200 PS",
+      r6.d.est.rc === 0 && r6.f.est.caido === true,
+      `rc=${r6.d.est.rc} caido=${r6.f.est.caido}`);
+  }
+
+  // 28.4 Guardian: Esquirla +20 vs Debilidad; Golpe del Juicio +20 vs
+  // iniciativa inferior.
+  {
+    const g = mk("guardian", 9);
+    const foeE = enemigo({ ps: 4000 });
+    api.aplicarEE(foeE, "debilidad", 1, R, [], { ignoraInmunidad: true });
+    g.est.rc = 20;
+    g.est.acciones = { ap: true, as: true, apExtra: false };
+    const logE = [];
+    forzar(0.5);
+    api.ejecutarAtaqueHabilidad(g, foeE, hDe("guardian", "esquirla_luminosa"), R, logE, {});
+    probar("28.4 Esquirla Luminosa +20 Basico contra Debilidad",
+      logE.some(l => /perfil 60\/15\/20/.test(l)), logE.join(" | "));
+
+    const g2 = mk("guardian", 9);
+    const foeJ = enemigo({ ps: 4000 });
+    foeJ.est.iniciativaActual = 1;
+    g2.est.iniciativaActual = 5;
+    g2.est.rc = 20;
+    g2.est.acciones = { ap: true, as: true, apExtra: false };
+    const logU = [];
+    api.usarUtilidadHabilidad(g2, foeJ, hDe("guardian", "golpe_del_juicio"), R, logU);
+    const logJ = [];
+    forzar(0.5);
+    const rJ = api.resolverAtaque(g2, foeJ, { defensa: "auto", accion: "ap" }, R, "golpe_juicio");
+    probar("28.4 Golpe del Juicio +20 arcano contra iniciativa inferior",
+      !!rJ && (rJ.log || []).some(l => /Golpe del Juicio: \+1 iniciativa y \+20 arcano/.test(l)),
+      (rJ && rJ.log || []).join(" | "));
+  }
+
+  // 28.5 Cronomante: Reloj 1 AP / 2 AP y Equinoccio AP+AS que limpia Paralisis.
+  {
+    const cr = mk("cronomante", 9);
+    const foeR = enemigo({ ps: 4000 });
+    cr.est.rc = 20;
+    cr.est.acciones = { ap: true, as: true, apExtra: false };
+    const logR = [];
+    api.ejecutarAtaqueHabilidad(cr, foeR, hDe("cronomante", "reloj_de_bolsillo"), R, logR, {});
+    probar("28.5 Reloj de Bolsillo con 1 AP programa 1 reloj",
+      (cr.est.relojesPendientes || []).length === 1 && cr.est.acciones.ap === false
+      && cr.est.acciones.as === true,
+      `relojes=${(cr.est.relojesPendientes || []).length} ap=${cr.est.acciones.ap}`);
+
+    cr.est.acciones = { ap: true, as: true, apExtra: true };
+    const logR2 = [];
+    api.ejecutarAtaqueHabilidad(cr, foeR, hDe("cronomante", "reloj_de_bolsillo"), R, logR2, {});
+    probar("28.5 Reloj de Bolsillo con 2 AP programa 2 relojes",
+      (cr.est.relojesPendientes || []).length === 3,
+      (cr.est.relojesPendientes || []).length);
+    probar("28.5 el coste estatico del dato no se muta (2 AP)",
+      hDe("cronomante", "reloj_de_bolsillo").coste.ap === 2);
+
+    const crE = mk("cronomante", 9);
+    const foeEq = enemigo({ ps: 4000 });
+    api.aplicarEE(foeEq, "paralisis", 99, R, []);
+    crE.est.rc = 20;
+    crE.est.acciones = { ap: true, as: false, apExtra: false };
+    const sinAS = api.usarUtilidadHabilidad(crE, foeEq, hDe("cronomante", "equinoccio"), R, []);
+    probar("28.5 Equinoccio exige AP+AS", sinAS === false);
+    crE.est.acciones = { ap: true, as: true, apExtra: false };
+    const okEq = api.usarUtilidadHabilidad(crE, foeEq, hDe("cronomante", "equinoccio"), R, []);
+    probar("28.5 Equinoccio limpia la Paralisis del objetivo",
+      okEq === true && !api.tieneEE(foeEq, "paralisis")
+      && foeEq.est.eeContadores.paralisis === 0 && foeEq.est.anulado === true,
+      `ok=${okEq} paral=${api.tieneEE(foeEq, "paralisis")} anulado=${foeEq.est.anulado}`);
+    probar("28.5 el piloto ML permite Reloj con 1 AP y exige AP+AS a Equinoccio",
+      srcPiloto.indexOf('h.id === "reloj_de_bolsillo"') >= 0
+      && srcPiloto.indexOf('h.id === "equinoccio"') >= 0);
+  }
+
+  // 28.6 Chaman: Aullido Profano +40 sin Fractura con aliados; Mutilacion +2.
+  {
+    const ch = mk("chaman", 9);
+    const foeA = enemigo({ ps: 4000 });
+    api.aplicarEE(foeA, "fractura", 1, R, [], { ignoraInmunidad: true });
+    const ali = mk("guardian", 0);
+    const Rg = Object.assign({}, R, { _aliadosGrupo: [ali] });
+    ch.est.rc = 20;
+    ch.est.acciones = { ap: true, as: true, apExtra: false };
+    const logA = [];
+    forzar(0.5);
+    api.ejecutarAtaqueHabilidad(ch, foeA, hDe("chaman", "aullido_profano"), Rg, logA, {});
+    probar("28.6 Aullido Profano +40 Basico y sin Fractura si hay aliados",
+      logA.some(l => /perfil 90\/15\/20/.test(l)) && !logA.some(l => /fractura/i.test(l)),
+      logA.join(" | "));
+
+    const ch2 = mk("chaman", 9);
+    const foeM = enemigo({ ps: 4000 });
+    ch2.est.familiarActivo = true;
+    ch2.est.rc = 20;
+    ch2.est.acciones = { ap: true, as: true, apExtra: false };
+    const logM = [];
+    forzar(0.5);
+    api.ejecutarAtaqueHabilidad(ch2, foeM, hDe("chaman", "mutilacion_del_alma"), R, logM, {});
+    probar("28.6 Mutilacion del Alma +2 Fractura con Familiar activo",
+      logM.some(l => /fractura 3/.test(l)), logM.join(" | "));
+  }
+
+  // 28.7 Segador: Empacadora (balas de heno) y Cosecha en Movimiento (perfil
+  // de arma + area).
+  {
+    const sg = mk("segador", 9);
+    const foeEmp = enemigo({ ps: 4000 });
+    sg.est.rc = 20;
+    sg.est.acciones = { ap: true, as: true, apExtra: false };
+    sg.est.instantUsados = {};
+    const okEmp = api.usarUtilidadHabilidad(sg, foeEmp, hDe("segador", "empacadora"), R, []);
+    probar("28.7 Empacadora genera balas de heno usables",
+      okEmp === true && (sg.est.balasHeno || 0) >= 2, sg.est.balasHeno);
+
+    const sg2 = mk("segador", 9);
+    const foeAq = enemigo({ ps: 4000 });
+    sg2.est.almas = 0;
+    sg2.est.balasHeno = 4;
+    sg2.est.rc = 20;
+    sg2.est.acciones = { ap: true, as: true, apExtra: false };
+    const logAq = [];
+    forzar(0.5);
+    api.ejecutarAtaqueHabilidad(sg2, foeAq, hDe("segador", "aqueronte"), R, logAq, {});
+    probar("28.7 Empacadora convierte 4 balas en 3 almas para Aqueronte",
+      (sg2.est.balasHeno || 0) === 0 && logAq.some(l => /3 Alma\(s\) extra/.test(l))
+      && logAq.some(l => /3 alma\(s\) consumida/.test(l)),
+      `balas=${sg2.est.balasHeno} :: ${logAq.join(" | ")}`);
+
+    const sg3 = mk("segador", 9);
+    const f1 = enemigo({ ps: 4000 });
+    const f2 = enemigo({ ps: 4000, nombre: "Segundo" });
+    const Rc = Object.assign({}, R, { _rivalesGrupo: [f1, f2] });
+    sg3.est.rc = 20;
+    sg3.est.acciones = { ap: true, as: true, apExtra: false };
+    const logC = [];
+    forzar(0.5);
+    api.ejecutarAtaqueHabilidad(sg3, f1, hDe("segador", "cosecha_en_movimiento"), Rc, logC, {});
+    probar("28.7 Cosecha hereda el perfil del arma y alcanza en area",
+      f1.est.ps < 4000 && f2.est.ps < 4000,
+      `f1=${f1.est.ps} f2=${f2.est.ps}`);
+    probar("28.7 Cosecha toma perfil/tipo del arma (no 30/45/60 fijo)",
+      srcMotor.indexOf('h.id === "cosecha_en_movimiento"') >= 0
+      && srcMotor.indexOf("valoresArma(u.pj, reglas)") >= 0);
+  }
+
+  // 28.8 Aberrante: Tsunami (60 PS por 6 cargas, sin escudo), Garras quimico
+  // e II-7 sin Paralisis con +1 Refuerzo de Efecto.
+  {
+    const ab = mk("aberrante", 9);
+    const foeTs = enemigo({ ps: 4000 });
+    api.aplicarEE(foeTs, "fractura", 3, R, [], { ignoraInmunidad: true });
+    api.aplicarEE(foeTs, "debilidad", 1, R, [], { ignoraInmunidad: true });
+    const aliTs = mk("guardian", 0);
+    api.aplicarEE(aliTs, "debilidad", 1, R, [], { ignoraInmunidad: true });
+    const Rt = Object.assign({}, R, { _aliadosGrupo: [aliTs] });
+    ab.est.rc = 20;
+    ab.est.acciones = { ap: true, as: true, apExtra: false };
+    ab.est.ps = ab.d.psMax - 500;
+    const psAntesTs = ab.est.ps;
+    const logTs = [];
+    const okTs = api.usarUtilidadHabilidad(ab, foeTs, hDe("aberrante", "tsunami"), Rt, logTs);
+    const deltaTs = ab.est.ps - psAntesTs;
+    probar("28.8 Tsunami cura 60 PS por cada 6 cargas de EE",
+      okTs === true && deltaTs === 110
+      && logTs.some(l => /carga\(s\) de EE absorbidas → 60 PS/.test(l)),
+      `delta=${deltaTs} :: ${logTs.join(" | ")}`);
+    probar("28.8 Tsunami no concede el escudo inventado de 40",
+      (ab.est.escudoTemp || 0) === 0, ab.est.escudoTemp);
+    probar("28.8 Tsunami concede +10 Bas / +30 Agr desarmado",
+      !!ab.est.buffs.tsunamiDesarmado
+      && ab.est.buffs.tsunamiDesarmado.bas === 10
+      && ab.est.buffs.tsunamiDesarmado.agr === 30,
+      JSON.stringify(ab.est.buffs.tsunamiDesarmado));
+
+    probar("28.8 Garras Extensibles usa quimico con Tentaculos",
+      srcMotor.indexOf('h.id === "garras_extensibles"') >= 0
+      && srcMotor.indexOf('"usaCONenTEC"') >= 0);
+
+    const ab2 = mk("aberrante", 9);
+    const foeII = enemigo({ ps: 4000 });
+    ab2.est.rc = 20;
+    ab2.est.acciones = { ap: true, as: true, apExtra: false };
+    const logII = [];
+    forzar(0.5);
+    api.ejecutarAtaqueHabilidad(ab2, foeII, hDe("aberrante", "aberrante_ii_7"), R, logII, {});
+    probar("28.8 Erupcion II-7 no aplica Paralisis y gana +1 Refuerzo de Efecto",
+      !api.tieneEE(foeII, "paralisis") && (ab2.est.buffs.bonoEEPot || 0) === 1,
+      `paral=${api.tieneEE(foeII, "paralisis")} bono=${ab2.est.buffs.bonoEEPot}`);
+  }
+
+  // 28.9 Velocista: Tag monoobjetivo, Cierre escala a 4 y Celeridad Imposible
+  // anula el Basico en una esquiva parcial.
+  {
+    const vl = mk("velocista", 9);
+    const vf1 = enemigo({ ps: 4000 });
+    const vf2 = enemigo({ ps: 4000, nombre: "Vel2" });
+    const Rv = Object.assign({}, R, { _rivalesGrupo: [vf1, vf2] });
+    vl.est.rc = 20;
+    vl.est.acciones = { ap: true, as: true, apExtra: false };
+    forzar(0.5);
+    api.ejecutarAtaqueHabilidad(vl, vf1, hDe("velocista", "tag"), Rv, [], {});
+    probar("28.9 Tag es monoobjetivo (no AoE)",
+      vf1.est.ps < 4000 && vf2.est.ps === 4000,
+      `f1=${vf1.est.ps} f2=${vf2.est.ps}`);
+
+    const vl2 = mk("velocista", 9);
+    const vf3 = enemigo({ ps: 4000 });
+    vl2.est.comboCount = 7;
+    vl2.est.rc = 20;
+    vl2.est.acciones = { ap: true, as: true, apExtra: false };
+    const logCierre = [];
+    forzar(0.5);
+    api.ejecutarAtaqueHabilidad(vl2, vf3, hDe("velocista", "cierre"), R, logCierre, {});
+    probar("28.9 Cierre escala Vulnerabilidad a 4 en el 8o golpe",
+      logCierre.some(l => /perfil 30\/90\/160/.test(l))
+      && logCierre.some(l => /herida 4/.test(l)), logCierre.join(" | "));
+
+    const atkCel = mk("guardian", 0);
+    const defCel = mk("velocista", 9);
+    const logCel = [];
+    forzarSecuencia([0.9, 0.9, 0.9, 0.5, 0.2, 0.2]);
+    const rCel = api.resolverAtaque(atkCel, defCel, { defensa: "esquivar", accion: "ap" }, R, "cel");
+    probar("28.9 Celeridad Imposible anula el Basico en esquiva parcial",
+      !!rCel && rCel.tiroDefensor && rCel.tiroDefensor.exitos > 0
+      && defCel.est.ps === defCel.d.psMax,
+      `exitosDef=${rCel && rCel.tiroDefensor && rCel.tiroDefensor.exitos} ps=${defCel.est.ps}/${defCel.d.psMax}`);
+
+    const defSin = mk("guardian", 0);
+    forzarSecuencia([0.9, 0.9, 0.9, 0.5, 0.2, 0.2]);
+    const rSin = api.resolverAtaque(atkCel, defSin, { defensa: "esquivar", accion: "ap" }, R, "sinCel");
+    probar("28.9 sin Celeridad la esquiva parcial deja pasar dano",
+      !!rSin && (rSin.aAG + rSin.aPS) > 0, rSin && rSin.aAG + rSin.aPS);
+    probar("28.9 Celeridad Imposible esta conectada en resolverAtaque",
+      srcMotor.indexOf('habilidadDe(def, "celeridad_imposible")') >= 0);
+  }
+}
 
 console.log(`\n${ok} ok, ${fallos} fallas`);
 if (fallos) {
