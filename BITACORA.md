@@ -610,6 +610,32 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   - `BITACORA.md`
 - **Veredicto:** Todas las suites 100% en verde (`test_sots_system` 18/18, `test_carbon` 216/216, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 56/56, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **280/280**, `ml/test_pilotos_ml` **111/111**; 0 archivos congelados mutados).
 
+---
+
+## 2026-11-27 (Parte 9) — Suite extensiva de estrés e invariantes (`test_extensivo_014.js`) y campaña masiva de >220.000 combates (`N=100` pareado + Bosses 3v1/4v1/5v1 + Horda 5v10 + Censo 0.14 + Benchmark `N=160`)
+
+- **Cambio:**
+  - **`simulador/nuevo_sim_carbon/test_extensivo_014.js`:** nueva suite de estrés e interacciones cruzadas (`73 ok · 0 fallos` en `5.3s`):
+    - 300 batallas mixtas 3/4/5 PJs (`13.870` turnos, `2.139` ciclos): `0` NaN/Infinity/undefined, `0` fuera de rango AG/RC, `0` AS etiquetadas como AP, `0` Desvío en AoE, `0` Choque en Esquivar/rango, `0` Alas sin AG, `0` dobles Prórrogas, `0` acciones iniciadas en Moribundo, `0` cambios espontáneos de iniciativa, `0` excesos de `piezasEquipadas` y `0` drenajes de Desvío/Rebate fuera de `20×(def−atk)`.
+    - 90 configuraciones de Boss (`3v1/4v1/5v1 × Á1/Á5/Á9 × 10 clases`, 180 ejecuciones ML + Heurística), 40 parejas de determinismo bit-a-bit y pruebas de integración cruzada (`Parálisis+Aturdimiento`, `Moribundo+Transfusión`, `Rabia+Pasivas`, `Futurista piezas+Marca Orbital+Termodinámica+Deus`, `Cronomante En Punto+Ajuste+Pausa+Equinoccio`, `Tormenta`, `Segador Empacadora`, `Velocista`).
+- **Resultados masivos (>220.000 combates tras todos los fixes de Corebook 0.14 y las 10 clases):**
+  1. **Estudio pareado masivo `N=100` (30.000 triples = 90.000 cadenas = hasta 180.000 combates, `109.4s`, `IC95 ± 0.37 pp`):**
+     - Arquetipos RC: `Vanguardia 78.5% ± 0.37` (C1 `90.7%` / C2 `66.4%`) · `Duelista 77.8% ± 0.38` (`90.1%` / `65.4%`) · `Estratega 75.9% ± 0.39` (`88.9%` / `62.9%`). `Vang − Duel = +0.78 ± 0.20 pp`, `Vang − Estr = +2.65 ± 0.24 pp`, `Duel − Estr = +1.86 ± 0.23 pp`.
+     - Por tamaño de grupo: **3 PJs `73.1%`** (`85.0% / 61.1%`) · **4 PJs `76.7%`** (`89.8% / 63.5%`) · **5 PJs `82.7%`** (`95.0% / 70.5%`).
+     - Clases (9.000 cadenas/clase, `IC95 ± 0.54–0.73 pp`): `futurista 86.9%`, `guardian 81.4%`, `aberrante 78.5%`, `segador 77.6%`, `destructor 77.5%`, `chaman 76.7%`, `velocista 74.5%`, `tormenta 73.9%`, `cronomante 73.6%`, `cazador 73.5%` (9/10 clases en banda de `7.9 pp`).
+  2. **Bosses canónicos + Horda extrema `5v10` (`14.400` combates, ML vs Heurística):**
+     - `3v1 Boss`: `92.0% → 99.5% (+7.5 pp; Á9 98.7%, 4.4 ciclos)`
+     - `4v1 Boss`: `92.8% → 99.3% (+6.4 pp; Á9 98.3%, 6.8 ciclos)`
+     - `5v1 Boss`: `90.8% → 98.5% (+7.7 pp; Á9 95.7%, 5.8 ciclos)`
+     - `5v10 Horda`: `49.8% → 69.3% (+19.5 pp; Á1 16.5%, Á5 98.8%, Á9 92.7%, 8.2 ciclos)`
+  3. **Benchmark ML independiente `N=160` (`25.600` batallas mixtas 3/4/5 PJs, `82.4s`):**
+     - **Heurística `87.4%` → Piloto ML `98.7%` (`+11.3 pp`)**, `111/111 ok` (`10/10` clases `≥ 97.5%`).
+  4. **Censo de mecánicas 0.14 (`1.500` batallas, `70.685` turnos):** `Desvío dif.` `8.235` (`5.49/bat`), `Rebate dif.` `4.440`, `Moribundo bloqueado` `3.512` (`2.34/bat`), `Moribundo se levanta` `649` (`0.43/bat`), `Choque de FUE` `3.070`, `Parálisis` `1.331`, `Cambio de pieza gratis/RC` `796 / 13`, `Marca Orbital diferida` `635`, `Vía Crucis propia` `506`, `Prórroga` `496`, `Pausa → Atrapado` `323`, `Empacadora` `114`.
+- **Archivos:**
+  - `simulador/nuevo_sim_carbon/test_extensivo_014.js`
+  - `BITACORA.md`
+- **Veredicto:** Todas las **9 suites** 100% en verde (`test_sots_system` 18/18, `test_carbon` 216/216 + 1.395 legacy, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 56/56, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` 280/280, `test_extensivo_014` **73/73**, `ml/test_pilotos_ml` **111/111**; 0 archivos congelados mutados).
+
 
 ---
 
