@@ -223,8 +223,7 @@
     "clase": "aberrante",
     "id": "aberrante_ii_7",
     "mergeSim": {
-      "area": true
-    },
+      "area": true, "areaForma": "circular", "areaTam": 3},
     "fuenteLinea": 1514,
     "motivo": "El placeholder II-7 es un ataque en área (II-7 del doc)."
   },
@@ -641,8 +640,7 @@
     "id": "armadura_tecnica",
     "mergeSim": {
       "area": true,
-      "areaForma": "circular"
-    },
+      "areaForma": "circular", "areaTam": 3},
     "fuenteLinea": 744,
     "motivo": "Classes 0.14.md: Crisálida es área circular de 3 casillas."
   },
@@ -762,8 +760,7 @@
     "clase": "futurista",
     "id": "armamento_pesado",
     "mergeSim": {
-      "pieza": true
-    },
+      "pieza": true, "area": true, "areaForma": "circular", "areaTam": 1, "rango": 6},
     "fuenteLinea": 729,
     "motivo": "Es una pieza de armadura: ocupa ranura."
   },
@@ -771,8 +768,7 @@
     "clase": "futurista",
     "id": "infraestructura_de_red",
     "mergeSim": {
-      "pieza": true
-    },
+      "pieza": true, "area": true, "areaForma": "circular", "areaTam": 4},
     "fuenteLinea": 734,
     "motivo": "Es una pieza de armadura: ocupa ranura."
   },
@@ -789,8 +785,7 @@
     "clase": "futurista",
     "id": "armadura_tecnica",
     "mergeSim": {
-      "pieza": true
-    },
+      "pieza": true, "area": true, "areaForma": "circular", "areaTam": 3},
     "fuenteLinea": 744,
     "motivo": "Es una pieza de armadura: ocupa ranura."
   },
@@ -1922,8 +1917,7 @@
     "clase": "segador",
     "id": "aqueronte",
     "mergeSim": {
-      "consumeAlmasBono": 20
-    },
+      "consumeAlmasBono": 20, "areaForma": "libre", "areaTam": 6},
     "fuenteLinea": 995,
     "motivo": "Consume hasta 3 Almas Brotadas para +20 daño básico cada una."
   },
@@ -2087,7 +2081,7 @@
   {
     "clase": "futurista",
     "id": "armamento_pesado",
-    "mergeSim": { "area": true, "areaForma": "circular", "rango": 6, "pieza": true },
+    "mergeSim": { "area": true, "areaForma": "circular", "rango": 6, "pieza": true, "areaTam": 1},
     "fuenteLinea": 729,
     "motivo": "Classes 0.14.md: Andanada es área circular de 2 casillas."
   },
@@ -2118,26 +2112,28 @@
   {
     "clase": "futurista",
     "id": "infraestructura_de_red",
-    "mergeSim": { "area": true, "areaForma": "circular", "pieza": true },
+    "mergeSim": { "area": true, "areaForma": "circular", "pieza": true, "areaTam": 4},
     "fuenteLinea": 734,
     "motivo": "Classes 0.14.md: Marca Orbital es área circular de 3 casillas."
   },
   // ── Formas canónicas de área (Circular 75%, Semicircular 65%, Cónico 50%, Lineal 50%, Libre 40%) ─
-  { "clase": "destructor", "id": "pisoton_sismico", "mergeSim": { "areaForma": "semicircular" }, "fuenteLinea": 244, "motivo": "Classes 0.14.md: Pisotón Sísmico es Semicircular." },
-  { "clase": "destructor", "id": "palmada_sonica", "mergeSim": { "areaForma": "conico" }, "fuenteLinea": 252, "motivo": "Classes 0.14.md: Palmada Sónica es Cónico." },
-  { "clase": "guardian", "id": "aleteo_majestuoso", "mergeSim": { "areaForma": "conico" }, "fuenteLinea": 420, "motivo": "Classes 0.14.md: Aleteo Majestuoso es Cónico (Circular si está volando)." },
-  { "clase": "guardian", "id": "alas_doradas", "mergeSim": { "areaForma": "circular" }, "fuenteLinea": 428, "motivo": "Classes 0.14.md: Alas Doradas es Circular." },
-  { "clase": "guardian", "id": "justicia_desde_el_cielo", "mergeSim": { "areaForma": "circular" }, "fuenteLinea": 407, "motivo": "Classes 0.14.md: Justicia desde el Cielo es Circular." },
-  { "clase": "guardian", "id": "omnipresencia", "mergeSim": { "areaForma": "circular" }, "fuenteLinea": 470, "motivo": "Classes 0.14.md: Omnipresencia es Circular." },
-  { "clase": "guardian", "id": "el_sandwich_de_la_doble_muerte_de_historias_corrientes", "mergeSim": { "areaForma": "lineal" }, "fuenteLinea": 476, "motivo": "Classes 0.14.md: El Sándwich es Lineal." },
-  { "clase": "chaman", "id": "aullido_profano", "mergeSim": { "areaForma": "semicircular" }, "fuenteLinea": 861, "motivo": "Classes 0.14.md: Aullido Profano es Semicircular." },
-  { "clase": "segador", "id": "granjero_de_aura", "mergeSim": { "areaForma": "circular" }, "fuenteLinea": 997, "motivo": "Classes 0.14.md: Granjero de Aura es Circular." },
-  { "clase": "segador", "id": "aqueronte", "mergeSim": { "areaForma": "libre" }, "fuenteLinea": 1020, "motivo": "Classes 0.14.md: Aqueronte es Área Libre." },
-  { "clase": "aberrante", "id": "pozo_aberrante", "mergeSim": { "areaForma": "circular" }, "fuenteLinea": 1497, "motivo": "Classes 0.14.md: Pozo Aberrante es Circular." },
-  { "clase": "aberrante", "id": "aberrante_ii_7", "mergeSim": { "areaForma": "circular" }, "fuenteLinea": 1520, "motivo": "Classes 0.14.md: Erupción del Pozo es Circular." },
-  { "clase": "aberrante", "id": "gran_vortice", "mergeSim": { "areaForma": "circular" }, "fuenteLinea": 1551, "motivo": "Classes 0.14.md: Gran Vórtice es Circular." },
-  { "clase": "cazador", "id": "ataque_penetrante", "mergeSim": { "areaForma": "lineal" }, "fuenteLinea": 152, "motivo": "Classes 0.14.md: Ataque Penetrante es Lineal." },
-  { "clase": "cazador", "id": "trampa_improvisada", "mergeSim": { "areaForma": "circular" }, "fuenteLinea": 160, "motivo": "Classes 0.14.md: Trampa Improvisada es Circular." }
+
+  { "clase": "chaman", "id": "caverna", "mergeSim": { "areaForma": "circular", "areaTam": 1 }, "fuenteLinea": 0, "motivo": "Classes 0.14.md: Area circular 1 casillas." },
+  { "clase": "destructor", "id": "pisoton_sismico", "mergeSim": { "areaForma": "semicircular", "areaTam": 3}, "fuenteLinea": 244, "motivo": "Classes 0.14.md: Pisotón Sísmico es Semicircular." },
+  { "clase": "destructor", "id": "palmada_sonica", "mergeSim": { "areaForma": "conico", "areaTam": 4}, "fuenteLinea": 252, "motivo": "Classes 0.14.md: Palmada Sónica es Cónico." },
+  { "clase": "guardian", "id": "aleteo_majestuoso", "mergeSim": { "areaForma": "conico", "areaTam": 3}, "fuenteLinea": 420, "motivo": "Classes 0.14.md: Aleteo Majestuoso es Cónico (Circular si está volando)." },
+  { "clase": "guardian", "id": "alas_doradas", "mergeSim": { "areaForma": "circular", "areaTam": 1}, "fuenteLinea": 428, "motivo": "Classes 0.14.md: Alas Doradas es Circular." },
+  { "clase": "guardian", "id": "justicia_desde_el_cielo", "mergeSim": { "areaForma": "circular", "area": true, "areaTam": 3}, "fuenteLinea": 407, "motivo": "Classes 0.14.md: Justicia desde el Cielo es Circular." },
+  { "clase": "guardian", "id": "omnipresencia", "mergeSim": { "areaForma": "circular", "areaTam": 1}, "fuenteLinea": 470, "motivo": "Classes 0.14.md: Omnipresencia es Circular." },
+  { "clase": "guardian", "id": "el_sandwich_de_la_doble_muerte_de_historias_corrientes", "mergeSim": { "areaForma": "lineal", "areaTam": 9, "areaAncho": 1}, "fuenteLinea": 476, "motivo": "Classes 0.14.md: El Sándwich es Lineal." },
+  { "clase": "chaman", "id": "aullido_profano", "mergeSim": { "areaForma": "semicircular", "areaTam": 2}, "fuenteLinea": 861, "motivo": "Classes 0.14.md: Aullido Profano es Semicircular." },
+  { "clase": "segador", "id": "granjero_de_aura", "mergeSim": { "areaForma": "circular", "areaTam": 3}, "fuenteLinea": 997, "motivo": "Classes 0.14.md: Granjero de Aura es Circular." },
+  { "clase": "segador", "id": "aqueronte", "mergeSim": { "areaForma": "libre", "areaTam": 6}, "fuenteLinea": 1020, "motivo": "Classes 0.14.md: Aqueronte es Área Libre." },
+  { "clase": "aberrante", "id": "pozo_aberrante", "mergeSim": { "areaForma": "circular", "areaTam": 2}, "fuenteLinea": 1497, "motivo": "Classes 0.14.md: Pozo Aberrante es Circular." },
+  { "clase": "aberrante", "id": "aberrante_ii_7", "mergeSim": { "areaForma": "circular", "areaTam": 3}, "fuenteLinea": 1520, "motivo": "Classes 0.14.md: Erupción del Pozo es Circular." },
+  { "clase": "aberrante", "id": "gran_vortice", "mergeSim": { "areaForma": "circular", "areaTam": 3}, "fuenteLinea": 1551, "motivo": "Classes 0.14.md: Gran Vórtice es Circular." },
+  { "clase": "cazador", "id": "ataque_penetrante", "mergeSim": { "areaForma": "lineal", "areaTam": 3, "areaAncho": 1}, "fuenteLinea": 152, "motivo": "Classes 0.14.md: Ataque Penetrante es Lineal." },
+  { "clase": "cazador", "id": "trampa_improvisada", "mergeSim": { "areaForma": "circular", "areaTam": 1}, "fuenteLinea": 160, "motivo": "Classes 0.14.md: Trampa Improvisada es Circular." }
 ];
 
   var OPS_CAT_DOC = [];

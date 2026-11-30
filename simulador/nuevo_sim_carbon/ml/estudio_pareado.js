@@ -4,8 +4,14 @@
  * Estratega). Cada triple comparte clases, posiciones, arquetipos de aliados y las
  * MISMAS semillas de combate; solo cambia el arquetipo RC del PJ objetivo.
  *
+ * Modelo canónico de encuentro (por réplica):
+ *   - rep par   → Combate SINGULAR: 1 oleada de fmt.az enemigos a azLvl.
+ *   - rep impar → 2 OLEADAS SIN DESCANSO: la 2ª oleada reutiliza los MISMOS objetos eq1
+ *     (PS/AG/RC/buffs/EE/escudo persisten; caídos y moribundos siguen así) y usa la
+ *     MITAD del AZ total de la 1ª.
+ *
  * Baseline canónico (N=36):
- *   10 clases × 10 formatos × 3 ánimas × 36 réplicas = 10.800 triples = 32.400 cadenas.
+ *   10 clases × 10 formatos × 3 ánimas × 36 réplicas = 10.800 triples = 32.400 encuentros.
  *   animaInv = "ml" (builds reales de ml/anima_builds.json)
  *   TEC = TEC_AZ (vía tablas.aplicarContratoGrupo, igual que optimizar_anima.js)
  *   1–3 arquetipos: Vanguardia / Duelista / Estratega (Estratega = 1/3 del estudio).
@@ -40,6 +46,61 @@ const CLASE_SINGLE = flag("clase");
 const OUT_PATH = flag("out");
 const WORKERS_RAW = Number(flag("workers"));
 const WORKERS = Math.max(1, Math.min(16, Number.isFinite(WORKERS_RAW) && WORKERS_RAW > 0 ? Math.floor(WORKERS_RAW) : 10));
+
+// ── Flags opt-in (sin flags el comportamiento es idéntico al baseline) ────────
+// `--porPunto=30,15,10,1` → { ps: 30, rs: 15, ag: 10, rc: 1 } (orden ps,rs,ag,rc).
+function parsePorPunto(raw) {
+  if (!raw) return null;
+  const nums = String(raw).split(/[,\s:/]+/).filter(Boolean).map(Number);
+  if (nums.length < 4 || nums.some(n => !Number.isFinite(n))) return null;
+  return { ps: nums[0], rs: nums[1], ag: nums[2], rc: nums[3] };
+}
+const POR_PUNTO = parsePorPunto(flag("porPunto"));
+
+// `--kit=<id>` global o `--kits=<json>` { claseId: kitId }
+const KIT_GLOBAL = flag("kit");
+const KITS_FILE = flag("kits");
+
+function cargarKitsPorClase(ruta) {
+  const abs = path.resolve(process.cwd(), ruta);
+  const raw = JSON.parse(fs.readFileSync(abs, "utf8"));
+  const fuente = raw && raw.clases && typeof raw.clases === "object" ? raw.clases : raw;
+  const mapa = {};
+  for (const cl of Object.keys(fuente || {})) {
+    const v = fuente[cl];
+    if (typeof v === "string") mapa[cl] = v;
+    else if (v && typeof v === "object" && v.kitEquipo) mapa[cl] = v.kitEquipo;
+  }
+  return mapa;
+}
+const KITS_POR_CLASE = KITS_FILE ? cargarKitsPorClase(KITS_FILE) : null;
+
+function kitDeClase(claseId) {
+  if (KITS_POR_CLASE) return KITS_POR_CLASE[claseId] || null;
+  return KIT_GLOBAL || null;
+}
+
+// `--builds=<json>`: builds de Ánima alternativos para `animaInv="ml"` sin
+// sobrescribir ml/anima_builds.json (A/B de builds).
+const BUILDS_FILE = flag("builds");
+if (BUILDS_FILE) {
+  const absBuilds = path.resolve(process.cwd(), BUILDS_FILE);
+  globalThis.SOTS_ANIMA_BUILDS = JSON.parse(fs.readFileSync(absBuilds, "utf8"));
+}
+
+function prepararReglas(r) {
+  if (POR_PUNTO) r.animaPorPunto = Object.assign({}, POR_PUNTO);
+  return r;
+}
+
+function argsHeredables() {
+  const extra = [];
+  if (POR_PUNTO) extra.push(`--porPunto=${POR_PUNTO.ps},${POR_PUNTO.rs},${POR_PUNTO.ag},${POR_PUNTO.rc}`);
+  if (KIT_GLOBAL) extra.push(`--kit=${KIT_GLOBAL}`);
+  if (KITS_FILE) extra.push(`--kits=${KITS_FILE}`);
+  if (BUILDS_FILE) extra.push(`--builds=${path.resolve(process.cwd(), BUILDS_FILE)}`);
+  return extra;
+}
 
 const CLASES_10 = [
   "cazador", "destructor", "guardian", "cronomante", "futurista",
@@ -135,18 +196,25 @@ function perCycle(arm, campo) {
 function aggArmList(arms) {
   if (!arms.length) {
     return {
-      n: 0, sc: 0, scCI: 0, c1: 0, c12: 0, ra: 0, rg: 0, rcMax: 0, rcSeco: 0,
+      n: 0, sc: 0, scCI: 0, c1: 0, c12: 0, nSing: 0, nOl: 0, ra: 0, rg: 0, rcMax: 0, rcSeco: 0,
       habs: 0, reac: 0, vivo: 0, dano: 0,
     };
   }
   const scs = arms.map(a => a.s);
   const mSc = media(scs);
+  const singArms = arms.filter(a => !a.ole);
+  const olArms = arms.filter(a => a.ole);
+  const w2s = olArms.map(a => a.w2).filter(x => x != null);
   return {
     n: arms.length,
     sc: mSc,
     scCI: arms.length > 1 ? 1.96 * desv(scs, mSc) / Math.sqrt(arms.length) : 0,
-    c1: media(arms.map(a => a.w1)),
-    c12: media(arms.map(a => a.w2)),
+    // c1 = winrate en encuentros SINGULARES (fallback: ganar la oleada 1).
+    c1: singArms.length ? media(singArms.map(a => a.s)) : media(arms.map(a => a.w1)),
+    // c12 = winrate en encuentros de 2 OLEADAS sin descanso (fallback: ganar la oleada 2).
+    c12: olArms.length ? media(olArms.map(a => a.s)) : (w2s.length ? media(w2s) : 0),
+    nSing: singArms.length,
+    nOl: olArms.length,
     ra: media(arms.map(a => perCycle(a, "ra"))),
     rg: media(arms.map(a => perCycle(a, "rg"))),
     rcMax: media(arms.map(a => a.tt > 0 ? a.tm / a.tt : 0)),
@@ -252,18 +320,18 @@ function imprimirTablas(tablas, triples) {
   console.log("╔══════════════════════════════════════════════════════════════════════════════════════════════════╗");
   console.log("║  ESTUDIO PAREADO (CRN) — animaInv=\"" + INV + "\" real · TEC=TEC_AZ · 3 arquetipos RC             ║");
   console.log("╚══════════════════════════════════════════════════════════════════════════════════════════════════╝");
-  console.log(`  ${miles(nTriples)} triples pareados = ${miles(nCadenas)} cadenas de 1–2 combates · N=${N} por celda · IA=${IA}`);
+  console.log(`  ${miles(nTriples)} triples pareados = ${miles(nCadenas)} encuentros (Singular 50% · 2 Oleadas sin descanso 50%) · N=${N} por celda · IA=${IA}`);
 
   // ── A) Arquetipos RC globales ──────────────────────────────────────────
   console.log("");
-  console.log(`=== A) ARQUETIPOS RC — ${miles(nTriples)} cadenas por arquetipo (${miles(nCadenas)} totales) ===`);
-  console.log("Arquetipo      Sc (%) ± IC95      C1 (%)   C1+2 (%)   +RC arq/c   RC gast/c   %RC=max   %RC≤1   habs/c   reac/c");
+  console.log(`=== A) ARQUETIPOS RC — ${miles(nTriples)} encuentros por arquetipo (${miles(nCadenas)} totales) ===`);
+  console.log("Arquetipo      Sc (%) ± IC95      Sing (%)   2-Ol (%)   +RC arq/c   RC gast/c   %RC=max   %RC≤1   habs/c   reac/c");
   for (const a of tablas.arquetipos) {
     console.log(
       `${a.arquetipo.padEnd(14)}` +
       `${pct1(a.sc).padStart(7)} ± ${(a.scCI * 100).toFixed(2).padStart(5)}   ` +
-      `${pct1(a.c1).padStart(6)}    ` +
-      `${pct1(a.c12).padStart(7)}    ` +
+      `${pct1(a.c1).padStart(7)}   ` +
+      `${pct1(a.c12).padStart(7)}   ` +
       `${f2(a.ra).padStart(9)}   ` +
       `${f2(a.rg).padStart(9)}   ` +
       `${pct1(a.rcMax).padStart(7)}   ` +
@@ -272,7 +340,7 @@ function imprimirTablas(tablas, triples) {
       `${f2(a.reac).padStart(6)}`
     );
   }
-  console.log("  C1 = victoria en el 1er combate · C1+2 = superar también el 2º · métricas /c = por ciclo del objetivo.");
+  console.log("  Sing = victoria en encuentro singular (1 oleada) · 2-Ol = superar 2 oleadas sin descanso (½ AZ) · métricas /c = por ciclo del objetivo.");
 
   // ── B) Diferencias pareadas ────────────────────────────────────────────
   console.log("");
@@ -293,8 +361,8 @@ function imprimirTablas(tablas, triples) {
 
   // ── C) Formatos × Ánima × Arquetipo ────────────────────────────────────
   console.log("");
-  console.log("=== C) FORMATOS × ÁNIMA — Sc/C1/C1+2 globales · C1/C2 (Sc) por Ánima · Sc por arquetipo ===");
-  console.log("Fmt    Sc (%)   C1 (%)   C1+2 (%)   Á1 C1/C2 (Sc)        Á5 C1/C2 (Sc)        Á9 C1/C2 (Sc)        Vang   Duel   Estr");
+  console.log("=== C) FORMATOS × ÁNIMA — Sc/Sing/2-Ol globales · Sing/2-Ol (Sc) por Ánima · Sc por arquetipo ===");
+  console.log("Fmt    Sc (%)   Sing (%)   2-Ol (%)   Á1 Sing/2-Ol (Sc)        Á5 Sing/2-Ol (Sc)        Á9 Sing/2-Ol (Sc)        Vang   Duel   Estr");
   for (const f of tablas.formatos) {
     const an = f.porAnima.map(x =>
       `${pct1(x.c1)}/${pct1(x.c12)} (${pct1(x.sc)})`.padEnd(20)
@@ -302,23 +370,23 @@ function imprimirTablas(tablas, triples) {
     console.log(
       `${f.id.padEnd(6)}` +
       `${pct1(f.global.sc).padStart(6)}   ` +
-      `${pct1(f.global.c1).padStart(6)}   ` +
+      `${pct1(f.global.c1).padStart(7)}   ` +
       `${pct1(f.global.c12).padStart(7)}   ` +
       `${an}  ` +
       `${f.porArq.map(x => pct1(x.sc).padStart(5)).join("  ")}`
     );
   }
-  console.log("  C2 = C1+2 · cada celda de formato agrega 10 clases × 36 réplicas × 3 arquetipos.");
+  console.log("  2-Ol = 2 oleadas sin descanso (½ AZ total de la 1ª) · cada celda de formato agrega 10 clases × N réplicas × 3 arquetipos.");
 
   // ── D) Clases ──────────────────────────────────────────────────────────
   console.log("");
-  console.log(`=== D) CLASES — ${miles(nTriples / CLASES_10.length)} triples / ${miles(nCadenas / CLASES_10.length)} cadenas por clase · orden por Sc ===`);
-  console.log("Clase         Sc (%) ± IC95      C1 (%)   C1+2 (%)    Á1     Á5     Á9     Vang   Duel   Estr   Mejor        VivoC1 (%)   daño/c   habs/c   reac/c   +RC arq/c   RC gast/c");
+  console.log(`=== D) CLASES — ${miles(nTriples / CLASES_10.length)} triples / ${miles(nCadenas / CLASES_10.length)} encuentros por clase · orden por Sc ===`);
+  console.log("Clase         Sc (%) ± IC95      Sing (%)   2-Ol (%)    Á1     Á5     Á9     Vang   Duel   Estr   Mejor        Vivo1 (%)   daño/c   habs/c   reac/c   +RC arq/c   RC gast/c");
   for (const c of tablas.clases) {
     console.log(
       `${c.clase.padEnd(13)}` +
       `${pct1(c.sc).padStart(7)} ± ${(c.scCI * 100).toFixed(2).padStart(5)}   ` +
-      `${pct1(c.c1).padStart(6)}    ` +
+      `${pct1(c.c1).padStart(7)}    ` +
       `${pct1(c.c12).padStart(7)}   ` +
       `${c.porAnima.map(x => pct1(x.sc).padStart(5)).join("  ")}  ` +
       `${c.porArq.map(x => pct1(x.sc).padStart(5)).join("  ")}  ` +
@@ -367,7 +435,7 @@ function guardarJSON(triples, tablas) {
 function imprimirYGuardar(triples, tablas) {
   imprimirTablas(tablas, triples);
   guardarJSON(triples, tablas);
-  console.log(`\nTiempo total: ${((Date.now() - T_INICIO) / 1000).toFixed(1)}s · ${miles(triples.length)} triples · ${miles(triples.length * 3)} cadenas`);
+  console.log(`\nTiempo total: ${((Date.now() - T_INICIO) / 1000).toFixed(1)}s · ${miles(triples.length)} triples · ${miles(triples.length * 3)} encuentros`);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -376,7 +444,7 @@ function imprimirYGuardar(triples, tablas) {
 
 if (!CLASE_SINGLE && WORKERS > 1) {
   console.log("=== ESTUDIO PAREADO (CRN) · maestro paralelo ===");
-  console.log(`Config: N=${N}, IA=${IA}, inv=${INV}, workers=${WORKERS} · ${CLASES_10.length} clases · ${miles(TOTAL_TRIPLES)} triples · ${miles(TOTAL_TRIPLES * 3)} cadenas`);
+  console.log(`Config: N=${N}, IA=${IA}, inv=${INV}, workers=${WORKERS} · ${CLASES_10.length} clases · ${miles(TOTAL_TRIPLES)} triples · ${miles(TOTAL_TRIPLES * 3)} encuentros`);
 
   const resultados = {};
   let nextIdx = 0;
@@ -408,6 +476,7 @@ if (!CLASE_SINGLE && WORKERS > 1) {
       const child = spawn(process.execPath, [
         __filename, String(N), IA,
         `--clase=${cl}`, "--workers=1", `--inv=${INV}`,
+        ...argsHeredables(),
       ], {
         stdio: ["ignore", "pipe", "pipe"],
       });
@@ -551,6 +620,7 @@ function crearAlineacion(miembros, arqTarget, anima, reglas) {
       anima,
       animaInv: INV,
       arquetipoRC: m.esTarget ? arqTarget : m.arqAliado,
+      kitEquipo: kitDeClase(m.clase) || undefined,
       nombre: `${m.clase}#${idx + 1}`,
     }, reglas);
     uniformarRSJugadorCarbon(u);
@@ -559,12 +629,20 @@ function crearAlineacion(miembros, arqTarget, anima, reglas) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Ejecución de una cadena de 1–2 combates para un arquetipo del objetivo
+// Ejecución de un encuentro canónico (Singular o 2 Oleadas sin descanso)
 // ─────────────────────────────────────────────────────────────────────────────
 
-function ejecutarCadena(miembros, targetIdx, arqTarget, anima, fmt, azLvl, seedC1, seedC2) {
-  // ── Combate 1 ───────────────────────────────────────────────────────────
-  const r1 = reglasCarbon();
+// Presupuesto de la 2ª oleada: HALF del AZ total de la 1ª.
+function oleada2Spec(fmtAz, azLvl) {
+  const azTotal2 = Math.max(1, Math.round((fmtAz * azLvl) / 2));
+  const nAZ2 = fmtAz >= 2 ? Math.max(1, Math.round(fmtAz / 2)) : 1;
+  const lvl2 = clamp(Math.round(azTotal2 / nAZ2), 1, 20);
+  return { nAZ2, lvl2 };
+}
+
+function ejecutarCadena(miembros, targetIdx, arqTarget, anima, fmt, azLvl, seedC1, seedC2, esOleada) {
+  // ── Oleada 1 (siempre) ──────────────────────────────────────────────────
+  const r1 = prepararReglas(reglasCarbon());
   r1.politicaIA = IA;
   r1.animaInv = INV;
   semilla(seedC1);
@@ -591,7 +669,7 @@ function ejecutarCadena(miembros, targetIdx, arqTarget, anima, fmt, azLvl, seedC
   const vivoC1 = (!target1.est.caido && target1.est.ps > 0) ? 1 : 0;
   const s1 = target1.est.stats || {};
 
-  let win2 = 0;
+  let win2 = null;
   let ciclos2Target = 0;
   let turnos2 = 0, tope2 = 0, seco2 = 0;
   let ra = s1.rcGanadoArquetipo || 0;
@@ -600,60 +678,60 @@ function ejecutarCadena(miembros, targetIdx, arqTarget, anima, fmt, azLvl, seedC
   let hu = s1.habilidadesUsadas || 0;
   let re = s1.reacciones || 0;
 
-  // ── Combate 2 (solo si se ganó el 1º; solo la vida persiste) ────────────
-  if (win1 === 1) {
-    const r2 = reglasCarbon();
-    r2.politicaIA = IA;
-    r2.animaInv = INV;
-    semilla(seedC2);
+  if (esOleada) {
+    win2 = 0;
+    // ── Oleada 2 SIN DESCANSO: mismos objetos eq1, sin recrear ni restaurar nada ──
+    if (win1 === 1) {
+      const r2 = prepararReglas(reglasCarbon());
+      r2.politicaIA = IA;
+      r2.animaInv = INV;
+      semilla(seedC2);
 
-    const eq2 = crearAlineacion(miembros, arqTarget, anima, r2).map((u, idx) => {
-      const prev = eq1[idx];
-      if (prev.est.caido || prev.est.ps <= 0) {
-        u.est.ps = 0;
-        u.est.caido = true;
-      } else {
-        u.est.ps = Math.max(1, Math.min(u.d.psMax, prev.est.ps));
+      for (const u of eq1) {
+        if (typeof limpiarRetaguardiaDe === "function") limpiarRetaguardiaDe(u);
+        u.est.flanqueadoPor = [];
       }
-      return u;
-    });
-    const en2 = tablas.crearEquipoAZ(azLvl, fmt.az, tablas.AZ20[azLvl - 1].dano, r2, motor);
-    tablas.aplicarContratoGrupo(eq2, en2, motor);
-    const vivos2 = eq2.filter(u => !u.est.caido).length;
-    for (const u of eq2) u.est.aliados = Math.max(0, vivos2 - 1);
 
-    const target2 = eq2[targetIdx];
-    const target2VivoInicio = !target2.est.caido;
-    const res2 = GB.batallaGrupo(eq2, en2, {
-      reglas: r2, turnoIA,
-      iniciativa: { tirar, pasivaSimDe, rng: () => RNG(), reglas: r2 },
-      maxCiclos: 30, truncarLog: 1,
-      alFinTurno: ({ u }) => {
-        if (u !== target2) return;
-        turnos2++;
-        if (u.est.rc >= u.d.rcMax) tope2++;
-        if (u.est.rc <= 1) seco2++;
-      },
-    });
-    win2 = res2.ganador === "pj" ? 1 : 0;
+      const spec2 = oleada2Spec(fmt.az, azLvl);
+      const en2 = tablas.crearEquipoAZ(spec2.lvl2, spec2.nAZ2, tablas.AZ20[spec2.lvl2 - 1].dano, r2, motor);
+      tablas.aplicarContratoGrupo(eq1, en2, motor);
 
-    if (target2VivoInicio) {
-      ciclos2Target = res2.ciclo || 1;
-      const s2 = target2.est.stats || {};
-      ra += s2.rcGanadoArquetipo || 0;
-      rg += s2.rcGastado || 0;
-      di += s2.danoInfligido || 0;
-      hu += s2.habilidadesUsadas || 0;
-      re += s2.reacciones || 0;
+      const target2 = eq1[targetIdx];
+      const target2VivoInicio = !target2.est.caido;
+      const res2 = GB.batallaGrupo(eq1, en2, {
+        reglas: r2, turnoIA,
+        iniciativa: { tirar, pasivaSimDe, rng: () => RNG(), reglas: r2 },
+        maxCiclos: 30, truncarLog: 1,
+        alFinTurno: ({ u }) => {
+          if (u !== target2) return;
+          turnos2++;
+          if (u.est.rc >= u.d.rcMax) tope2++;
+          if (u.est.rc <= 1) seco2++;
+        },
+      });
+      win2 = res2.ganador === "pj" ? 1 : 0;
+
+      if (target2VivoInicio) {
+        ciclos2Target = res2.ciclo || 1;
+        const s2 = target2.est.stats || {};
+        ra += s2.rcGanadoArquetipo || 0;
+        rg += s2.rcGastado || 0;
+        di += s2.danoInfligido || 0;
+        hu += s2.habilidadesUsadas || 0;
+        re += s2.reacciones || 0;
+      }
     }
   }
 
+  const b = esOleada ? win2 : win1;
+  const s = b ? 1 : 0;
   const ciclosTarget = (res1.ciclo || 1) + ciclos2Target;
 
   return {
-    s: 0.5 * win1 + 0.5 * win2,
+    s,
     w1: win1,
     w2: win2,
+    ole: esOleada ? 1 : 0,
     v: vivoC1,
     n: ciclosTarget,
     ra, rg, di, hu, re,
@@ -671,10 +749,11 @@ function ejecutarTriple(clase, claseIdx, fmt, fmtIdx, anima, aIdx, rep) {
   const azLvl = fmt.lvl(azBase);
   const seedC1 = seedBase * 2 + 1;
   const seedC2 = seedBase * 2 + 2;
+  const esOleada = (rep % 2) === 1;
 
   const triple = { f: fmtIdx, a: aIdx, r: rep };
   for (const arq of ARQUETIPOS) {
-    triple[ARQ_KEY[arq]] = ejecutarCadena(miembros, targetIdx, arq, anima, fmt, azLvl, seedC1, seedC2);
+    triple[ARQ_KEY[arq]] = ejecutarCadena(miembros, targetIdx, arq, anima, fmt, azLvl, seedC1, seedC2, esOleada);
   }
   return triple;
 }
@@ -701,10 +780,12 @@ function ejecutarClase(clase) {
 
 if (CLASE_SINGLE) {
   const triples = ejecutarClase(CLASE_SINGLE);
+  // Tablas legibles de la clase aislada (el maestro consume igualmente la línea __JSON__).
+  imprimirTablas(calcularTablas(triples.map(t => Object.assign({ clase: CLASE_SINGLE }, t))), triples);
   console.log("__JSON__" + JSON.stringify({ clase: CLASE_SINGLE, triples }));
 } else {
   console.log("=== ESTUDIO PAREADO (CRN) · modo secuencial ===");
-  console.log(`Config: N=${N}, IA=${IA}, inv=${INV} · ${miles(TOTAL_TRIPLES)} triples · ${miles(TOTAL_TRIPLES * 3)} cadenas`);
+  console.log(`Config: N=${N}, IA=${IA}, inv=${INV} · ${miles(TOTAL_TRIPLES)} triples · ${miles(TOTAL_TRIPLES * 3)} encuentros`);
   const todos = [];
   for (const cl of CLASES_10) {
     const t0cl = Date.now();

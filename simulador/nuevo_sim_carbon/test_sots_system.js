@@ -31,8 +31,8 @@ function sha(v) { return crypto.createHash("sha256").update(JSON.stringify(v)).d
 
 // Goldens fijados antes de Fase 4 (stack legacy de 4 archivos).
 const SHA_KITS_BASE = "ff97e65fe14db0e473e8cd162f93a3e5c77212c063c955b716a54f4e592fc0a9";
-const SHA_KITS_CARBON = "6fbc26fbd3448496a5e1d3f8c8158c10c6e3ff8684eaf0cd37b9825235d8d9f2";
-const SHA_PARCHES = "a46e8247c2a302c3c48633c4c1ca07a982fcc682db1f44bdc80b47eec2b031bd";
+const SHA_KITS_CARBON = "12e96b29540e26ac970bf2ff572a735d9fe393d970e6fd8131152c81243a5a64";
+const SHA_PARCHES = "34fa1162092f2e4d22ee2730b4dfc520b2ae8cc6e5e5241dd95f9e9fb0beac79";
 const SHA_CAPACIDADES = "963e5b3221d9d63277fc6770a5b592017317f9f6104b91dd7c61b1b50ce05c77";
 const SHA_CLASES_CARBON = "3ba9c782b8c5c4fe4dfd5282d1d833d3dbd65292f0b3d6a326db79e596e8eb7c";
 
@@ -111,9 +111,27 @@ check("datos: tipos, EES, PODERES, ANIMA_ECS deepStrictEqual", () => {
   assert.deepStrictEqual(D.DANO_MEDIO_MODELO, legData.DANO_MEDIO_MODELO);
 });
 check("datos: equipo, amenazas y reglas deepStrictEqual", () => {
-  assert.deepStrictEqual(D.ARMAS, legData.ARMAS);
+  // datos.js (legacy, congelado) sigue siendo el prefijo exacto de ambos
+  // catálogos: systems/sots sólo AÑADE equipo de kit al final.
+  assert.deepStrictEqual(D.ARMAS.slice(0, legData.ARMAS.length), legData.ARMAS);
+  assert.deepStrictEqual(D.ARMADURAS.slice(0, legData.ARMADURAS.length), legData.ARMADURAS);
+  // Fase 7: 9 armas de kit + 3 armaduras de kit + 10 kits de equipo Carbono.
+  const armasKit = D.ARMAS.slice(legData.ARMAS.length);
+  assert.deepStrictEqual(armasKit.map(a => a.id), [
+    "kit1_arma_ps", "kit1_arma_ag", "kit2_arma_ps", "kit2_arma_ag",
+    "kit3_arma_ps", "kit3_arma_ag", "kit4_arma_ps", "kit4_arma_ag", "desarmado_ps",
+  ]);
+  const armadurasKit = D.ARMADURAS.slice(legData.ARMADURAS.length);
+  assert.deepStrictEqual(armadurasKit.map(a => a.id), [
+    "kit_armadura_media", "kit_armadura_grande", "kit_armadura_gigante",
+  ]);
+  assert.deepStrictEqual(armadurasKit.map(a => a.rsPool), [50, 80, 120]);
+  assert.strictEqual(D.KITS_EQUIPO_CARBON.length, 10);
+  assert.deepStrictEqual(D.KITS_EQUIPO_CARBON.map(k => k.id), [
+    "kit1_ps", "kit1_ag", "kit2_ps", "kit2_ag", "kit3_ps",
+    "kit3_ag", "kit4_ps", "kit4_ag", "kit5_ps", "kit5_ag",
+  ]);
   assert.deepStrictEqual(D.ESCUDOS, legData.ESCUDOS);
-  assert.deepStrictEqual(D.ARMADURAS, legData.ARMADURAS);
   assert.deepStrictEqual(D.AMENAZAS, legData.AMENAZAS);
   assert.deepStrictEqual(D.REGLAS_DEF, legData.REGLAS_DEF);
   assert.deepStrictEqual(D.CONFIG_DEF, legData.CONFIG_DEF);
@@ -207,12 +225,12 @@ const build = H.construirKitsCarbon(H.HABILIDADES_9_POR_CLASE);
 const clasesCarb = JSON.parse(JSON.stringify(C.CLASES_BASE));
 const golden = H.instalarOverlayCarbon({ CLASES: clasesCarb }, H.HABILIDADES_9_POR_CLASE);
 
-check("overlay: 283 parches en orden literal + SHA-256", () => {
-  assert.strictEqual(build.parches.length, 283);
+check("overlay: 284 parches en orden literal + SHA-256", () => {
+  assert.strictEqual(build.parches.length, 284);
   assert.strictEqual(sha(build.parches), SHA_PARCHES);
   assert.deepStrictEqual(build.parches, legCarbData.PARCHES);
   assert.strictEqual(build.parches[0].id, "tsunami");
-  assert.strictEqual(build.parches[282].campo, "catDoc");
+  assert.strictEqual(build.parches[283].campo, "catDoc");
 });
 check("overlay: kits Carbono deepStrictEqual + SHA-256", () => {
   assert.deepStrictEqual(build.kits, legCarbData.KITS);

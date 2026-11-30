@@ -349,7 +349,11 @@ function _heuristicTeacherAction(obs, mask, meta, ctx, reglasBase) {
   if (bestIdx >= 0 && bestVal > 0) return bestIdx;
 
   // 5) Comprar AA AS si tenemos buena AG o Fundición Temporal
-  if (mask[2] && (agFrac > 0.45 || (pasivaSimDe(u, "fundicionTemporal") > 0 && !u.est.fundicionUsada && u.est.rc >= 1))) {
+  const aaMaxHeur = (rHeur && rHeur.maxAATurno != null ? rHeur.maxAATurno : 2)
+    + (Number(typeof pasivaSimDe === "function" ? pasivaSimDe(u, "extraMaxAA") : 0) || 0)
+    + ((u.est && u.est.extraAATurno) || 0);
+  if (mask[2] && (agFrac > 0.45 || (pasivaSimDe(u, "fundicionTemporal") > 0 && !u.est.fundicionUsada && u.est.rc >= 1
+    && (u.est.aaUsadas || 0) < aaMaxHeur))) {
     return 2;
   }
   if (mask[0]) return 0;

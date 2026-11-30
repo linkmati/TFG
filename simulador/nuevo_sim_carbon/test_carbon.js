@@ -660,7 +660,9 @@ seccion("Aberrante");
 {
   const u = unidad("aberrante", { atrs: { FUE: 1, CON: 6, TEC: 3 }, armaId: "desarmado" });
   const vals = api.valoresArma(u.pj, reglas).valores;
-  probar("tentaculos: desarmado usa CON", vals[0] === 22 && vals[1] === 45, JSON.stringify(vals));
+  // Canon 0.14: tabla desarmado por STAT. CON 6 + 3 (Tentáculos) = 9 → 40/45/40.
+  probar("tentaculos: desarmado usa CON y tabla canonica",
+    vals[0] === 40 && vals[1] === 45 && vals[2] === 40, JSON.stringify(vals));
   const f = enemigo();
   forzar(0.9);
   const r = atacar(u, f, {});
@@ -722,8 +724,14 @@ seccion("Velocista");
   forzar(0.9);
   const rD = api.resolverAtaque(unidad("guardian", { atrs: { TEC: 0 } }), velD,
     { defensa: "auto", tipoDano: "cortante" }, reglas, "vib");
-  probar("vibracion: recupera 10 AG al esquivar",
-    rD.defendido === true && velD.est.ag === 40, `ag=${velD.est.ag}`);
+  // Vibración escala con `recup`: recuperaciones = round(vib/10) (mín. 1).
+  const vibVel = Number(api.pasivaSimDe(velD, "vibracionAG")) || 0;
+  const recsVib = Math.max(1, Math.round(vibVel / 10));
+  const gainVib = recsVib * (velD.d.recup || 10);
+  const agEsperada = Math.min(velD.d.agMax, 50 - (reglas.agPorDefensa || 20) + gainVib);
+  probar("vibracion: recupera AG al esquivar escalado por recup",
+    rD.defendido === true && velD.est.ag === agEsperada,
+    `ag=${velD.est.ag} esperada=${agEsperada} (vib=${vibVel}, recup=${velD.d.recup})`);
 
   const velJ = unidad("velocista", { celestial: "AGI", atrs: { AGI: 3, TEC: 3 } });
   forzar(0.4);
@@ -1139,7 +1147,7 @@ seccion("Fixes 0.14 solicitados");
     && Math.max(...valsNoFis) - Math.min(...valsNoFis) <= 1,
     `suma=${sumaRS} total=${dr.uA.d.rsTotal} fis=${valsFis.join(",")} nofis=${valsNoFis.join(",")}`);
 
-  // Nuevo sistema de inversión de Ánima (PS +40, AG +10, RS +20, RC +1, regen universal clamp(floor((rcMax-6)/3),0,5)):
+  // Nuevo sistema de inversión de Ánima (Modelo C: PS +30, AG +10, RS +20, RC +1, regen universal clamp(floor((rcMax-6)/3),0,5)):
   // sin inversión en RS la RS no cambia; invirtiendo en RS escala +20/pt y el split coincide.
   const rs0 = unidad("cazador", { anima: 0 });
   const rs4sin = unidad("cazador", { anima: 4, animaInv: { ps: 4, ag: 0, rs: 0, rc: 0 } });
@@ -1150,9 +1158,11 @@ seccion("Fixes 0.14 solicitados");
   const rc21s = api.statsAnimaCarbon(0, 0, 0, 6, { ps: 0, ag: 0, rs: 0, rc: 9 });
   const sumaSplit = u => Object.values(u.d.rsSplit).reduce((a, b) => a + b, 0);
   // Con RS 0+20/pt y proporcional_2_1 (2/3 físicos 1:1 + 1/3 no físicos ×2): 4 pts (+80 pts) -> ~+106..108 RS efectiva
-  probar("Inversión de Ánima: PS+40/AG+10/RS 0+20(×2 no fis)/RC+1, regen universal 6->0/12->2/18->4/21->5 y split consistente",
-    rs4sin.d.rsTotal === rs0.d.rsTotal
-    && rs4sin.d.psMax === rs0.d.psMax + 160
+  probar("Inversión de Ánima: PS+30/AG+10/RS 0+20(×2 no fis)/RC+1, regen universal 6->0/12->2/18->4/21->5 y split consistente",
+    api.ANIMA_STATS_CONFIG.porPunto.ps === 30 && api.ANIMA_STATS_CONFIG.porPunto.ag === 10
+    && api.ANIMA_STATS_CONFIG.porPunto.rs === 20 && api.ANIMA_STATS_CONFIG.porPunto.rc === 1
+    && rs4sin.d.rsTotal === rs0.d.rsTotal
+    && rs4sin.d.psMax === rs0.d.psMax + 120
     && rs4con.d.rsTotal >= rs0.d.rsTotal + 106 && rs4con.d.rsTotal <= rs0.d.rsTotal + 108
     && Math.max(...Object.values(rs4con.d.rsSplit)) <= 50
     && sumaSplit(rs0) === rs0.d.rsTotal && sumaSplit(rs4con) === rs4con.d.rsTotal
@@ -1162,16 +1172,17 @@ seccion("Fixes 0.14 solicitados");
     && rc21s.rcMax === 21 && rc21s.rcRegen === 5,
     `RS:${rs0.d.rsTotal}->${rs4con.d.rsTotal} PS:${rs0.d.psMax}->${rs4sin.d.psMax} RC:${rc12.d.rcMax}(${rc12.d.rcRegen})/${rc18.d.rcMax}(${rc18.d.rcRegen}) extra:${rc6s.rcMax}(${rc6s.rcRegen})/${rc21s.rcMax}(${rc21s.rcRegen})`);
 
-  // Geometrías canónicas de área: Circular 75%, Semicircular 65%, Cónico 50%, Lineal 50%, Libre 40%, mín 2.
-  probar("objetivosArea: 5 formas canónicas con mínimo 2",
+  // Geometrías paramétricas canónicas de área (Ánima base): Circular 3 = 60%,
+  // Semicircular 3 = 50%, Cónico 3 = 40%, Lineal 5 = 40%, Libre 6 = 40%; mín 1.
+  probar("objetivosArea: 5 formas canónicas con mínimo 1",
     api.objetivosArea(1, "circular") === 1
-    && api.objetivosArea(2, "libre") === 2
-    && api.objetivosArea(8, "circular") === 6
-    && api.objetivosArea(8, "semicircular") === 5
-    && api.objetivosArea(8, "conico") === 4
-    && api.objetivosArea(8, "lineal") === 4
+    && api.objetivosArea(2, "libre") === 1
+    && api.objetivosArea(8, "circular") === 5
+    && api.objetivosArea(8, "semicircular") === 4
+    && api.objetivosArea(8, "conico") === 3
+    && api.objetivosArea(8, "lineal") === 3
     && api.objetivosArea(8, "libre") === 3
-    && api.objetivosArea(5, "circular") === 4
+    && api.objetivosArea(5, "circular") === 3
     && api.objetivosArea(5, "") === 2,
     ["circular","semicircular","conico","lineal","libre"].map(f => f + ":" + api.objetivosArea(8, f)).join(", "));
 
@@ -1238,7 +1249,7 @@ seccion("Fixes 0.14 solicitados");
   forzar(0.9);
   const aoeN = api.resolverAtaqueArea(atkA, esB,
     { tipoDano: "cortante", formaArea: "cono" }, reglas, "aoeN");
-  probar("fix16 AOE no circular: alcanza 2 objetivos reales", aoeN.length === 2);
+  probar("fix16 AOE no circular: cono 3 (40%) alcanza 1 de 3", aoeN.length === 1, aoeN.length);
 }
 
 // ── 7. Round-robin de las 9 clases ────────────────────────────────────

@@ -636,6 +636,49 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   - `BITACORA.md`
 - **Veredicto:** Todas las **9 suites** 100% en verde (`test_sots_system` 18/18, `test_carbon` 216/216 + 1.395 legacy, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 56/56, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` 280/280, `test_extensivo_014` **73/73**, `ml/test_pilotos_ml` **111/111**; 0 archivos congelados mutados).
 
+---
+
+## 2026-11-30 — Modelo AOE paramétrico, 5 Kits de equipo, Retaguardia, Tabla desarmado, Defensas 0.14, Oleadas sin descanso y comparativa 3 modelos (`40/20` vs `30/20` vs `30/15`)
+
+- **Hallazgo:**
+  - El modelo anterior de AOE aplicaba porcentajes planos (`75/65/50/50/40`, mínimo 2) ignorando el tamaño real de cada habilidad, inflando `Andanada` del Futurista (`167.3 daño/t`).
+  - Los PJs mantenían todos sus atributos salvo `TEC` fijados en `3`, dejando los Puños del Destructor clavados en `22/45/32` y bloqueando la Esquiva de los PJs frente a enemigos AZ.
+  - En el formato anterior de 2 combates separados con recarga gratuita de AG y RC entre combates, `PS` acaparaba el `43–44%` de todos los puntos de Ánima al ser el único recurso persistente.
+- **Cambio:**
+  - **Modelo AOE paramétrico (`porcentajeArea`, `areaSpecHabilidad`, `objetivosArea`, mínimo 1):** Circular `20%+20%/extra`, Lineal `30%+10%/paso +10%/anchura`, Semicircular `20%+15%/extra`, Cono `30%+10%/extra`, Libre `40%+5%/paso`. Etiquetadas todas las habilidades AoE en `systems/sots/habilidades/carbon_ops.js` con su `areaTam`/`areaAncho` de `Classes 0.14.md`.
+  - **Fixes de clases:**
+    - *Futurista:* `Andanada` = 3 proyectiles `Circular 1` (`20%` c/u) disjuntos con **`−1 éxito` por proyectil** (`area: true`); `Crisálida` (`Circular 3`) aplica `Fractura 6` a sí mismo y limpia todos los contadores `eeContadores` ajenos; `Marca Orbital` (`Circular 4`) solo detona en el turno diferido; `Blindaje Proyectado` (`+20` todas las RS) solo aplica si no lleva armadura equipada (`Kit 1`).
+    - *Cazador:* `Infierno Balístico` aplica `Marca +3` y rebota en enemigos o paredes con `−1 dado` sin tope artificial hasta `< 3` dados, exigiendo `≥ 2` rebotes antes de repetir enemigo.
+    - *Velocista y Tormenta:* `Vibración` y `Carga Estática` escalan con `u.d.recup` (`10% AG máx`).
+    - *Cronomante:* `Fundición Temporal` cuenta para el límite de `maxAA` (`aaUsadas++`).
+  - **5 Kits de Equipo × `{Físico PS (cortante), Físico AG (contundente)}` (`systems/sots/datos/equipo.js`):**
+    - `Kit 1` (Arma Gigante `60/75/20` + Sin armadura), `Kit 2` (`40/60/20` + Armadura Media `+50 RS`), `Kit 3` (CRIT `10/15/120` + Armadura Media `+50 RS`), `Kit 4` (`20/45/20` + Armadura Grande `+80 RS`), `Kit 5` (Puños + Armadura Gigante `+120 RS`).
+  - **Atributos `STAT = TEC` y Tabla canónica de Desarmado:** todos los PJs reciben `STAT = TEC` en su atributo Celestial y en 1 stat secundaria a elección (`AGI` por defecto si no es Celestial, `CON`/`FUE` si ya es `AGI`). Nueva `TABLA_DESARMADO_CARBON` (STAT `3→10/15/20` … `12→50/60/60`) con `+3` al stat de tabla si es Celestial `FUE` o tiene `Tentáculos`.
+  - **Sistema de Retaguardia y Matriz exacta de Defensas (`core/motor_runtime.js`, `ml/piloto_runtime.js`):**
+    - Flanqueo `AS` (`50%`), Flanqueo `AP` (`100%`), Esquivar exitoso (`30% + 10%` por éxito de diferencia); decisión guiada por EV sin alterar `nAct` de los pesos ML.
+    - `Fractura` anula **`RS + armadura` (`rsSplit + blindaje`)** en modo Carbono.
+    - Defensas exactas: `Rebatir` funciona contra todo excepto hechizos (los hechizos fuerzan tirada específica e ignoran retaguardia); `Bloquear` exige escudo ligero (`peso ≥ 1`) contra rango/proyectiles y mediano (`peso ≥ 3`) contra áreas; `Esquivar` funciona siempre (salvo parálisis/agarrado); `Desviar` solo contra CAC.
+  - **Formato de encuentros (`ml/optimizar_anima.js`, `ml/estudio_pareado.js`):** sustituido el modelo de 2 combates separados con descanso por **50% Combate Singular + 50% 2 Oleadas seguidas SIN descanso** (persisten PS, AG, RC y estados; 2.ª oleada = mitad del AZ total de la 1.ª).
+  - **Fijación canónica de Modelo C (`30 PS / 20 RS / 10 AG / 1 RC`):** `ANIMA_STATS_CONFIG.porPunto` fijado por defecto en `{ ps: 30, ag: 10, rs: 20, rc: 1 }` (conservando presets `ANIMA_POR_PUNTO_40_20` y `ANIMA_POR_PUNTO_30_15` para A/B); `ml/anima_builds.json` actualizado con las builds óptimas de Modelo C y el `kitEquipo` óptimo por clase (`resolverKitEquipoCarbon("ml", clase)` operativo en las 10 clases).
+- **Resultados comparativos (Torneo de Kits 79.200 enc. + Optimizador Ánima + Estudio Pareado 64.800 enc.):**
+  - **Modelo A (`40 PS / 20 RS / 10 AG / 1 RC`):** Global **`79.6%`** (`Sing 84.4%` / `2-Ol 74.9%`) · Reparto Ánima `PS 35.6% · RS 30.0% · AG 18.9% · RC 15.6%` · Todos los 5 Kits ganan al menos 1 clase (`Kit 2 PS 77.8%`, `Kit 1 PS 77.5%`, `Kit 5 PS 77.2%` [Destructor #1 +5.0 pp], `Kit 4 PS 77.0%`, `Kit 3 PS 76.2%` [Segador #1]).
+  - **Modelo C (`30 PS / 20 RS / 10 AG / 1 RC` — fijado como estándar):** Global **`75.1%`** (`Sing 80.4%` / `2-Ol 69.8%`; estándar `3v3/4v4/5v5` `Sing 90.9–96.9% / 2-Ol 83.8–88.1%`) · Reparto Ánima **`PS 34.4% (31) · RS 25.6% (23) · AG 21.1% (19) · RC 18.9% (17)`** (los 4 stats entre `19%` y `34%`) · Kits principales en banda de `0.5 pp` (`72.1–72.6%`).
+  - **Modelo B (`30 PS / 15 RS / 10 AG / 1 RC`):** Global **`72.4%`** (`Sing 78.2%` / `2-Ol 66.5%`) · Reparto Ánima `PS 41.1% · RS 24.4% · AG 18.9% · RC 15.6%`.
+- **Archivos:**
+  - `simulador/nuevo_sim_carbon/systems/sots/datos/equipo.js`
+  - `simulador/nuevo_sim_carbon/systems/sots/datos/index.js`
+  - `simulador/nuevo_sim_carbon/systems/sots/habilidades/carbon_ops.js`
+  - `simulador/nuevo_sim_carbon/core/motor_runtime.js`
+  - `simulador/nuevo_sim_carbon/grupo/equipo.js`
+  - `simulador/nuevo_sim_carbon/ml/anima_builds.json`
+  - `simulador/nuevo_sim_carbon/ml/piloto_runtime.js`
+  - `simulador/nuevo_sim_carbon/ml/rl_worker.js`
+  - `simulador/nuevo_sim_carbon/ml/optimizar_anima.js`
+  - `simulador/nuevo_sim_carbon/ml/estudio_pareado.js`
+  - `simulador/nuevo_sim_carbon/test_sots_system.js`, `test_carbon.js`, `test_spec_usuario.js`, `test_nuevos_fixes.js`
+  - `BITACORA.md`
+- **Veredicto:** Todas las **9 suites** 100% en verde (`test_sots_system` 18/18, `test_carbon` 216/216, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` **57/57**, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **368/368**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 20` 111/111; 0 archivos congelados mutados).
+
 
 ---
 

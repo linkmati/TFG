@@ -241,12 +241,40 @@
     return (fila && fila.des != null) ? fila.des : 4;
   }
 
+  // Canon 0.14: TEC en el Celestial + 1 stat de elección. Se aplica también
+  // al contrato de grupo tras fijar la TEC única por AZ.
+  function aplicarStatsTECCarbonGrupo(u, exp) {
+    if (!u || !u.pj || !u.pj.atrs) return u;
+    const a = u.pj.atrs;
+    const tec = a.TEC;
+    if (tec == null) return u;
+    const explicitos = exp || u.pj._atrsExplicitos || {};
+    const cel = u.pj.celestial;
+    if (cel && a[cel] != null && explicitos[cel] == null) a[cel] = tec;
+    let sec = u.pj.statSecundaria;
+    if (!sec) {
+      if (cel !== "AGI") {
+        sec = "AGI";
+      } else {
+        const id = u.pj.armaId;
+        const desarmado = !id || id === "desarmado"
+          || !!(u.pj.arma && (u.pj.arma.id === "desarmado" || u.pj.arma.esDesarmado));
+        sec = desarmado ? "FUE" : "CON";
+      }
+    }
+    if (sec && a[sec] != null && explicitos[sec] == null) a[sec] = tec;
+    return u;
+  }
+
   // Regla vigente (2026-11-26): cada unidad usa la TEC de su AZ correspondiente
   // según AZ20 (PJ → Ánima/nivel; Enemigo → su AZ), sin igualar PJ = Enemigo.
   // Mantiene Fix 13 (RS uniforme) y Fix 3a (aliados reales por bando).
   function aplicarContratoGrupo(eqPJ, eqEN, deps) {
     const d = deps || {};
     const uniformarRS = d.uniformarRSJugadorCarbon || function () {};
+    const aplicarStatsTEC = typeof d.aplicarStatsTECCarbon === "function"
+      ? d.aplicarStatsTECCarbon
+      : aplicarStatsTECCarbonGrupo;
     let tecPJRef = 0;
     for (const u of eqPJ) {
       if (!u.pj.atrs) u.pj.atrs = {};
@@ -259,6 +287,7 @@
       if ((u.est && u.est.buffs && u.est.buffs.menEnTEC) || _tieneHookClase(u, "usaMENenTEC", d.hookConocidoDe)) {
         u.pj.atrs.MEN = tecPJ;
       }
+      aplicarStatsTEC(u, u.pj._atrsExplicitos);
       if (!tecPJRef) tecPJRef = tecPJ;
       uniformarRS(u);
       u.est.aliados = Math.max(0, eqPJ.length - 1);
@@ -380,6 +409,7 @@
     crearEquipoAZPresupuesto,
     crearEquipoBoss,
     aplicarContratoGrupo,
+    aplicarStatsTECCarbonGrupo,
     calibracionEnemigo,
     fichaPJ,
     fichaAZ,

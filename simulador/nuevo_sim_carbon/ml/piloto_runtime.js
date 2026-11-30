@@ -476,7 +476,8 @@
     // 2: BUY_AA_AS (-20 AG, 0 AG con aguanteGratis, o Fundición Temporal 1 RC) y 3: BUY_AA_AP (-60 AG)
     const maxAA = deps.maxAATurnoDe(u, reglas);
     const puedeFundicion = !acc.as && deps.pasivaSimDe && deps.pasivaSimDe(u, "fundicionTemporal") > 0
-      && !u.est.fundicionUsada && u.est.rc >= 1;
+      && !u.est.fundicionUsada && u.est.rc >= 1
+      && (u.est.aaUsadas || 0) < maxAA;
     if (!foe.est.caido) {
       if (puedeFundicion) {
         mask[2] = 1;
@@ -524,6 +525,16 @@
         const carga = deps.accionCargaCarbon(u, target, reglas, log);
         return { done: false, attacked: Boolean(carga && carga.ataque) };
       }
+      // Retaguardia (Canon 0.14): decisión EV antes de consumir AP/AS. Si la
+      // acción se gasta en flanquear, el ataque restante sale desde espalda.
+      if (typeof deps.debeFlanquearAntesDeAtacar === "function") {
+        const planFlan = deps.debeFlanquearAntesDeAtacar(u, target, reglas);
+        if (planFlan === "as" && typeof deps.intentarFlanqueoAS === "function") {
+          deps.intentarFlanqueoAS(u, target, reglas, log);
+        } else if (planFlan === "ap" && typeof deps.flanqueoAseguradoAP === "function") {
+          deps.flanqueoAseguradoAP(u, target, reglas, log);
+        }
+      }
       let usaAP = false, esExtra = false;
       if (acc.ap) { acc.ap = false; usaAP = true; }
       else if (acc.apExtra) { acc.apExtra = false; usaAP = true; esExtra = true; }
@@ -546,11 +557,14 @@
       return { done: false, attacked: true };
     }
     if (actionIdx === 2) {
+      const maxAAFT = deps.maxAATurnoDe(u, reglas);
       const puedeFundicion = !acc.as && deps.pasivaSimDe && deps.pasivaSimDe(u, "fundicionTemporal") > 0
-        && !u.est.fundicionUsada && u.est.rc >= 1;
+        && !u.est.fundicionUsada && u.est.rc >= 1
+        && (u.est.aaUsadas || 0) < maxAAFT;
       if (puedeFundicion) {
         deps.gastarRC(u, 1, log, "Fundición Temporal (AS)");
         u.est.fundicionUsada = true;
+        u.est.aaUsadas = (u.est.aaUsadas || 0) + 1;
         acc.as = true;
         log.push("Fundición Temporal: acción AS adicional");
         return { done: false, attacked: false };

@@ -172,9 +172,13 @@ seccion("Defensas: proyectiles, Rebate y Bloqueo");
     ["esquivar", "desviar", "bloquear", "rebatir"].every(m => melee.includes(m)),
     melee.join(","));
   const proj = api.opcionesDefensa(u, { distancia: 6 }, R);
-  probar("proyectiles: bloqueables/esquivables/rebatibles",
-    proj.some(o => o.modo === "bloquear") && proj.some(o => o.modo === "esquivar")
+  probar("proyectiles: sin escudo no bloquea; esquivar y rebatir sí",
+    !proj.some(o => o.modo === "bloquear") && proj.some(o => o.modo === "esquivar")
     && proj.some(o => o.modo === "rebatir"), proj.map(o => o.modo).join(","));
+  const uEscLigero = mk("guardian", 0, { escudoId: "esc_ligero" });
+  const projEsc = api.opcionesDefensa(uEscLigero, { distancia: 6 }, R);
+  probar("proyectiles: escudo ligero (peso 1) permite bloquear",
+    projEsc.some(o => o.modo === "bloquear"), projEsc.map(o => o.modo).join(","));
   probar("Rebate usa CON", proj.find(o => o.modo === "rebatir").pool === u.pj.atrs.CON);
   probar("forzar Resistir se resuelve como Rebate",
     api.defensaForzada(u, "resistir", {}, R).modo === "rebatir");
@@ -205,8 +209,9 @@ seccion("Áreas invocadas");
   volador.est.vuelo = true;
   const optT = api.opcionesDefensa(terrestre, { area: true, areaInvocada: true }, R);
   const optV = api.opcionesDefensa(volador, { area: true, areaInvocada: true }, R);
-  probar("área invocada: terrestre solo Rebate",
-    optT.length === 1 && optT[0].modo === "rebatir", optT.map(o => o.modo).join(","));
+  probar("área invocada: terrestre esquiva + Rebate (sin bloqueo)",
+    optT.some(o => o.modo === "esquivar") && optT.some(o => o.modo === "rebatir")
+    && !optT.some(o => o.modo === "bloquear"), optT.map(o => o.modo).join(","));
   probar("área invocada: volador bloquea + rebate",
     optV.some(o => o.modo === "bloquear") && optV.some(o => o.modo === "rebatir"),
     optV.map(o => o.modo).join(","));
