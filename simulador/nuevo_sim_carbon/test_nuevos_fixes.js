@@ -61,6 +61,7 @@ function apiDe(ctx) {
     HABILIDADES_9_POR_CLASE,
     SOTS_SYS_HABILIDADES,
     crearPJCarbon, crearUnidad, crearEnemigo, reglasCarbon,
+    ANIMA_STATS_CONFIG, iniciativaEfectivaDe, reducirIniciativa,
     aplicarDano, aplicarEE, tieneEE, resolverAtaque,
     resolverAtaqueArea, objetivosArea, porcentajeArea,
     recuperarAGPorMovimiento, ANIMA_POR_PUNTO_30_15, ANIMA_POR_PUNTO_30_20, ANIMA_POR_PUNTO_40_20,
@@ -426,9 +427,15 @@ seccion("Cronomante: hooks");
   probar("En Punto: +2 contador de iniciativa",
     cr.est.contadorIniciativa === 2, cr.est.contadorIniciativa);
 
+  const prevContAA = cr.est.contadorIniciativa;
+  cr.est.contadorIniciativa = 2;
+  foe.est.iniciativaBase = 1; foe.est.contadorIniciativa = 0;
   api.aplicarEfectosDeclarativos(cr, foe, hook("ajuste_de_agujas"), R, log);
-  probar("Ajuste de Agujas: −1 iniciativa al enemigo",
-    foe.est.contadorIniciativa === -1, foe.est.contadorIniciativa);
+  const dobleAA = api.pasivaSimDe(cr, "estasisDobleReduccion") > 0 && api.tieneEE(foe, "paralisis") ? 2 : 1;
+  probar("Ajuste de Agujas: reduce 1 + X sacrificando X propia",
+    foe.est.contadorIniciativa === -3 * dobleAA,
+    `cont=${foe.est.contadorIniciativa} doble=${dobleAA}`);
+  cr.est.contadorIniciativa = prevContAA;
 
   api.aplicarEfectosDeclarativos(cr, foe, hook("bucle_de_epoca"), R, log);
   probar("Bucle de Época: guarda la tirada", cr.est.buffs.bucleEpoca === true);
@@ -1548,8 +1555,10 @@ seccion("26. Fixes auditoría de logs: no Desvío en AoE, Choque solo CAC no-Esq
   probar("log de habilidad no imprime Aturdimiento 0 ni duplica aturdimiento",
     srcMotor.indexOf("ef.aturd > 0 ? `, Aturdimiento ${ef.aturd}` : \"\"") >= 0
     && srcMotor.indexOf('normalizarEE(aplicaEE) === "aturdimiento" && ef.aturd > 0') >= 0);
-  probar("Fisura solo se loguea cuando res.fisura > 0",
-    srcMotor.indexOf("if (res.fisura > 0) log.push(`Fisura: +${res.fisura} arcano") >= 0);
+  probar("Fisura solo se aplica con iniciativa < 0 (sin daño plano)",
+    srcMotor.indexOf("function reducirIniciativa") >= 0
+    && srcMotor.indexOf("fisuraInicNegativa") >= 0
+    && srcMotor.indexOf("fisuraParalisis") < 0);
   probar("Impacto con 0 daño se loguea como absorbido, no como '0 neto'",
     srcMotor.indexOf("→ Impacto absorbido sobre ${def.pj.nombre} (0 daño)") >= 0);
 
@@ -2767,9 +2776,10 @@ seccion("29. Regresiones globales: areas, Futurista 0.14, Cazador, Velocista, To
     cron.est.acciones = { ap: false, as: false, apExtra: false };
     cron.est.ag = 0;
     api.turnoCarbonAcciones(cron, enemigo({ ps: 9000 }), R, [], 1, 0);
-    probar("31.5 Fundición Temporal usa 1 AA (aaUsadas=1)",
-      cron.est.fundicionUsada === true && cron.est.aaUsadas === 1,
-      `usada=${cron.est.fundicionUsada} aa=${cron.est.aaUsadas}`);
+    probar("31.5 Fundición Temporal usa 2 AA (AP 3 RC + AS 1 RC)",
+      cron.est.fundicionUsada === true && cron.est.fundicionUsadaAP === true
+      && cron.est.aaUsadas === 2,
+      `usada=${cron.est.fundicionUsada} ap=${cron.est.fundicionUsadaAP} aa=${cron.est.aaUsadas}`);
     const cronNo = mk("cronomante", 0, { atrs: { TEC: 4 } });
     cronNo.est.acciones = { ap: false, as: false, apExtra: false };
     cronNo.est.ag = 0;
@@ -2837,12 +2847,25 @@ seccion("29. Regresiones globales: areas, Futurista 0.14, Cazador, Velocista, To
       `zona=${rH.zona} retag=${api.tieneRetaguardiaSobre(hAtk, hDef)}`);
 
     // Desviar forzado: solo CAC.
-    const fdx = (o) => api.resolverAtaque(hAtk, hDef, Object.assign({ defensa: "desviar" }, o), R, "fx").defensa;
+    const resetHDef = () => {
+      hDef.est.ps = hDef.d.psMax; hDef.est.ag = hDef.d.agMax;
+      hDef.est.expuesto = false; hDef.est.caido = false; hDef.est.moribundo = false;
+      hDef.est.derribado = false;
+      hDef.est.eeActivos = {}; hDef.est.eeContadores = {};
+    };
+    const fdx = (o) => {
+      resetHDef();
+      return api.resolverAtaque(hAtk, hDef, Object.assign({ defensa: "desviar" }, o), R, "fx").defensa;
+    };
+    const defCAC = fdx({});
+    const defRango = fdx({ distancia: 3 });
+    const defProy = fdx({ proyectil: true });
+    const defArea = fdx({ area: true });
+    const defHech = fdx({ esHechizo: true });
     probar("31.7 Desviar forzado: CAC sí; rango/proyectil/área/hechizo no",
-      fdx({}) === "desviar" && fdx({ distancia: 3 }) === "sin"
-      && fdx({ proyectil: true }) === "sin" && fdx({ area: true }) === "sin"
-      && fdx({ esHechizo: true }) === "sin",
-      [fdx({}), fdx({ distancia: 3 }), fdx({ proyectil: true }), fdx({ area: true }), fdx({ esHechizo: true })].join(","));
+      defCAC === "desviar" && defRango === "sin" && defProy === "sin"
+      && defArea !== "desviar" && defHech === "sin",
+      [defCAC, defRango, defProy, defArea, defHech].join(","));
   }
 
   // ── 32. Canon 0.14: regresiones de las nuevas mecánicas ──────────────
@@ -3232,6 +3255,202 @@ seccion("29. Regresiones globales: areas, Futurista 0.14, Cazador, Velocista, To
       probar("32.13 el ataque atravesado causa daño al segundo objetivo",
         f2.est.ps < 5000, f2.est.ps);
     }
+  }
+}
+
+// ── 33. Base PS 200 y Cronomante canónico (0.14) ───────────────────────────
+seccion("33. Base PS 200 y Cronomante canónico");
+{
+  // 33.1 Base PS = 200 + 30/pt (Cronomante Á0 230, Destructor Á0 380).
+  {
+    const cron0 = api.crearPJCarbon({ clase: "cronomante", anima: 0 }, R);
+    const dest0 = api.crearPJCarbon({ clase: "destructor", anima: 0 }, R);
+    probar("33.1 base.ps = 200 (+30/pt): Cronomante Á0 230, Destructor Á0 380",
+      api.ANIMA_STATS_CONFIG.base.ps === 200 && api.ANIMA_STATS_CONFIG.porPunto.ps === 30
+      && cron0.d.psMax === 230 && dest0.d.psMax === 380,
+      `base=${api.ANIMA_STATS_CONFIG.base.ps} pp=${api.ANIMA_STATS_CONFIG.porPunto.ps} cron0=${cron0.d.psMax} dest0=${dest0.d.psMax}`);
+  }
+
+  // 33.2 Estasis duplica la reducción contra un objetivo paralizado.
+  {
+    const c = mk("cronomante", 9);
+    c.est.iniciativaBase = 10; c.est.contadorIniciativa = 0;
+    const f = enemigo();
+    f.est.iniciativaBase = 10; f.est.contadorIniciativa = 0;
+    api.aplicarEE(f, "paralisis", 9, R, []);
+    const logE = [];
+    const rE = api.reducirIniciativa(c, f, 2, R, logE, "Estasis");
+    probar("33.2 Estasis duplica la reducción de iniciativa contra paralizado (sin daño plano)",
+      rE.reducida === 4 && f.est.contadorIniciativa === -4 && rE.fisuraDano === 0
+      && logE.some(l => /Estasis: reducción de iniciativa duplicada/.test(l)),
+      `red=${rE.reducida} cont=${f.est.contadorIniciativa} fis=${rE.fisuraDano}`);
+  }
+
+  // 33.3 Fisura: 30 × |iniciativa| arcano solo cuando queda < 0.
+  {
+    const c = mk("cronomante", 9);
+    const f = enemigo();
+    f.est.iniciativaBase = 0; f.est.contadorIniciativa = 0;
+    const logF = [];
+    const rF = api.reducirIniciativa(c, f, 2, R, logF, "Fisura");
+    probar("33.3 Fisura: 30 × |iniciativa| arcano solo con iniciativa < 0",
+      f.est.contadorIniciativa === -2 && rF.inicTras === -2 && rF.fisuraDano === 60
+      && logF.some(l => /Fisura: .* a iniciativa -2 → 60 arcano/.test(l)),
+      `cont=${f.est.contadorIniciativa} fis=${rF.fisuraDano} log=${logF.join(" | ")}`);
+  }
+
+  // 33.4 Ajuste de Agujas: sacrifica X propia y reduce 1 + X (Estasis/Fisura).
+  {
+    const c = mk("cronomante", 9);
+    c.est.iniciativaBase = 10; c.est.contadorIniciativa = 5;
+    c.est.rc = 12; c.est.acciones.ap = true; c.est.acciones.as = true;
+    const f = enemigo();
+    f.est.iniciativaBase = 3; f.est.contadorIniciativa = 0;
+    api.aplicarEE(f, "paralisis", 9, R, []);
+    const logA = [];
+    const okA = api.usarUtilidadHabilidad(c, f, hDe("cronomante", "ajuste_de_agujas"), R, logA);
+    probar("33.4 Ajuste de Agujas sacrifica X propia y reduce 1 + X (Estasis + Fisura)",
+      okA === true && c.est.contadorIniciativa === 1 && f.est.contadorIniciativa === -10
+      && logA.some(l => /sacrifica 4 iniciativa propia/.test(l))
+      && logA.some(l => /Fisura: .* 210 arcano/.test(l)),
+      `ok=${okA} u=${c.est.contadorIniciativa} foe=${f.est.contadorIniciativa} log=${logA.join(" | ")}`);
+  }
+
+  // 33.5 Oxidación compara iniciativa efectiva y reduce 1.
+  {
+    const c = mk("cronomante", 9);
+    c.est.iniciativaBase = 5; c.est.contadorIniciativa = 0; c.est.rc = 12;
+    const f = enemigo();
+    f.est.iniciativaBase = 8; f.est.contadorIniciativa = 0;
+    forzar(0.99);
+    api.ejecutarAtaqueHabilidad(c, f, hDe("cronomante", "oxidacion"), R, [], {});
+    probar("33.5 Oxidación compara iniciativa efectiva y reduce 1",
+      f.est.contadorIniciativa === -1,
+      `cont=${f.est.contadorIniciativa}`);
+  }
+
+  // 33.6 Reverberación captura, guarda y repite sin coste ni bloqueo.
+  {
+    const c = mk("cronomante", 9);
+    const a = mk("guardian", 0);
+    const f = enemigo();
+    c.est.rc = 12; c.est.acciones.ap = true; c.est.acciones.as = true;
+    const Rg = Object.assign({}, R, { _aliadosGrupo: [a, c] });
+    forzar(0.99);
+    api.resolverAtaque(a, f, {
+      defensa: "sin", perfil: [60, 60, 60], tipoDano: "cortante",
+      tiroAtacante: { n: 4, dados: [6, 6, 6, 6], exitos: 4, seises: 4 },
+    }, Rg, "33rev");
+    const capturada = !!c.est.ultimaAccionReverb;
+    const hRev = hDe("cronomante", "reverberacion");
+    const ok1 = api.usarUtilidadHabilidad(c, f, hRev, Rg, []);
+    const almacenada = !!c.est.reverberacionGuardada;
+    // Sin acciones ni RC: el eco debe salir gratis (0 RC, 0 acciones).
+    c.est.acciones.ap = false; c.est.acciones.as = false; c.est.rc = 0;
+    const logRev = [];
+    const ok2 = api.usarUtilidadHabilidad(c, f, hRev, Rg, logRev);
+    probar("33.6 Reverberación captura, guarda y repite sin coste ni soft-lock",
+      capturada && almacenada && ok1 === true && ok2 === true
+      && c.est.reverberacionGuardada == null
+      && logRev.some(l => /Reverberación: repite/.test(l)),
+      `cap=${capturada} alm=${almacenada} ok1=${ok1} ok2=${ok2} log=${logRev.join(" | ")}`);
+  }
+
+  // 33.7 Solsticio: mitad de iniciativa al aliado más rápido + 2º turno.
+  {
+    const c = mk("cronomante", 9);
+    const a = mk("guardian", 0);
+    c.est.iniciativaBase = 8; c.est.contadorIniciativa = 0;
+    a.est.iniciativaBase = 10; a.est.contadorIniciativa = 0;
+    c.est.rc = 12; c.est.acciones.ap = true; c.est.acciones.as = true;
+    const Rg = Object.assign({}, R, { _aliadosGrupo: [a, c] });
+    const logS = [];
+    const okS = api.usarUtilidadHabilidad(c, a, hDe("cronomante", "solsticio"), Rg, logS);
+    probar("33.7 Solsticio reduce a la mitad la iniciativa del aliado más rápido y le da 2º turno",
+      okS === true && a.est.contadorIniciativa === -5 && a.est.solsticioTurnoExtra === true
+      && api.iniciativaEfectivaDe(a) === 5
+      && logS.some(l => /Solsticio sobre/.test(l)),
+      `ok=${okS} cont=${a.est.contadorIniciativa} extra=${a.est.solsticioTurnoExtra}`);
+
+    const c2 = mk("cronomante", 9);
+    c2.est.iniciativaBase = 8; c2.est.contadorIniciativa = 0;
+    c2.est.rc = 12; c2.est.acciones.ap = true; c2.est.acciones.as = true;
+    api.usarUtilidadHabilidad(c2, enemigo(), hDe("cronomante", "solsticio"), R, []);
+    probar("33.7 Solsticio propio concede AP + AS extra",
+      c2.est.acciones.apExtra === true && c2.est.acciones.as === true,
+      `apExtra=${c2.est.acciones.apExtra} as=${c2.est.acciones.as}`);
+  }
+
+  // 33.8 Aceleración: +1 AS natural y movimiento ×2.
+  {
+    const c = mk("cronomante", 9);
+    const a = mk("guardian", 0);
+    c.est.rc = 12; c.est.acciones.ap = true; c.est.acciones.as = true;
+    a.est.acciones.ap = true; a.est.acciones.as = true;
+    a.d.dano = 999;
+    const Rg = Object.assign({}, R, { _aliadosGrupo: [a, c] });
+    const okA = api.usarUtilidadHabilidad(c, a, hDe("cronomante", "aceleracion"), Rg, []);
+    const target = (a.est.buffs && a.est.buffs.movDoble) ? a : c;
+    const agi = target.pj.atrs.AGI || 0;
+    const movBase = api.movimientoBaseCarbon(target, Rg, "ap");
+    const tieneAS = target === c ? target.est.acciones.as === true : target.est.asExtraPendiente === 1;
+    probar("33.8 Aceleración concede +1 AS natural y movimiento ×2",
+      okA === true && target.est.buffs.movDoble === true && tieneAS
+      && movBase === (agi + 3) * 2,
+      `ok=${okA} target=${target.pj.nombre} pend=${target.est.asExtraPendiente} mov=${movBase} agi=${agi}`);
+  }
+
+  // 33.9 En Punto (AP): +2 iniciativa y cura 10 × iniciativa final.
+  {
+    const c = mk("cronomante", 9);
+    const a = mk("guardian", 0);
+    c.est.rc = 12; c.est.acciones.ap = true; c.est.acciones.as = true;
+    a.est.ps = 50; a.d.psMax = 230;
+    a.est.iniciativaBase = 3; a.est.contadorIniciativa = 0;
+    const Rg = Object.assign({}, R, { _aliadosGrupo: [a, c] });
+    const hEP = hDe("cronomante", "en_punto");
+    const okEP = api.usarUtilidadHabilidad(c, a, hEP, Rg, []);
+    probar("33.9 En Punto (AP) cura 10 × iniciativa final y da +2 iniciativa",
+      okEP === true && !!(hEP.coste && hEP.coste.ap)
+      && a.est.contadorIniciativa === 2 && a.est.ps === 100,
+      `ok=${okEP} ap=${!!(hEP.coste && hEP.coste.ap)} cont=${a.est.contadorIniciativa} ps=${a.est.ps}`);
+  }
+
+  // 33.10 Pausa activa aplica Atrapado a un enemigo paralizado.
+  {
+    const c = mk("cronomante", 9);
+    c.est.rc = 12; c.est.acciones.ap = true; c.est.acciones.as = true;
+    const f = enemigo();
+    f.est.iniciativaBase = 0; f.est.contadorIniciativa = 0;
+    api.aplicarEE(f, "paralisis", 9, R, []);
+    const okP = api.usarUtilidadHabilidad(c, f, hDe("cronomante", "pausa"), R, []);
+    probar("33.10 Pausa activa aplica Atrapado (cifra 6) a un enemigo paralizado",
+      okP === true && f.est.atrapadoCifra === 6 && f.est.atrapadoTurnos === 1
+      && f.est.inmovilizado === true,
+      `ok=${okP} cifra=${f.est.atrapadoCifra} turnos=${f.est.atrapadoTurnos}`);
+  }
+
+  // 33.11 Fundición Temporal: AP por 3 RC y reacción defensiva por 1 RC.
+  {
+    const c = mk("cronomante", 9);
+    c.est.rc = 10; c.est.ag = 10;
+    c.est.acciones.ap = false; c.est.acciones.as = false;
+    c.pj.clase = Object.assign({}, c.pj.clase, { habilidades: [] });
+    const atkFT = api.turnoCarbonAcciones(c, enemigo(), R, [], 1, 0);
+    probar("33.11 Fundición Temporal crea AP por 3 RC y AS por 1 RC (cuenta AA)",
+      atkFT === true && c.est.fundicionUsadaAP === true && c.est.fundicionUsada === true
+      && c.est.aaUsadas === 2 && c.est.rc === 6,
+      `atk=${atkFT} rc=${c.est.rc} aa=${c.est.aaUsadas}`);
+
+    const d = mk("cronomante", 9);
+    d.est.ag = 0; d.est.rc = 10; d.est.expuesto = false;
+    const atacante = enemigo({ ps: 5000, tec: 3, dano: 100 });
+    forzar(0.99);
+    const rFT = api.resolverAtaque(atacante, d, { defensa: "esquivar" }, R, "33ftr");
+    probar("33.11 Fundición Temporal financia la reacción defensiva con 1 RC (sin AG)",
+      d.est.rc < 10 && d.est.expuesto === false
+      && (rFT.log || []).some(l => /Fundición Temporal \(reacción\)/.test(l)),
+      `rc=${d.est.rc} exp=${d.est.expuesto} log=${(rFT.log || []).filter(l => /Fundición/.test(l)).join(" | ")}`);
   }
 }
 

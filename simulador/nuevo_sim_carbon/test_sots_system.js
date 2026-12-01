@@ -31,8 +31,8 @@ function sha(v) { return crypto.createHash("sha256").update(JSON.stringify(v)).d
 
 // Goldens fijados antes de Fase 4 (stack legacy de 4 archivos).
 const SHA_KITS_BASE = "ff97e65fe14db0e473e8cd162f93a3e5c77212c063c955b716a54f4e592fc0a9";
-const SHA_KITS_CARBON = "12e96b29540e26ac970bf2ff572a735d9fe393d970e6fd8131152c81243a5a64";
-const SHA_PARCHES = "34fa1162092f2e4d22ee2730b4dfc520b2ae8cc6e5e5241dd95f9e9fb0beac79";
+const SHA_KITS_CARBON = "d99ddc9f4bc04311557ed86b7e95927bd02519e9488d1593e2f6e63ec89e37d4";
+const SHA_PARCHES = "f17c9461a840f31cda2e2cc830510c86b014b7dd5ce52d7282e7f40e12235c2c";
 const SHA_CAPACIDADES = "963e5b3221d9d63277fc6770a5b592017317f9f6104b91dd7c61b1b50ce05c77";
 const SHA_CLASES_CARBON = "3ba9c782b8c5c4fe4dfd5282d1d833d3dbd65292f0b3d6a326db79e596e8eb7c";
 

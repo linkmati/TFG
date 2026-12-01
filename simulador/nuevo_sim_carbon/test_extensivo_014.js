@@ -129,8 +129,8 @@ vm.runInContext(`
         if (r && r.defensa === "desviar" && opts.area === true) {
           __EXT.violaciones.push("desvioArea|" + def.pj.nombre + " desvió un ataque area:true");
         }
-        if (/Choque de FUE/.test(txt)) {
-          if (r && r.defensa === "esquivar") {
+        if (r && r.choque) {
+          if (r.defensa === "esquivar") {
             __EXT.violaciones.push("choque|Choque de FUE sobre Esquivar (" + def.pj.nombre + ")");
           }
           if ((opts.distancia || 0) > 0 || opts.proyectil) {
@@ -848,7 +848,7 @@ function idsDe(u) {
   api.aplicarEfectosDeclarativos(cr, foe, hDe("cronomante", "en_punto"), R4, []);
   probar("En Punto: +2 al contador de iniciativa", cr.est.contadorIniciativa === 2, cr.est.contadorIniciativa);
   api.aplicarEfectosDeclarativos(cr, foe, hDe("cronomante", "ajuste_de_agujas"), R4, []);
-  probar("Ajuste de Agujas: -1 de iniciativa al rival", foe.est.contadorIniciativa === -1, foe.est.contadorIniciativa);
+  probar("Ajuste de Agujas: reduce 1+X (-3 sacrificando +2) al rival", foe.est.contadorIniciativa === -3, foe.est.contadorIniciativa);
 
   // Ciclo 2 de batallaGrupo: +2 a B, -1 a A cambia el orden sin re-tirar dados.
   const RC = api.reglasCarbon({ maxCiclosAuto: 4, desvioAGPorHito: 20, politicaIA: "heuristica" });

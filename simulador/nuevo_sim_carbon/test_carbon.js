@@ -513,16 +513,18 @@ seccion("Cronomante");
   fF.est.eeActivos.paralisis = 1;
   forzar(0.9);
   const rF = atacar(uF, fF, { tipoDano: "cortante" });
-  probar("fisura: +30 arcano contra paralizado", rF.fisura === 30, rF.fisura);
+  probar("fisura: sin daño plano contra paralizado (mecánica de iniciativa)", rF.fisura == null, rF.fisura);
 
   const uT = unidad("cronomante");
   uT.est.rc = 10; uT.est.ag = 10;
   uT.est.acciones.ap = false; uT.est.acciones.as = false;
-  // Se aísla Fundición: el AS extra usa el arma (0 RC adicional).
+  // Se aísla Fundición: el AP extra cuesta 3 RC y el AS extra 1 RC; el arma no
+  // gasta RC adicional.
   uT.pj.clase = Object.assign({}, uT.pj.clase, { habilidades: [] });
   const atkFT = api.turnoCarbonAcciones(uT, enemigo(), reglas, [], 1, 0);
-  probar("fundicion_temporal: 1 RC por AS extra",
-    atkFT === true && uT.est.fundicionUsada === true && uT.est.rc === 9,
+  probar("fundicion_temporal: 3 RC por AP extra + 1 RC por AS extra",
+    atkFT === true && uT.est.fundicionUsadaAP === true && uT.est.fundicionUsada === true
+    && uT.est.rc === 6,
     `atk=${atkFT} rc=${uT.est.rc}`);
 
   const rev = hDe("cronomante", "reverberacion").coste;

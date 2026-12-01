@@ -444,6 +444,8 @@ function movimientoBaseCarbon(u, reglas, tipo) {
   if (tieneEE(u, "paralisis")) return 0;
   // Sprint (spec usuario): 40 AG duplican el movimiento de una acción.
   if (u.est.sprintActivo || u.est.sprint) base *= 2;
+  // Aceleración (Cronomante): duplica el movimiento de la acción.
+  if (u.est.buffs && u.est.buffs.movDoble) base *= 2;
   return Math.max(0, base);
 }
 
@@ -790,7 +792,7 @@ function opcionesAtaqueCarbon(u, foe, reglas, arma) {
 
 
 // Sistema de inversión de Ánima (Tabla de Diseño SOTS - Stats Final):
-// Base (0 pts): PS 160, AG 120, RS 0, RC 6.
+// Base (0 pts): PS 200, AG 120, RS 0, RC 6.
 // Por punto invertido (Modelo C canon 0.14): +30 PS, +10 AG, +20 RS, +1 RC.
 // Inversión inicial de clase: 0..6 por stat (12 totales); en partida: 0..9
 // (1 punto por nivel de Ánima); máximo total por stat: 15 (300 pts RS = 50 en las 9 con ×2 no físicos).
@@ -799,7 +801,7 @@ function opcionesAtaqueCarbon(u, foe, reglas, arma) {
 // Estratega/Especialista no suman RC pasivo: generan RC activa con Sintonizar
 // (AS +2 RC, AP +5 RC).
 const ANIMA_STATS_CONFIG = {
-  base:       { ps: 160, ag: 120, rs: 0,  rc: 6 },
+  base:       { ps: 200, ag: 120, rs: 0,  rc: 6 },
   // Modelo C canon 0.14 (default): 30 PS / 10 AG / 20 RS / 1 RC por punto.
   porPunto:   { ps: 30,  ag: 10,  rs: 20, rc: 1 },
   maxInicial: 6,
@@ -3995,6 +3997,7 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
   // su AG, queda Expuesto y su tirada defensiva sufre −1 éxito (se aplica
   // después de las repeticiones de Bucle de Época / Cuerpo Fluido).
   let reacAGInsuficiente = false;
+  let reacFundicionRC = false;
   if (modoDef.modo !== "sin") {
     const sinReaccion = (!(reglas && reglas.modoCarbon) && tieneEE(def, "aturdimiento"))
       || (reglas.expuestoNoDefiende && def.est.expuesto)
@@ -4003,7 +4006,20 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
     const puedeReaccionParcial = !puedePagar && !sinReaccion
       && !!(reglas && reglas.modoCarbon)
       && def.est.ag > 0 && !def.est.expuesto;
-    if (sinReaccion || (!puedePagar && !puedeReaccionParcial)) {
+    // Fundición Temporal ★ (Cronomante): 1 RC financia la reacción defensiva
+    // sin penalización de AG ni Exposición cuando el AG no alcanza.
+    const costeRCFT = _rcEfectivoCarbon(def, 1);
+    const puedeFundicionReac = !puedePagar && !sinReaccion
+      && !!(reglas && reglas.modoCarbon)
+      && pasivaSimDe(def, "fundicionTemporal") > 0
+      && def.est.ag < costeDef
+      && def.est.rc >= costeRCFT
+      && !def.est.caido && !esMoribundo(def);
+    if (puedeFundicionReac) {
+      gastarRC(def, costeRCFT, log, "Fundición Temporal (reacción)");
+      reacFundicionRC = true;
+      log.push(`${def.pj.nombre} paga ${costeRCFT} RC (Fundición Temporal): reacción sin AG`);
+    } else if (sinReaccion || (!puedePagar && !puedeReaccionParcial)) {
       if (!puedePagar && !sinReaccion) log.push(`${def.pj.nombre} sin AG para reaccionar`);
       modoDef = { modo: "sin", pool: 0 };
     } else if (puedeReaccionParcial) {
@@ -4016,7 +4032,7 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
     }
   }
   const esc = def.pj.enemigo ? null : (ESCUDOS.find(e => e.id === def.pj.escudoId) || ESCUDOS[0]);
-  if (modoDef.modo !== "sin" && !reacAGInsuficiente && !reglas.defensaGratisEnTurnoPropio && !def.est.buffs.aguanteGratis) {
+  if (modoDef.modo !== "sin" && !reacAGInsuficiente && !reacFundicionRC && !reglas.defensaGratisEnTurnoPropio && !def.est.buffs.aguanteGratis) {
     def.est.ag -= costeDef;
     def.est.stats.agGastado += costeDef;
   }
@@ -4632,13 +4648,6 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
       const factor = Math.max(1, terrorActivo ? 3 : terrorContadores);
       curarPS(atk, Math.min(30, curaTerror * factor), log, "Hambre Espectral");
     }
-    // Fisura: +N arcano contra un objetivo con Parálisis activa.
-    const fisura = Number(pasivaSimMaxDe(atk, "fisuraParalisis")) || 0;
-    if (fisura > 0 && tieneEE(def, "paralisis")) {
-      const extra = danoDirecto(atk, def, fisura, "arcano", reglas, log);
-      res.fisura = extra.aAG + extra.aPS;
-      if (res.fisura > 0) log.push(`Fisura: +${res.fisura} arcano contra objetivo paralizado`);
-    }
     transferirContagio(atk, def, reglas, log);
     // Golpe del Juicio: +1 contador de iniciativa al dañar y +20 arcano si iniciativa rival es menor.
     if (carbonAtk && riderImbuir && riderImbuir.golpeDelJuicio) {
@@ -4786,9 +4795,55 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
   // Reacción en vivo del Cronomante: repetir la tirada con la que se resolvió
   // este ataque (nunca sobre repeticiones ni contraataques ni áreas).
   reaccionBucleDeEpoca(atk, def, res, opts, reglas, log);
+  // Reverberación (Cronomante): registra la última acción fuerte resuelta por
+  // el bando del atacante para que el Cronomante aliado pueda repetirla.
+  if (carbonAtk && !opts.esReaccion && !opts.esContraataque && !opts.area
+    && tier !== "fallo" && !res.defendido
+    && (tier === "critico" || (res.aAG + res.aPS) >= 50)) {
+    const datosReverb = {
+      atk, perfil: (opts.perfil && opts.perfil.length ? opts.perfil.slice() : null),
+      tipo, tiroAtacante: res.tiroAtacante || null,
+      esHabilidad: !!opts.habilidad, aplicaEE: opts.aplicaEE || null,
+      eePot: opts.eePot != null ? opts.eePot : null,
+      nombre: (opts.habilidad && opts.habilidad.nombre) || null,
+    };
+    for (const c of _aliadosVivosDe(atk, reglas, true)) {
+      if (!habilidadDe(c, "reverberacion")) continue;
+      c.est.ultimaAccionReverb = datosReverb;
+      // Si el eco ya estaba armado, se captura y se libera una vez (sin bucle).
+      if (c.est.buffs && c.est.buffs.reverberacion && !c.est.reverberacionGuardada) {
+        c.est.reverberacionGuardada = datosReverb;
+        delete c.est.buffs.reverberacion;
+        if (!def.est.caido) _reproducirAccionReverb(c, def, datosReverb, reglas, log);
+      }
+    }
+  }
   res.log = log;
   sincronizarFamiliar(def);
   return res;
+}
+
+// Reverberación: repite la acción guardada conservando la tirada del atacante.
+// Se resuelve como reacción (no vuelve a disparar capturas ni Bucle de Época).
+function _reproducirAccionReverb(u, foe, datos, reglas, log) {
+  if (!u || !u.est || !foe || !foe.est || foe.est.caido || !datos
+    || !datos.perfil || !datos.perfil.length) {
+    if (log) log.push("Reverberación: no hay acción válida que repetir");
+    return null;
+  }
+  const r = resolverAtaque(u, foe, {
+    defensa: "auto", tipoDano: datos.tipo || "arcano",
+    perfil: datos.perfil.slice(),
+    tiroAtacante: datos.tiroAtacante || null,
+    aplicaEE: datos.aplicaEE || null,
+    eePot: datos.eePot != null ? datos.eePot : null,
+    esReaccion: true, esBucleEpoca: true,
+  }, reglas, "reverberacion");
+  if (log) {
+    for (const l of (r.log || [])) log.push(l);
+    log.push(`Reverberación: repite ${datos.nombre || "acción"} sobre ${foe.pj.nombre} (${r.aAG + r.aPS})`);
+  }
+  return r;
 }
 
 // Regla canónica de objetivos por geometría de área (mínimo 2 si hay >= 2):
@@ -6000,20 +6055,54 @@ function aplicarEfectosDeclarativos(u, foe, h, reglas, log) {
   }
   // Fix 11: hooks de utilidad del Cronomante (iniciativa, prórroga, acciones).
   if (h.sim && h.sim.contadorIniciativa) {
+    // En Punto: +2 iniciativa al aliado herido (o al lanzador con AS) y, con
+    // AP, cura 10 × iniciativa efectiva final.
     const gane = Number(h.sim.contadorIniciativa) || 0;
-    u.est.contadorIniciativa = (u.est.contadorIniciativa || 0) + gane;
-    log.push(`${h.nombre}: +${gane} contador de iniciativa (${u.est.contadorIniciativa})`);
+    const conAP = !!(h.coste && h.coste.ap);
+    const aliadosEP = _aliadosVivosDe(u, reglas, true);
+    let targetEP = u;
+    if (conAP) {
+      const heridos = aliadosEP.filter(c => c.est.ps < c.d.psMax);
+      if (heridos.length) {
+        targetEP = heridos.slice().sort((a, b) =>
+          (a.est.ps / Math.max(1, a.d.psMax)) - (b.est.ps / Math.max(1, b.d.psMax)))[0];
+      }
+    } else if (aliadosEP.length > 1) {
+      targetEP = aliadosEP.slice().sort((a, b) =>
+        ((b.d && b.d.dano) || 0) - ((a.d && a.d.dano) || 0))[0] || u;
+    }
+    targetEP.est.contadorIniciativa = (targetEP.est.contadorIniciativa || 0) + gane;
+    log.push(`${h.nombre}: +${gane} contador de iniciativa a ${targetEP.pj.nombre} (${targetEP.est.contadorIniciativa})`);
+    if (conAP) {
+      const curaEP = Math.max(10, Math.max(1, iniciativaEfectivaDe(targetEP)) * 10);
+      curarPS(targetEP, curaEP, log, `${h.nombre} (AP)`);
+    }
   }
   if (h.sim && h.sim.iniciativaEnemiga && foe && foe.est) {
-    const quita = Number(h.sim.iniciativaEnemiga) || 0;
-    foe.est.contadorIniciativa = (foe.est.contadorIniciativa || 0) - quita;
-    log.push(`${h.nombre}: −${quita} iniciativa a ${foe.pj.nombre}`);
+    // Ajuste de Agujas: sacrifica X iniciativa propia para reducir 1 + X la
+    // del enemigo (con Fisura, fuerza iniciativa negativa para daño masivo).
+    const baseQuita = Number(h.sim.iniciativaEnemiga) || 0;
+    const xDisp = Math.max(0, Math.floor(u.est.contadorIniciativa || 0));
+    const inicFoeAA = iniciativaEfectivaDe(foe);
+    let xSac = Math.min(xDisp, Math.max(0, inicFoeAA + 1));
+    if (pasivaSimMaxDe(u, "fisuraInicNegativa") > 0 && inicFoeAA <= 0) {
+      xSac = Math.min(xDisp, 3);
+    }
+    if (xSac > 0) {
+      u.est.contadorIniciativa = (u.est.contadorIniciativa || 0) - xSac;
+      log.push(`Ajuste de Agujas: sacrifica ${xSac} iniciativa propia`);
+    }
+    reducirIniciativa(u, foe, baseQuita + xSac, reglas, log, h.nombre);
   }
   if (h.sim && h.sim.prorrogaEE && foe && foe.est) {
-    const activos = Object.keys(foe.est.eeActivos || {});
+    // Prórroga: extiende una EE que vaya a expirar, nunca una ya prorrogada.
+    const activos = Object.keys(foe.est.eeActivos || {})
+      .filter(k => !(foe.est.eeProrrogados && foe.est.eeProrrogados[k]));
     if (activos.length) {
       const k = activos[0];
       foe.est.eeActivos[k] += 1;
+      foe.est.eeProrrogados = foe.est.eeProrrogados || {};
+      foe.est.eeProrrogados[k] = true;
       log.push(`${h.nombre}: extiende ${nombreEE(foe, k)} un turno más`);
     }
   }
@@ -6022,20 +6111,72 @@ function aplicarEfectosDeclarativos(u, foe, h, reglas, log) {
     log.push(`${h.nombre}: acción guardada; la próxima tirada se repite y conserva la mejor`);
   }
   if (h.sim && h.sim.reverberacion) {
-    u.est.buffs.reverberacion = true;
-    log.push(`${h.nombre}: acción guardada para repetirla después`);
+    // Reverberación: si ya hay un eco guardado, se libera de inmediato (0 RC
+    // adicionales y 0 acciones extra); si no, se guarda la última acción fuerte
+    // o se arma para capturar la siguiente (nunca bloquea el turno).
+    if (u.est.reverberacionGuardada) {
+      const datosRev = u.est.reverberacionGuardada;
+      u.est.reverberacionGuardada = null;
+      if (u.est.buffs) delete u.est.buffs.reverberacion;
+      _reproducirAccionReverb(u, foe, datosRev, reglas, log);
+    } else if (u.est.ultimaAccionReverb) {
+      u.est.reverberacionGuardada = u.est.ultimaAccionReverb;
+      log.push(`${h.nombre}: acción guardada para repetirla después`);
+    } else {
+      u.est.buffs.reverberacion = true;
+      log.push(`${h.nombre}: esperando una acción fuerte para guardarla`);
+    }
   }
   if (h.sim && h.sim.solsticio) {
-    u.est.acciones.apExtra = true;
-    log.push(`${h.nombre}: turno adicional a media iniciativa (Acción Adicional)`);
+    // Solsticio: la criatura más rápida del combate que sea aliada juega un 2º
+    // turno natural este ciclo a la mitad de su iniciativa.
+    const aliadosSol = _aliadosVivosDe(u, reglas, true);
+    let targetSol = u;
+    if (aliadosSol.length > 1) {
+      targetSol = aliadosSol.slice().sort((a, b) =>
+        iniciativaEfectivaDe(b) - iniciativaEfectivaDe(a))[0] || u;
+    }
+    const inicAntes = iniciativaEfectivaDe(targetSol);
+    const inicMitad = Math.floor(inicAntes / 2);
+    const delta = inicAntes - inicMitad;
+    targetSol.est.contadorIniciativa = (targetSol.est.contadorIniciativa || 0) - delta;
+    if (targetSol === u) {
+      u.est.acciones.apExtra = true;
+      u.est.acciones.as = true;
+    } else {
+      targetSol.est.solsticioTurnoExtra = true;
+    }
+    log.push(`Solsticio sobre ${targetSol.pj.nombre}: iniciativa ${inicAntes} → ${inicMitad} y juega 2º turno natural este ciclo`);
   }
   if (h.sim && h.sim.anulaTurno && foe && foe.est) {
     foe.est.anulado = true;
     log.push(`${h.nombre}: ${foe.pj.nombre} pierde su siguiente turno`);
   }
   if (h.sim && h.sim.accionASExtra) {
-    u.est.acciones.as = true;
-    log.push(`${h.nombre}: Acción Secundaria natural disponible`);
+    // Aceleración: +1 AS natural y movimiento ×2 al mejor aliado (o a uno mismo).
+    const aliadosAcel = _aliadosVivosDe(u, reglas, true);
+    let targetAcel = u;
+    if (aliadosAcel.length > 1) {
+      targetAcel = aliadosAcel.slice().sort((a, b) =>
+        ((b.d && b.d.dano) || 0) - ((a.d && a.d.dano) || 0))[0] || u;
+    }
+    targetAcel.est.buffs = targetAcel.est.buffs || {};
+    targetAcel.est.buffs.movDoble = true;
+    if (targetAcel === u) {
+      u.est.acciones.as = true;
+    } else {
+      targetAcel.est.asExtraPendiente = (targetAcel.est.asExtraPendiente || 0) + 1;
+    }
+    log.push(`${h.nombre}: ${targetAcel.pj.nombre} gana +1 AS natural y movimiento ×2`);
+  }
+  if (h.id === "pausa" && foe && foe.est && tieneEE(foe, "paralisis")) {
+    // Pausa ★: lanzada activamente sobre un paralizado aplica Atrapado.
+    const inicFoePausa = iniciativaEfectivaDe(foe);
+    const cifraPausa = clamp(6 - inicFoePausa, 1, 20);
+    foe.est.atrapadoCifra = cifraPausa;
+    foe.est.atrapadoTurnos = 1;
+    foe.est.inmovilizado = true;
+    log.push(`Pausa: ${foe.pj.nombre} queda Atrapado (cifra ${cifraPausa})`);
   }
   if (h.sim && h.sim.bonoEEPot) {
     const bono = Number(h.sim.bonoEEPot) || 0;
@@ -6072,6 +6213,15 @@ function usarUtilidadHabilidad(u, foe, h, reglas, log) {
   if (esInvocacionFamiliar(h) && !invocaFamiliar) return false;
   reglas = reglas || REGLAS_DEF;
   if (!log) log = [];
+  // Reverberación ★: si ya hay un eco guardado, se libera de inmediato sin
+  // coste de RC ni acción (nunca puede bloquear el turno).
+  if (h.sim && h.sim.reverberacion && u.est.reverberacionGuardada && foe && foe.est) {
+    const datosRev = u.est.reverberacionGuardada;
+    u.est.reverberacionGuardada = null;
+    if (u.est.buffs) delete u.est.buffs.reverberacion;
+    _reproducirAccionReverb(u, foe, datosRev, reglas, log);
+    return true;
+  }
   // Fix 3a: Fronteras del Edén replica recuperaciones de aliados. En 1v1 no
   // hay aliados: no se lanza ni consume acción/RC (coste solo con aliados).
   if (h.sim && h.sim.replicaCuracion && !(u.est.aliados > 0)) {
@@ -7109,9 +7259,10 @@ function ejecutarAtaqueHabilidad(u, foe, h, reglas, log, opts) {
       }
     } else if (false) {
     } else if (h.id === "oxidacion" && impacto) {
-      if ((foe.est.contadorIniciativa || 0) > (u.est.contadorIniciativa || 0)) {
-        foe.est.contadorIniciativa--;
-        log.push(`Oxidación: -1 iniciativa a ${foe.pj.nombre}`);
+      // Oxidación: si la iniciativa efectiva del rival supera la propia, la
+      // reduce 1 (dispara Estasis/Fisura mediante reducirIniciativa).
+      if (iniciativaEfectivaDe(foe) > iniciativaEfectivaDe(u)) {
+        reducirIniciativa(u, foe, 1, reglas, log, "Oxidación");
       }
     } else if (h.id === "pisoton_sismico" && u.est.acciones && u.est.acciones.as) {
       u.est.ventajaDef = (u.est.ventajaDef || 0) + 1;
@@ -7423,6 +7574,8 @@ function elegirUtilidadCarbon(u, foe, reglas, opts) {
     const coste = rcDeCoste(h);
     if (!puedeGastarRC(u, coste, reserva)) continue;
     const sim = h.sim || {};
+    // Pausa ★: la IA solo la lanza si el objetivo está paralizado (aplica Atrapado).
+    if (h.id === "pausa" && !tieneEE(foe, "paralisis")) continue;
     let prio = 0;
     if (invocaFamiliar) prio = 95;
     else if (sim.curacion && u.est.ps <= u.d.psMax * 0.65) prio = 100 + (u.d.psMax - u.est.ps) / 100;
@@ -7541,6 +7694,13 @@ function _turnoCarbonAccionesInterno(u, foe, reglas, log, ciclo, idx) {
   const bloqueado = () => u.est.caido || esMoribundo(u) || u.est.ps <= 0 || u.est.expuesto;
   if (bloqueado()) return false;
 
+  // Aceleración (Cronomante): consume la AS extra pendiente concedida a un aliado.
+  if ((u.est.asExtraPendiente || 0) > 0) {
+    u.est.asExtraPendiente = Math.max(0, (u.est.asExtraPendiente || 0) - 1);
+    u.est.acciones.as = true;
+    log.push(`${u.pj.nombre}: Aceleración concede una AS adicional`);
+  }
+
   // 0. Movimiento táctico (canon §2.3): AP = AGL+3, AS = AGL. Los cuerpo a
   // cuerpo buscan flanco/espalda; los tiradores se retiran si quedan pegados.
   if (!foe.est.caido) faseMovimientoCarbon(u, foe, reglas, log);
@@ -7655,6 +7815,32 @@ function _turnoCarbonAccionesInterno(u, foe, reglas, log, ciclo, idx) {
     // punto del turno.
     if (!r && u.est.acciones.as) r = ataqueNormalGenerico(u, target, reglas, log, ciclo, idx, "as", "as");
     atacado = atacado || !!r;
+  }
+  if (bloqueado()) return atacado;
+
+  foe = _refrescarRivalGrupo(foe, reglas);
+  // 4b0. Fundición Temporal ★ (Cronomante): 3 RC por una acción AP adicional
+  // cuando el AG no alcanza (o el RC está alto). Consume un slot de AA.
+  const costeAPFT = costeAACarbon(u, reglas, "ap");
+  if (!foe.est.caido && pasivaSimDe(u, "fundicionTemporal") && !u.est.fundicionUsadaAP
+    && !u.est.acciones.ap && (u.est.aaUsadas || 0) < maxAA
+    && puedeGastarRC(u, 3, reservaRC(u, reglas))
+    && (u.est.ag < costeAPFT || u.est.rc >= 6)) {
+    gastarRC(u, 3, log, "Fundición Temporal (AP)");
+    u.est.fundicionUsadaAP = true;
+    u.est.aaUsadas = (u.est.aaUsadas || 0) + 1;
+    u.est.acciones.ap = true;
+    log.push("Fundición Temporal: acción AP adicional (3 RC)");
+    const targetFA = objetivoAtaqueDe(u, foe, reglas);
+    let rFA = null;
+    const eleccionFA = elegirAtaqueUtilidad(u, targetFA, reglas);
+    if (eleccionFA && eleccionFA.tipo === "habilidad") {
+      rFA = ejecutarAtaqueHabilidad(u, targetFA, eleccionFA.h, reglas, log,
+        { preferAP: true, accion: "ap", turno: `${ciclo}.${idx}ftap` });
+    }
+    if (!rFA) rFA = ataqueNormalGenerico(u, targetFA, reglas, log, ciclo, idx, "ftap", "ap");
+    u.est.acciones.ap = false;
+    atacado = atacado || !!rFA;
   }
   if (bloqueado()) return atacado;
 
@@ -8122,6 +8308,35 @@ function tipoDePoder(p) {
   return p.tipoDano || null;
 }
 
+// Iniciativa efectiva (Cronomante): tirada base del combate + contador de
+// iniciativa. En pruebas aisladas sin tirada inicial, la base es 0.
+function iniciativaEfectivaDe(u) {
+  if (!u || !u.est) return 0;
+  return (Number(u.est.iniciativaBase) || 0) + (Number(u.est.contadorIniciativa) || 0);
+}
+
+// Reduce la iniciativa del objetivo (Estasis duplica contra Parálisis) y
+// aplica Fisura ★: 30 × |iniciativa| arcano cuando queda por debajo de 0.
+function reducirIniciativa(u, foe, cantidad, reglas, log, motivo) {
+  let red = Math.max(0, Math.floor(Number(cantidad) || 0));
+  if (!red || !foe || !foe.est) return { reducida: 0, fisuraDano: 0 };
+  if (pasivaSimDe(u, "estasisDobleReduccion") > 0 && tieneEE(foe, "paralisis")) {
+    red *= 2;
+    if (log) log.push(`Estasis: reducción de iniciativa duplicada (−${red})`);
+  }
+  foe.est.contadorIniciativa = (foe.est.contadorIniciativa || 0) - red;
+  const inicTras = iniciativaEfectivaDe(foe);
+  const danoPorNeg = Number(pasivaSimMaxDe(u, "fisuraInicNegativa")) || 0;
+  let fisuraDano = 0;
+  if (danoPorNeg > 0 && inicTras < 0) {
+    const fisuraBruto = Math.abs(inicTras) * danoPorNeg;
+    const df = danoDirecto(u, foe, fisuraBruto, "arcano", reglas, log || [], motivo || "Fisura");
+    fisuraDano = (df && ((df.aAG || 0) + (df.aPS || 0))) || 0;
+    if (log) log.push(`Fisura: ${foe.pj.nombre} a iniciativa ${inicTras} → ${fisuraBruto} arcano`);
+  }
+  return { reducida: red, inicTras, fisuraDano };
+}
+
 // Fix 15: iniciativa sin sesgo de lado. El bono (Aureola/Hiperactividad/
 // contador de Fronteras) suma ÉXITOS, no dados: una ventaja va antes. Si tras
 // 10 rondas persiste el empate, se desempata con una moneda justa (no siempre
@@ -8136,6 +8351,8 @@ function iniciativa(a, b, reglas) {
     u.est.iniciativaRoll = t.exitos;
     u.est.iniciativaSeises = t.seises;
     u.est.iniciativaActual = t.exitos + bono;
+    // Base de iniciativa para los hooks del Cronomante (Estasis/Fisura).
+    u.est.iniciativaBase = t.exitos + bono;
   };
   for (let i = 0; i < 10; i++) {
     const ta = tirar(a.pj.atrs.VOL || 0, {}, reglas);
@@ -8741,6 +8958,9 @@ if (typeof module !== "undefined" && module.exports) {
     tieneCambioGratisPieza,
     piezasPorCambioDe,
     iniciativa,
+    iniciativaEfectivaDe,
+    reducirIniciativa,
+    movimientoBaseCarbon,
     objetivoAtaqueDe,
     inicioTurno,
     finTurno,

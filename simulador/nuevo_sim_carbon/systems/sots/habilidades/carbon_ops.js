@@ -1697,19 +1697,19 @@
     "clase": "cronomante",
     "id": "estasis",
     "mergeSim": {
-      "fisuraParalisis": 15
+      "estasisDobleReduccion": true
     },
     "fuenteLinea": 583,
-    "motivo": "Estasis: +15 arcano contra objetivos paralizados (sinergia con Parálisis)."
+    "motivo": "Estasis: duplica la reducción de iniciativa contra un objetivo paralizado."
   },
   {
     "clase": "cronomante",
     "id": "fisura",
     "mergeSim": {
-      "fisuraParalisis": 30
+      "fisuraInicNegativa": 30
     },
     "fuenteLinea": 594,
-    "motivo": "Fisura: +30 arcano contra objetivos con Parálisis activa."
+    "motivo": "Fisura: 30 × |iniciativa| arcano cuando la iniciativa del objetivo queda < 0."
   },
   {
     "clase": "cronomante",

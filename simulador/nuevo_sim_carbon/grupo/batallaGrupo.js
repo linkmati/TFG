@@ -90,6 +90,8 @@
       u.est.iniciativaSeises = t.seises;
       u.est.iniciativaMoneda = moneda;
       u.est.iniciativaActual = t.exitos + bono;
+      // Base de iniciativa para los hooks del Cronomante (Estasis/Fisura).
+      u.est.iniciativaBase = t.exitos + bono;
       return {
         u, i, bono,
         exitos: t.exitos + bono,
@@ -299,6 +301,22 @@
         // az_grupo no publica el log; el tope evita acumulaciones enormes.
         if (o.truncarLog && log.length > o.truncarLog) log.length = 0;
         if (o.alFinTurno) o.alFinTurno(Object.assign({ log }, ctxTurno));
+
+        // Solsticio (Cronomante): el aliado objetivo juega un 2º turno natural
+        // este ciclo (a la mitad de su iniciativa).
+        if (u.est && u.est.solsticioTurnoExtra && !fueraDeCombate(u, reglas)
+          && vivos(enemigos, reglas).length) {
+          u.est.solsticioTurnoExtra = false;
+          const foeExtra = elegirObjetivo(enemigos, depsInic.rng, esPJ ? { reglas } : { frente: true, reglas }) || foe;
+          const logExtra = [];
+          try {
+            o.turnoIA(u, foeExtra, reglas, logExtra, ciclo, orden, i);
+          } finally {
+            // sin estado global que restaurar
+          }
+          if (o.truncarLog && logExtra.length > o.truncarLog) logExtra.length = 0;
+          if (o.alFinTurno) o.alFinTurno(Object.assign({ log: logExtra }, ctxTurno));
+        }
 
         if (!vivos(eqPJ, reglas).length || !vivos(eqEN, reglas).length) {
           terminado = true;

@@ -445,7 +445,8 @@
     if (h.sim && h.sim.anulaTurno && (!deps.tieneEE(foe, "paralisis") || foe.est.anulado)) return false;
     if (h.sim && h.sim.anacronismo && ((u.est.contadorIniciativa || 0) <= 0 || (u.est.buffs && u.est.buffs.anacronismo))) return false;
     if (h.sim && h.sim.bucleEpoca && u.est.buffs && u.est.buffs.bucleEpoca) return false;
-    if (h.sim && h.sim.reverberacion && u.est.buffs && u.est.buffs.reverberacion) return false;
+    if (h.sim && h.sim.reverberacion && u.est.buffs && u.est.buffs.reverberacion && !u.est.reverberacionGuardada) return false;
+    if (h.id === "pausa" && !deps.tieneEE(foe, "paralisis")) return false;
     if (h.sim && h.sim.accionASExtra && u.est.acciones && u.est.acciones.as) return false;
     if (h.sim && h.sim.bonoEEPot && u.est.buffs && (u.est.buffs.bonoEEPot || 0) >= 2) return false;
     if (h.sim && h.sim.inmunidadInicioTurno && (u.est.inmunidades || 0) > 0) return false;
@@ -494,7 +495,9 @@
         const cAP = (u.est.buffs && u.est.buffs.descuentoFlujoAP)
           ? u.est.buffs.descuentoFlujoAP * _multAturdCarbon(reglas, deps, u)
           : deps.costeAACarbon(u, reglas, "ap");
-        if (!acc.ap && u.est.ag > cAP) mask[3] = 1;
+        const fundAP = deps.pasivaSimDe && deps.pasivaSimDe(u, "fundicionTemporal") > 0
+          && !u.est.fundicionUsadaAP && u.est.rc >= 3 && !acc.ap;
+        if (!acc.ap && (u.est.ag > cAP || fundAP)) mask[3] = 1;
       }
     }
 
@@ -528,6 +531,12 @@
   }
 
   function ejecutarAccionTurno(u, foe, actionIdx, cat, mapaHab, reglas, log, deps, usadasTurno) {
+    // Aceleración (Cronomante): consume la AS extra pendiente concedida.
+    if ((u.est.asExtraPendiente || 0) > 0 && !u.est.acciones.as) {
+      u.est.asExtraPendiente = Math.max(0, (u.est.asExtraPendiente || 0) - 1);
+      u.est.acciones.as = true;
+      log.push(`${u.pj.nombre}: Aceleración concede una AS adicional`);
+    }
     if (actionIdx === 0) return { done: true, attacked: false };
     const acc = u.est.acciones;
     if (actionIdx === 1) {
@@ -600,6 +609,20 @@
         ? u.est.buffs.descuentoFlujoAP * _multAturdCarbon(reglas, deps, u)
         : deps.costeAACarbon(u, reglas, "ap");
       if (u.est.buffs && u.est.buffs.descuentoFlujoAP) delete u.est.buffs.descuentoFlujoAP;
+      // Fundición Temporal ★: compra la AP con 3 RC cuando el AG no alcanza.
+      const maxAAFTAP = deps.maxAATurnoDe(u, reglas);
+      const puedeFundicionAP = !acc.ap && deps.pasivaSimDe
+        && deps.pasivaSimDe(u, "fundicionTemporal") > 0
+        && !u.est.fundicionUsadaAP && u.est.rc >= 3
+        && (u.est.aaUsadas || 0) < maxAAFTAP;
+      if (puedeFundicionAP && (u.est.ag <= gasto || u.est.rc >= 6)) {
+        deps.gastarRC(u, 3, log, "Fundición Temporal (AP)");
+        u.est.fundicionUsadaAP = true;
+        u.est.aaUsadas = (u.est.aaUsadas || 0) + 1;
+        acc.ap = true;
+        log.push(`${u.pj.nombre} compra AA AP con Fundición Temporal (3 RC)`);
+        return { done: false, attacked: false };
+      }
       if (u.est.ag <= gasto) return { done: false, attacked: false };
       u.est.ag -= gasto;
       u.est.stats.agGastado += gasto;

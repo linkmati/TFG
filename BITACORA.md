@@ -716,6 +716,39 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   - `BITACORA.md`
 - **Veredicto:** Todas las **9 suites** 100% en verde (`test_sots_system` 18/18, `test_carbon` **217/217** + 1.395 legacy, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 57/57, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **419/419**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 40` **111/111**; 0 archivos congelados mutados).
 
+---
+
+## 2026-12-01 (Parte 2) — Vida base `200 + 30/pt` + Kit completo canónico del Cronomante (sin VOL celestial) + Reentrenamiento PPO y Re-optimización global
+
+- **Hallazgo:**
+  - En auditoría forense del Cronomante (120 combates + `Classes 0.14.md`), se detectó que su vida base `190 PS` (`160 + 30×1`) causaba `66–82%` de caídas en Oleada 1 sin invertir `7/9` pts en PS, y que varias de sus habilidades (`Estasis`, `Fisura`, `Reverberación`, `Solsticio`, `Ajuste de Agujas`, `Aceleración`, `En Punto`, `Pausa` activa, `Fundición Temporal` AP/reacción) estaban incompletas o mal implementadas.
+- **Cambio:**
+  - **Vida base `200 + 30/pt` (`ANIMA_STATS_CONFIG.base.ps = 200`):** Cronomante arranca en `230 PS`, Tormenta/Futurista `260`, medias `290`, Destructor/Aberrante `380`.
+  - **Cronomante canónico completo (excluyendo 2 AP en turno 1 de VOL celestial):**
+    - `Estasis` (`estasisDobleReduccion`): duplica reducciones de iniciativa contra paralizados (eliminado `+15` plano).
+    - `Fisura ★` (`fisuraInicNegativa: 30`): `30 × |iniciativa|` arcano solo cuando una reducción empuja la iniciativa `< 0` (`reducirIniciativa`, `iniciativaEfectivaDe`; eliminado `+30` plano en armas).
+    - `Ajuste de Agujas`: sacrifica `X` iniciativa propia para reducir `1 + X` al rival (encadena `Estasis` + `Fisura`).
+    - `Oxidación`: compara iniciativa efectiva y aplica `reducirIniciativa`.
+    - `Reverberación`: captura, guarda y repite una acción a `0 RC / 0 acciones` sin soft-lock.
+    - `Solsticio`: divide a la mitad la iniciativa del aliado más rápido y le concede un 2.º turno natural en el ciclo (`grupo/batallaGrupo.js`).
+    - `Aceleración`: concede `+1 AS` natural y movimiento `×2` (`movDoble`) a un aliado/propio; `En Punto` con AP cura `10 × iniciativa final` a aliado herido/propio y suma `+2` iniciativa; `Pausa` activa aplica `Atrapado` sobre enemigo paralizado; `Fundición Temporal` crea `AP` por `3 RC`, `AS` por `1 RC` (contando `maxAA`) y financia reacciones defensivas fuera de turno por `1 RC`.
+  - **Reentrenamiento PPO (`240 iters × batch 256`, guard de no-regresión):** Cronomante salta de `63.5% → 69.2% (+15.4 pp vs Heur)` en `Val(300)`; Futurista `73.3%`, Velocista `72.3%`, Aberrante `57.4%` (resto protegidos con `[KEPT PREV]`).
+- **Resultados finales (`200 + 30 PS / 20 RS / 10 AG / 1 RC`):**
+  - **Reparto global de los 90 pts de Ánima (`ml/anima_builds.json`):** **`PS 29 (32.2%) · RS 22 (24.4%) · RC 20 (22.2%) · AG 19 (21.1%)`** (los 4 stats equilibrados; Cronomante pasa a **`kit2_ag` + `6 PS / 0 AG / 0 RS / 3 RC`**; Tormenta `2/6/0/1` + `kit5_ps`; Guardián `0/1/4/4` + `kit4_ag`; Velocista `2/4/1/2` + `kit2_ps`).
+  - **Equilibrio de los 5 Kits (`N=12`, 39.600 enc.):** todos en **`87.0%–88.9%`** (`1.9 pp` spread total): `Kit 1` (Dest/Fut), `Kit 2` (Caz/Cro/Vel), `Kit 4` (Gua), `Kit 5` (Cha/Seg/Abe/Tor).
+  - **Estudio pareado CRN (`N=36`, `32.400` enc. `50% Sing / 50% 2-Ol`):**
+    - Arquetipos RC: `Vanguardia 93.8% ± 0.45` · `Duelista 93.5% ± 0.46` (`+0.30 pp`) · `Estratega 92.6% ± 0.49` (`3.58–3.68 RC gast/t`, `1.8 habs/t`).
+    - Clases (`5.1 pp` spread total): `Futurista 96.0%`, `Guardián 94.0%`, **`Cronomante 93.9%`** (`5.34 RC/t`, `2.44 reac/t`, `120/120` vivos en censo forense), `Velocista 93.9%`, `Segador 93.8%`, `Destructor 93.5%`, `Aberrante 92.9%`, `Chamán 92.5%`, `Tormenta 91.9%`, `Cazador 90.9%`.
+  - **Benchmark independiente (`ml/test_pilotos_ml 40`, `6.400` batallas):** **Heur `73.3%` → ML `97.4%` (`+24.0 pp`)**, Cronomante `98.8%` (#2), Guardián `100.0%`, `111/111 ok`.
+- **Archivos:**
+  - `simulador/nuevo_sim_carbon/core/motor_runtime.js`
+  - `simulador/nuevo_sim_carbon/systems/sots/habilidades/carbon_ops.js`
+  - `simulador/nuevo_sim_carbon/grupo/batallaGrupo.js`
+  - `simulador/nuevo_sim_carbon/ml/piloto_runtime.js`, `ml/anima_builds.json`, `ml/pesos/*.json`
+  - `simulador/nuevo_sim_carbon/test_sots_system.js`, `test_carbon.js`, `test_nuevos_fixes.js`, `test_extensivo_014.js`
+  - `BITACORA.md`
+- **Veredicto:** Todas las **9 suites** 100% en verde (`test_sots_system` 18/18, `test_carbon` 217/217 + 1.395 legacy, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 57/57, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **432/432**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 40` **111/111**; 0 archivos congelados mutados).
+
 
 ---
 
