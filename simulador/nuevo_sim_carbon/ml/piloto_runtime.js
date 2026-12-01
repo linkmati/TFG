@@ -384,8 +384,13 @@
     if (usadasTurno && usadasTurno.has(h.id)) return false;
     const costeRaw = deps.rcDeCoste(h);
     const coste = deps._rcEfectivoCarbon ? deps._rcEfectivoCarbon(u, costeRaw) : costeRaw;
+    // Guardián: El Sándwich está retirado; su slot queda permanentemente
+    // enmascarado (no se reindexan las logits de dies_irae/santuario).
+    if (h.id === "el_sandwich_de_la_doble_muerte_de_historias_corrientes") return false;
     if (h.id === "fuerza_colosal") {
-      if (u.est.rc < 1) return false;
+      // Solo con la tirada FUE garantizada (Bloqueo/Choque): 3 RC y sin buff.
+      if (u.est.rc < 3) return false;
+      if (u.est.buffs && u.est.buffs.fuerzaColosal > 0) return false;
     } else if (u.est.rc < coste) {
       return false;
     }
@@ -494,7 +499,7 @@
     }
 
     // 7..nAct-1: Habilidades conocidas por este PJ (respeta gate de Ánima 0..9)
-    const conocidas = deps.habilidadesConocidas(u);
+    const conocidas = deps.habilidadesConocidas(u, reglas);
     const mapaHab = new Map();
     for (let i = 0; i < conocidas.length; i++) {
       const h = conocidas[i];
@@ -506,6 +511,14 @@
         mask[idx] = 1;
       }
     }
+    // Cronomante: con RC casi al máximo, no permitir que PASS/ATK_NORMAL
+    // entierren una habilidad legal en el primer paso (evita el hoarding).
+    let anyHabLegal = false;
+    for (let idx = FIXED_COUNT; idx < cat.nAct; idx++) {
+      if (mask[idx]) { anyHabLegal = true; break; }
+    }
+    const rcCercaMax = (u.est.rc || 0) >= Math.max(6, (u.d && u.d.rcMax ? u.d.rcMax : 0) - 2);
+    if (rcCercaMax && anyHabLegal && paso === 0) mask[0] = 0;
 
     // Seguridad: al menos PASS debe estar disponible si nada más lo está
     let any = 0;
@@ -650,7 +663,9 @@
   function elegirDefensa(def, atk, opts, reglas, deps) {
     const claseId = _claseIdDe(def);
     if (!claseId) return null;
-    const op = deps.opcionesDefensa(def, opts, reglas);
+    // El contraataque se decide por separado (`elegirContraataque`); esta
+    // elección solo cubre Esquivar/Desviar-Rebatir/Bloquear.
+    const op = (deps.opcionesDefensa(def, opts, reglas) || []).filter(o => o && o.modo !== "contraataque");
     if (!op || !op.length) return { modo: "sin", pool: 0 };
     const cat = obtenerCatalogoClase(claseId, deps, reglas);
     const mask = new Uint8Array(cat.nAct);
@@ -773,7 +788,7 @@
     }
   }
 
-  function ejecutarTurno(u, foe, reglas, log, deps) {
+  function _ejecutarTurnoInterno(u, foe, reglas, log, deps) {
     const claseId = _claseIdDe(u);
     if (!claseId) return null;
     if (u.est.caido || u.est.expuesto) return false;
@@ -831,6 +846,17 @@
       if (r.done) break;
     }
     return atacado;
+  }
+
+  // Cierra el turno canónico (caducidad de EE al final del siguiente turno)
+  // solo cuando el piloto resolvió el turno. Si devuelve `null`, el motor cae
+  // a su ruta heurística y será ella quien cierre el turno.
+  function ejecutarTurno(u, foe, reglas, log, deps) {
+    const res = _ejecutarTurnoInterno(u, foe, reglas, log, deps);
+    if (res !== null && deps && typeof deps.finTurno === "function") {
+      deps.finTurno(u, reglas, log);
+    }
+    return res;
   }
 
   const API = {

@@ -134,7 +134,10 @@ function runEpisode(clase, ep, reglas, policyHook, epBuf) {
   semilla(ep.seed);
 
   if (nA === 1 && nB === 1 && !ep.boss) {
-    const uPJ = crearPJCarbon({ clase, anima, nombre: clase + "_1", arquetipoRC: ep.arq || undefined }, reglas);
+    const uPJ = crearPJCarbon({
+      clase, anima, nombre: clase + "_1", arquetipoRC: ep.arq || undefined,
+      kitEquipo: ep.kitEquipo != null ? ep.kitEquipo : "ml",
+    }, reglas);
     uniformarRSJugadorCarbon(uPJ);
     const calDeps = { az20: tablas.AZ20, danoMedioEnemigo };
     const danoAZ = modo === "max"
@@ -156,32 +159,32 @@ function runEpisode(clase, ep, reglas, policyHook, epBuf) {
     };
   }
 
-  // Guardamos el cfg exacto (clase/arquetipo/nombre) de cada PJ para poder
-  // reconstruir el equipo en el Combate 2 de una cadena sin depender del RNG.
-  let cfgPJ = [];
+  // Todo PJ (target + aliados) se construye con su Kit canónico de
+  // `ml/anima_builds.json` (kitEquipo = "ml" salvo override por episodio).
   const crearEqPJ = () => {
-    cfgPJ = [];
+    const kitEquipo = ep.kitEquipo != null ? ep.kitEquipo : "ml";
     if (Array.isArray(ep.allies) && ep.allies.length > 0) {
       const clasesEq = [clase].concat(ep.allies.slice(0, Math.max(0, nA - 1)));
       return clasesEq.map((cl, idx) => {
         const arq = idx === 0 ? ep.arq : (Array.isArray(ep.allyArqs) ? ep.allyArqs[idx - 1] : null);
-        cfgPJ.push({ clase: cl, arquetipoRC: arq || undefined, nombre: cl + "_" + (idx + 1) });
-        const u = crearPJCarbon({ clase: cl, anima, nombre: cl + "_" + (idx + 1), arquetipoRC: arq || undefined }, reglas);
+        const u = crearPJCarbon({
+          clase: cl, anima, nombre: cl + "_" + (idx + 1),
+          arquetipoRC: arq || undefined, kitEquipo,
+        }, reglas);
         uniformarRSJugadorCarbon(u);
         return u;
       });
     }
-    const eq = tablas.crearEquipoPJ({ clase, anima }, nA, reglas, motor);
-    if (ep.arq && eq[0] && eq[0].pj) eq[0].pj.arquetipoRC = ep.arq;
-    eq.forEach((u, idx) => {
+    const eq = [];
+    for (let idx = 0; idx < nA; idx++) {
+      const arq = idx === 0 ? ep.arq : undefined;
+      const u = crearPJCarbon({
+        clase, anima, nombre: clase + "_" + (idx + 1),
+        arquetipoRC: arq || undefined, kitEquipo,
+      }, reglas);
       uniformarRSJugadorCarbon(u);
-      const pjCfg = u.pj || {};
-      cfgPJ.push({
-        clase: pjCfg.clase || clase,
-        arquetipoRC: pjCfg.arquetipoRC || (idx === 0 && ep.arq ? ep.arq : undefined),
-        nombre: u.nombre || (clase + "_" + (idx + 1)),
-      });
-    });
+      eq.push(u);
+    }
     return eq;
   };
   const crearEqAZ = (eqPJRef) => {
@@ -212,30 +215,29 @@ function runEpisode(clase, ep, reglas, policyHook, epBuf) {
 
   let win2 = false, psA2 = 0, psB2 = 0, ciclos2 = 0;
   if (ep.chain && win1) {
-    // Cadena canónica (optimizar_anima.js / estudio_pareado.js): del Combate 1
-    // al Combate 2 SOLO persiste el PS superviviente de cada PJ. AG, RC,
-    // buffs, caídos y enemigos se reconstruyen desde cero.
-    const psSobrev = eqPJ.map(u => (!u.est.caido && u.est.ps > 0) ? Math.min(u.d.psMax, u.est.ps) : 0);
-    if (psSobrev.some(p => p > 0)) {
+    // Oleada 2 SIN DESCANSO (canónico: optimizar_anima.js / estudio_pareado.js):
+    // se reutilizan los MISMOS objetos PJ — sin recrear ni restaurar PS/AG/RC/
+    // buffs/inmunidades. Solo se reconstruye el equipo enemigo con la MITAD
+    // del AZ total de la Oleada 1.
+    const hayVivos = eqPJ.some(u => !u.est.caido && !esMoribundo(u) && u.est.ps > 0);
+    if (hayVivos) {
       semilla((ep.seed | 0) + 7919);
       reglas._ordenActual = null;
-      const eqPJ2 = [];
-      for (let i = 0; i < eqPJ.length; i++) {
-        if (psSobrev[i] <= 0) continue;
-        const cfg = cfgPJ[i] || { clase };
-        const u = crearPJCarbon({
-          clase: cfg.clase || clase, anima, nombre: cfg.nombre,
-          arquetipoRC: cfg.arquetipoRC || undefined,
-        }, reglas);
-        u.est.ps = psSobrev[i];
-        uniformarRSJugadorCarbon(u);
-        eqPJ2.push(u);
+      for (const u of eqPJ) {
+        if (typeof limpiarRetaguardiaDe === "function") limpiarRetaguardiaDe(u);
+        if (u.est) u.est.flanqueadoPor = [];
       }
-      const eqAZ2 = crearEqAZ(eqPJ2);
-      tablas.aplicarContratoGrupo(eqPJ2, eqAZ2, motor);
-      const r2 = combatir(eqPJ2, eqAZ2);
+      const azTotal1 = Math.max(1, nB * az);
+      const azTotal2 = Math.max(1, Math.round(azTotal1 / 2));
+      const nB2 = nB >= 2 ? Math.max(1, Math.round(nB / 2)) : 1;
+      const az2 = Math.max(1, Math.min(20, Math.round(azTotal2 / nB2)));
+      const eqAZ2 = ep.sumBudget != null
+        ? tablas.crearEquipoAZPresupuesto(Math.max(1, Math.round(Number(ep.sumBudget) / 2)), nB2, eqPJ, reglas, motor)
+        : tablas.crearEquipoAZ(az2, nB2, tablas.AZ20[az2 - 1].dano, reglas, motor);
+      tablas.aplicarContratoGrupo(eqPJ, eqAZ2, motor);
+      const r2 = combatir(eqPJ, eqAZ2);
       win2 = r2.ganador === "pj";
-      psA2 = teamPsFrac(eqPJ2);
+      psA2 = teamPsFrac(eqPJ);
       psB2 = teamPsFrac(eqAZ2);
       ciclos2 = r2.ciclos || r2.ciclo || 1;
     }
@@ -387,8 +389,8 @@ function _computeDenseRewards(epBuf, r) {
   // Cadena de 2 combates: `split` = primer paso del Combate 2 en epBuf.
   const split = Math.min(T, r.c1EndIdx || T);
   for (let t = 0; t < T - 1; t++) {
-    // Frontera C1 -> C2: no calcular o0 - o1 cruzando el reset de combate
-    // (enemigos, AG, RC y buffs se reconstruyen; solo persiste el PS).
+    // Frontera Oleada 1 -> Oleada 2: no calcular o0 - o1 cruzando el cambio de
+    // enemigos (el equipo PJ persiste sin descanso; solo se reconstruye el AZ).
     if (t === split - 1) { rews[t] = 0; continue; }
     rews[t] = denseStep(t);
   }

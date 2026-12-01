@@ -991,11 +991,14 @@ function idsDe(u) {
   vel.est.rc = 30;
   vel.est.ag = 500;
 
-  const atk = mk("destructor", 0);
-  forzarSecuencia([0.99, 0.99, 0.99, 0.99, 0.99, 0.01, 0.01]);
+  // 2 éxitos atacante vs 1 de reacción (pool −2): queda 1 éxito neto (Básico)
+  // y Celeridad Imposible lo cancela por completo.
+  const atk = mk("destructor", 0, { atrs: { TEC: 2 } });
+  forzarSecuencia([0.99, 0.99, 0.99, 0.01]);
   const rVel = api.resolverAtaque(atk, vel, { defensa: "esquivar", distancia: 0 }, R4, 1);
   probar("Celeridad Imposible anula el daño básico con esquiva parcial",
-    rVel.defensa === "esquivar" && (rVel.bloqueoSinDano === true || rVel.defendido === true),
+    rVel.defensa === "esquivar" && rVel.bloqueoSinDano === true
+    && rVel.tier === "fallo" && rVel.dano === null,
     JSON.stringify({ defensa: rVel.defensa, tier: rVel.tier, sinDano: rVel.bloqueoSinDano, aPS: rVel.dano && rVel.dano.aPS }));
 
   // Tag: 4.º golpe permite a un aliado atacar gratis al mismo enemigo.

@@ -95,9 +95,9 @@ def build_val_episodes(clase, seed_base=700000):
                 "arq": ARQS[k % len(ARQS)],
             }
             ep.update(extra)
-            # Validación en cadenas reales C1 -> C2 (solo persiste el PS entre
-            # combates) para todos los formatos mixtos 3/4/5 PJ; jefes = 1 combate.
-            ep["chain"] = not bool(extra.get("boss"))
+            # Validación canónica 50/50: episodios no-jefe alternan Singular
+            # (1 oleada) y 2-Oleadas sin descanso (k impar); jefes = 1 combate.
+            ep["chain"] = (not bool(extra.get("boss"))) and (k % 2 == 1)
             if mixed and nA > 1:
                 ep["allies"] = _pick_allies(vrng, clase, nA - 1)
                 ep["allyArqs"] = _pick_ally_arqs(vrng, len(ep["allies"]))
@@ -131,8 +131,9 @@ def sample_train_episodes(rng, clase, batch_eps, seed_start, extra_az=0):
             "anima": anima, "nA": nA, "nB": nB,
             "az": base_a, "modo": modo, "seed": seed_start + i,
             "arq": rng.choice(ARQS),
-            # Cadena canónica de 2 combates salvo jefes (combate único).
-            "chain": kind != "boss",
+            # Distribución canónica 50/50: no-jefes alternan Singular (i par) y
+            # 2-Oleadas sin descanso (i impar, mitades de AZ); jefes = 1 combate.
+            "chain": (kind != "boss") and (i % 2 == 1),
         }
         if kind == "boss":
             jitter = rng.choice([0, 1, 2, 3, 4])
@@ -460,7 +461,7 @@ def train_class(args_tuple):
                 "iters": iters,
                 "prev_ml_wr": round(prev_wr, 4) if prev_wr is not None else None,
                 "kept_prev": not write_ok,
-                "curriculum": "group_345_mixed_chain_v4",
+                "curriculum": "group_345_mixed_sing_oleada_50_50_v5",
                 "reac_used": best_reac[0],
                 "reac_total": best_reac[1],
                 "top_actions": best_top_acts,

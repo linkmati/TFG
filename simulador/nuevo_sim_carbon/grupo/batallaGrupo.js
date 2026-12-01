@@ -25,7 +25,17 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  function vivos(eq) { return eq.filter((u) => !u.est.caido); }
+  // Regla usuario: en Carbono un Moribundo/KO (o a ≤ 0 PS) está fuera de
+  // combate: no es objetivo, no actúa y no cuenta como lado vivo.
+  function fueraDeCombate(u, reglas) {
+    if (!u || !u.est) return true;
+    if (reglas && reglas.modoCarbon) {
+      return Boolean(u.est.caido || u.est.moribundo || u.est.ps <= 0);
+    }
+    return Boolean(u.est.caido);
+  }
+
+  function vivos(eq, reglas) { return eq.filter((u) => !fueraDeCombate(u, reglas)); }
 
   function sumaPS(eq) {
     return eq.reduce((s, u) => s + Math.max(0, u.est.ps), 0);
@@ -39,10 +49,11 @@
   // normalizado sobre los k rivales vivos ordenados por PS ascendente).
   // Si no se pasa `rng`, devuelve el rival vivo con menos PS (compat).
   function elegirObjetivo(enemigos, rng, opts) {
+    const reglas = opts && opts.reglas;
     const lista = [];
     for (let i = 0; i < enemigos.length; i++) {
       const u = enemigos[i];
-      if (u && !u.est.caido) lista.push({ u, i });
+      if (u && !fueraDeCombate(u, reglas)) lista.push({ u, i });
     }
     if (!lista.length) return null;
     // Si opts.frente es true (enemigos atacando al grupo PJ), respeta el orden de formación
@@ -122,9 +133,9 @@
 
   // Desempate canónico: extinción, o fracción de PS restante al agotar el
   // tope de ciclos (PS actual / PS máximo inicial), nunca PS absoluta.
-  function resolverGrupo(eqPJ, eqEN) {
-    const pjV = vivos(eqPJ);
-    const enV = vivos(eqEN);
+  function resolverGrupo(eqPJ, eqEN, reglas) {
+    const pjV = vivos(eqPJ, reglas);
+    const enV = vivos(eqEN, reglas);
     let ganador = null;
     let empate = false;
     let limite = false;
@@ -252,14 +263,14 @@
 
       for (let i = 0; i < orden.length; i++) {
         const u = orden[i];
-        if (u.est.caido) continue;
+        if (fueraDeCombate(u, reglas)) continue;
         const esPJ = eqPJ.indexOf(u) >= 0;
         const enemigos = esPJ ? eqEN : eqPJ;
-        if (!vivos(enemigos).length) { terminado = true; ladoRoto = esPJ ? "pj" : "enemigo"; break; }
-        const foe = elegirObjetivo(enemigos, depsInic.rng, !esPJ ? { frente: true } : null);
+        if (!vivos(enemigos, reglas).length) { terminado = true; ladoRoto = esPJ ? "pj" : "enemigo"; break; }
+        const foe = elegirObjetivo(enemigos, depsInic.rng, esPJ ? { reglas } : { frente: true, reglas });
         if (!foe) { terminado = true; ladoRoto = esPJ ? "pj" : "enemigo"; break; }
 
-        const rivalesVivos = vivos(enemigos);
+        const rivalesVivos = vivos(enemigos, reglas);
         const rank = rivalesVivos.slice().sort((a, b) => a.est.ps - b.est.ps).indexOf(foe) + 1;
         const ctxTurno = {
           u, foe, i, ciclo, orden, entradas, esPJ,
@@ -289,9 +300,9 @@
         if (o.truncarLog && log.length > o.truncarLog) log.length = 0;
         if (o.alFinTurno) o.alFinTurno(Object.assign({ log }, ctxTurno));
 
-        if (!vivos(eqPJ).length || !vivos(eqEN).length) {
+        if (!vivos(eqPJ, reglas).length || !vivos(eqEN, reglas).length) {
           terminado = true;
-          ladoRoto = vivos(eqPJ).length ? "pj" : (vivos(eqEN).length ? "enemigo" : "ambos");
+          ladoRoto = vivos(eqPJ, reglas).length ? "pj" : (vivos(eqEN, reglas).length ? "enemigo" : "ambos");
           break;
         }
       }
@@ -304,7 +315,7 @@
       habilidades: a.habilidades + (u.est.stats.habilidadesUsadas || 0),
     }), { danoInfligido: 0, danoRecibido: 0, habilidades: 0 });
     const sp = acum(eqPJ);
-    const resolucion = resolverGrupo(eqPJ, eqEN);
+    const resolucion = resolverGrupo(eqPJ, eqEN, reglas);
 
     return Object.assign({
       eqPJ, eqEN, todas, orden, entradas,
@@ -318,6 +329,7 @@
 
   return {
     vivos,
+    fueraDeCombate,
     sumaPS,
     sumaPSMax,
     elegirObjetivo,

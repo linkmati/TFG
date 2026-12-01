@@ -191,14 +191,17 @@ seccion("Defensas: proyectiles, Rebate y Bloqueo");
   probar("Bloqueo exitoso: ataque anulado sin daño",
     rBlock.defendido === true && rBlock.dano === null, JSON.stringify(rBlock.dano));
 
-  // Bloqueo parcial: elimina el tramo Básico.
+  // Bloqueo parcial (0.14): el golpe conserva 1 éxito neto y pega daño
+  // Básico. Solo la Esquiva parcial del Velocista con Celeridad Imposible
+  // cancela el tramo Básico.
   const atk2 = mk("guardian", 0, { atrs: { TEC: 1 } });
   const def2 = mk("guardian", 0, { atrs: { FUE: 1 } });
   forzarSecuencia([0.99, 0.01, 0.01, 0.01, 0.01, 0.01]);
   const rBlock2 = api.resolverAtaque(atk2, def2, { defensa: "bloquear" }, R, "b2");
-  probar("Bloqueo anula el daño básico",
-    rBlock2.bloqueoSinDano === true || (rBlock2.dano && rBlock2.dano.aAG === 0 && rBlock2.dano.aPS === 0),
-    JSON.stringify(rBlock2.dano));
+  probar("Bloqueo parcial: 1 éxito neto impacta con daño Básico",
+    rBlock2.bloqueoSinDano !== true && rBlock2.tier === "basico"
+    && !!rBlock2.dano && rBlock2.dano.aPS > 0,
+    JSON.stringify({ tier: rBlock2.tier, dano: rBlock2.dano }));
 }
 
 // ── Áreas invocadas ──────────────────────────────────────────────────
@@ -290,19 +293,22 @@ seccion("Ventaja y Desventaja");
 // ── Desvío 20/éxito y distancia ──────────────────────────────────────
 seccion("Desvío y distancia");
 {
+  // Reacciones Carbono: pool − 2. Con TEC 4 el defensor tira 2 dados y gana
+  // 2 vs 1 (1 éxito de diferencia → 20 AG).
   const atk = mk("guardian", 0, { atrs: { TEC: 1 } });
-  const def = mk("guardian", 0, { atrs: { TEC: 2 } });
+  const def = mk("guardian", 0, { atrs: { TEC: 4 } });
   atk.est.ag = 100;
   const RsinContra = Object.assign({}, R, { permitirContraataque: false });
   forzarSecuencia([0.99, 0.99, 0.99, 0.99, 0.99, 0.99]);
   const r = api.resolverAtaque(atk, def, { defensa: "desviar" }, RsinContra, "d");
   const diffEx = Math.max(0, r.tiroDefensor.exitos - r.tiroAtacante.efectivos);
   probar("Desvío: 20 AG por éxito de diferencia (def 2 vs atk 1)",
-    r.defendido === true && diffEx === 1 && (100 - atk.est.ag) === diffEx * 20,
+    r.defendido === true && r.tiroDefensor.exitos === 2 && diffEx === 1
+    && (100 - atk.est.ag) === diffEx * 20,
     `def=${r.defendido} ag=${atk.est.ag} defEx=${r.tiroDefensor.exitos} atkEx=${r.tiroAtacante.efectivos}`);
 
   const atkEmp = mk("guardian", 0, { atrs: { TEC: 2 } });
-  const defEmp = mk("guardian", 0, { atrs: { TEC: 2 } });
+  const defEmp = mk("guardian", 0, { atrs: { TEC: 4 } });
   atkEmp.est.ag = 100;
   forzarSecuencia([0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99]);
   const rEmp = api.resolverAtaque(atkEmp, defEmp, { defensa: "desviar" }, RsinContra, "e");

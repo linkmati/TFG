@@ -346,20 +346,20 @@ probar("marcaEnDefensor = true en Carbono", reglas.marcaEnDefensor === true);
   const atk = unidad("guardian", { atrs: { TEC: 3 } });
   const def = enemigo();
   forzar(0.9);
-  const sin = atacar(atk, def, { tipoDano: "cortante" });
+  const sin = atacar(atk, def, { tipoDano: "cortante", defensa: "sin" });
   def.est.eeActivos.marca = 1;
   forzar(0.9);
-  const con = atacar(atk, def, { tipoDano: "cortante" });
+  const con = atacar(atk, def, { tipoDano: "cortante", defensa: "sin" });
   probar("Marca en defensor baja crítico 4→3",
     sin.tier === "agravado" && con.tier === "critico", `${sin.tier}/${con.tier}`);
 
   const atk1 = unidad("guardian", { atrs: { TEC: 1 } });
   const def1 = enemigo();
   forzar(0.9);
-  const base1 = atacar(atk1, def1, { tipoDano: "cortante" });
+  const base1 = atacar(atk1, def1, { tipoDano: "cortante", defensa: "sin" });
   def1.est.eeActivos.marca = 1;
   forzar(0.9);
-  const agr1 = atacar(atk1, def1, { tipoDano: "cortante" });
+  const agr1 = atacar(atk1, def1, { tipoDano: "cortante", defensa: "sin" });
   probar("Marca en defensor baja Agravado 2→1",
     base1.tier === "basico" && agr1.tier === "agravado", `${base1.tier}/${agr1.tier}`);
 
@@ -374,7 +374,7 @@ seccion("Cazador");
   const u = unidad("cazador", { atrs: { TEC: 3 } });
   const f = enemigo();
   forzar(0.9);
-  const r = atacar(u, f, { tipoDano: "cortante" });
+  const r = atacar(u, f, { tipoDano: "cortante", defensa: "sin" });
   probar("precision_sobrehumana: crítico con 3 éxitos", r.tier === "critico", r.tier);
   probar("marca_del_cazador: el crítico aplica Marca", (f.est.eeContadores.marca || 0) === 1,
     JSON.stringify(f.est.eeContadores));
@@ -382,7 +382,7 @@ seccion("Cazador");
   const u2 = unidad("cazador", { atrs: { TEC: 6 } });
   const f2 = enemigo();
   forzar(0.9);
-  const r2 = atacar(u2, f2, { tipoDano: "cortante" });
+  const r2 = atacar(u2, f2, { tipoDano: "cortante", defensa: "sin" });
   probar("ojo_de_rapaz: doble crítico con 2× umbral",
     r2.tier === "critico" && r2.danoBruto === 195, `${r2.tier} bruto=${r2.danoBruto}`);
 
@@ -394,7 +394,7 @@ seccion("Cazador");
   const f3 = enemigo();
   f3.est.expuesto = true;
   forzar(0.9);
-  atacar(u3, f3, { tipoDano: "cortante", aplicaEE: "marca", eePot: 1 });
+  atacar(u3, f3, { tipoDano: "cortante", aplicaEE: "marca", eePot: 1, defensa: "sin" });
   probar("refuerzo_de_tirador: +2 potencia de EE contra Expuesto",
     (f3.est.eeContadores.marca || 0) === 3, JSON.stringify(f3.est.eeContadores));
 }
@@ -405,7 +405,7 @@ seccion("Destructor");
   const f = enemigo();
   u.est.cargasIra = 2;
   forzar(0.9);
-  const r = atacar(u, f, { tipoDano: "cortante" });
+  const r = atacar(u, f, { tipoDano: "cortante", defensa: "sin" });
   probar("ira_acumulada: consume cargas (+15 por carga)",
     r.tier === "agravado" && r.danoBruto === 105, `${r.tier} bruto=${r.danoBruto}`);
   probar("ira_acumulada: NO gana carga al infligir impacto (solo al recibir)", u.est.cargasIra === 0, u.est.cargasIra);
@@ -489,21 +489,24 @@ seccion("Cronomante");
   const impar = unidad("cronomante", { atrs: { TEC: 2 } });
   impar.est.cicloActual = 1;
   forzar(0.9);
-  const rImpar = atacar(impar, enemigo(), { tipoDano: "cortante" });
+  const rImpar = atacar(impar, enemigo(), { tipoDano: "cortante", defensa: "sin" });
   const par = unidad("cronomante", { atrs: { TEC: 2 } });
   par.est.cicloActual = 2;
   forzar(0.9);
-  const rPar = atacar(par, enemigo(), { tipoDano: "cortante" });
-  probar("tempo: +20 daño en ciclo par",
-    rImpar.danoBruto === 75 && rPar.danoBruto === 95, `${rImpar.danoBruto}/${rPar.danoBruto}`);
+  const rPar = atacar(par, enemigo(), { tipoDano: "cortante", defensa: "sin" });
+  // Canon 0.14: Tempo solo potencia habilidades de Parálisis, nunca ataques
+  // de arma planos (aunque el arma aplique una EE de Parálisis).
+  probar("tempo: NO añade +20 a ataques de arma planos en ciclo par",
+    rImpar.danoBruto === 75 && rPar.danoBruto === 75, `${rImpar.danoBruto}/${rPar.danoBruto}`);
 
-  const uP = unidad("cronomante", { atrs: { TEC: 3 } });
+  const uP = unidad("cronomante", { anima: 4 });
+  uP.est.rc = 10;
   uP.est.cicloActual = 2;
-  const fP = enemigo();
+  const fP = enemigo({ ps: 1000 });
   forzar(0.9);
-  atacar(uP, fP, { tipoDano: "cortante", aplicaEE: "paralisis", eePot: 1 });
-  probar("tempo: +2 potencia de Parálisis en ciclo par",
-    (fP.est.eeContadores.paralisis || 0) === 3, JSON.stringify(fP.est.eeContadores));
+  api.ejecutarAtaqueHabilidad(uP, fP, hDe("cronomante", "crescendo"), reglas, [], {});
+  probar("tempo: +2 potencia de Parálisis en habilidad (ciclo par)",
+    (fP.est.eeContadores.paralisis || 0) === 4, JSON.stringify(fP.est.eeContadores));
 
   const uF = unidad("cronomante", { atrs: { TEC: 2 } });
   const fF = enemigo();
@@ -741,9 +744,11 @@ seccion("Velocista");
   forzar(0.4);
   const rJ2 = api.resolverAtaque(unidad("guardian", { atrs: { TEC: 0 } }), velJ2,
     { defensa: "auto", tipoDano: "cortante" }, reglas, "jp2");
+  // Reacciones Carbono: pool − 2 (mínimo 1). Juego de Pies convierte el 3 en
+  // éxito defensivo celestial solo para el celestial Ágil (un dado).
   probar("juego_de_pies: 3+ cuenta como éxito defensivo celestial",
-    rJ.tiroDefensor.exitos === 3 && rJ2.tiroDefensor.exitos === 0,
-    `${rJ.tiroDefensor.exitos}/${rJ2.tiroDefensor.exitos}`);
+    rJ.tiroDefensor.n === 1 && rJ.tiroDefensor.exitos === 1 && rJ2.tiroDefensor.exitos === 0,
+    `${rJ.tiroDefensor.n}:${rJ.tiroDefensor.exitos}/${rJ2.tiroDefensor.exitos}`);
 
   const velE = unidad("velocista", { anima: 4 });
   velE.est.rc = 5;
@@ -1130,8 +1135,8 @@ seccion("Fixes 0.14 solicitados");
   forzar(0.9);
   const rAbD = api.resolverAtaque(unidad("guardian", { atrs: { TEC: 0 } }), abD,
     { defensa: "auto", tipoDano: "cortante" }, reglas, "def");
-  probar("fix12 aberrante: defiende con pool CON",
-    rAbD.tiroDefensor.n === 6, rAbD.tiroDefensor.n);
+  probar("fix12 aberrante: defiende con pool CON (reacción −2)",
+    rAbD.tiroDefensor.n === 4, rAbD.tiroDefensor.n);
 
   // 13/14. RS equitativa, suma exacta y aplicada al daño básico.
   const dr = api.dueloCarbon(
@@ -1235,21 +1240,29 @@ seccion("Fixes 0.14 solicitados");
     !du.log.some(l => /Iniciativa ciclo 2/.test(l))
     && duA.est.iniciativaRoll === rollIniA && duB.est.iniciativaRoll === rollIniB);
 
-  // 16. AOE: una tirada, reacción independiente; 2-3 objetivos reales.
+  // 16. AOE: el principal SIEMPRE recibe el área; cada extra entra con
+  // `RNG() < porcentajeArea(forma, tam, ancho)` y la tirada del atacante es única.
   const atkA = unidad("guardian", { atrs: { TEC: 3 } });
   const esA = [0, 1, 2].map(() => enemigo({ ps: 1000, ag: 0, tec: 0, rs: 0 }));
-  forzar(0.9);
-  const aoeC = api.resolverAtaqueArea(atkA, esA,
-    { tipoDano: "cortante", formaArea: "circular" }, reglas, "aoeC");
-  probar("fix16 AOE circular: mitad de criaturas y una tirada",
-    aoeC.length === 2
-    && aoeC.every(r => r.tiroAtacante.exitos === aoeC[0].tiroAtacante.exitos),
-    `n=${aoeC.length}`);
+  // Selección (2 extras con RNG bajo, 60%) + 3 dados del atacante.
+  forzarSecuencia([0.1, 0.1, 0.99, 0.99, 0.99]);
+  const aoeAll = api.resolverAtaqueArea(atkA, esA,
+    { tipoDano: "cortante", formaArea: "circular", defensa: "sin" }, reglas, "aoeAll");
+  probar("fix16 AOE circular: principal + extras independientes y tirada única",
+    aoeAll.length === 3
+    && aoeAll.every(r => JSON.stringify(r.tiroAtacante.dados) === JSON.stringify(aoeAll[0].tiroAtacante.dados)),
+    `n=${aoeAll.length}`);
+  const esA2 = [0, 1, 2].map(() => enemigo({ ps: 1000, ag: 0, tec: 0, rs: 0 }));
+  forzarSecuencia([0.9, 0.9, 0.99, 0.99, 0.99]);
+  const aoeOne = api.resolverAtaqueArea(atkA, esA2,
+    { tipoDano: "cortante", formaArea: "circular", defensa: "sin" }, reglas, "aoeOne");
+  probar("fix16 AOE circular: si los extras fallan, solo golpea el principal",
+    aoeOne.length === 1, aoeOne.length);
   const esB = [0, 1, 2].map(() => enemigo({ ps: 1000, ag: 0, tec: 0, rs: 0 }));
-  forzar(0.9);
+  forzarSecuencia([0.1, 0.1, 0.99, 0.99, 0.99]);
   const aoeN = api.resolverAtaqueArea(atkA, esB,
-    { tipoDano: "cortante", formaArea: "cono" }, reglas, "aoeN");
-  probar("fix16 AOE no circular: cono 3 (40%) alcanza 1 de 3", aoeN.length === 1, aoeN.length);
+    { tipoDano: "cortante", formaArea: "cono", defensa: "sin" }, reglas, "aoeN");
+  probar("fix16 AOE cono (40%): principal + 2 extras con RNG bajo", aoeN.length === 3, aoeN.length);
 }
 
 // ── 7. Round-robin de las 9 clases ────────────────────────────────────
@@ -1362,6 +1375,10 @@ if (reporte && reporte.carbon) {
   const uDummy = unidad("guardian", { anima: 6 });
   const logT2 = []; api.turnoIA(ePico, uDummy, reglas, logT2, 2, [ePico, uDummy], 0);
   const logT3 = []; api.turnoIA(ePico, uDummy, reglas, logT3, 3, [ePico, uDummy], 0);
+  // El dummy debe seguir en pie para que el turno 4 llegue a evaluar el
+  // disparador "al borde de caer" (si muere en el turno 3, turnoIA sale antes).
+  uDummy.est.caido = false; uDummy.est.expuesto = false;
+  uDummy.est.ps = uDummy.d.psMax; uDummy.est.ag = uDummy.d.agMax;
   ePico.est.ps = Math.round(ePico.d.psMax * 0.25);
   const logLow = []; api.turnoIA(ePico, uDummy, reglas, logLow, 4, [ePico, uDummy], 0);
   probar("AZ20_CARBON: habilidad daño máximo se dispara en turno 3 y al borde de morir (no en turno 2)",

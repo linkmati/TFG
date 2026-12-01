@@ -679,6 +679,43 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   - `BITACORA.md`
 - **Veredicto:** Todas las **9 suites** 100% en verde (`test_sots_system` 18/18, `test_carbon` 216/216, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` **57/57**, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **368/368**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 20` 111/111; 0 archivos congelados mutados).
 
+---
+
+## 2026-12-01 — Overhaul de reacciones/contraataque/EE/clases desde auditoría de logs + Reentrenamiento PPO de los 10 pilotos ML + Re-optimización de Kits y Ánima (`Modelo C`)
+
+- **Hallazgo (auditoría directa de logs completos):**
+  - Las reacciones defensivas tiraban el atributo completo (`TEC`) sin penalización `−2` dados de AS (inflando Desvío `5 vs 3`), se decidían tras conocer la tirada de ataque y encadenaban `Desvío + Contraataque` con defensa enemiga.
+  - `bloqueoSinBasico` cancelaba el daño Básico en bloqueos normales generando falsos `"no logra impactar (1 éxito)"`.
+  - Los EE decaían al inicio del turno en lugar de al final del siguiente turno; las áreas elegían objetivos deterministas en vez de probabilidad independiente por enemigo extra; los enemigos cambiaban de objetivo entre AP/AS y atacaban/actuaban estando Moribundos; `Fuerza Colosal` potenciaba ataques `TEC`; `Tempo` se aplicaba a ataques de arma; `Bucle de Época` no repetía acciones aliadas/enemigas en vivo; `Ataque Penetrante` no restaba `1 éxito` ni mostraba reacción del atravesado; `El Sándwich` seguía activo en Guardián.
+- **Cambio:**
+  - **Reacciones y Contraataque (`core/motor_runtime.js`, `ml/piloto_runtime.js`):**
+    - Todas las reacciones defensivas en Carbono tiran **`pool − 2` dados** y se deciden **antes** de tirar el ataque.
+    - Eliminado `Desvío + Contraataque`: **`contraataque`** es ahora una reacción independiente (`40 AG`, ataque vs ataque `TEC − 2`): si gana golpea sin reacción enemiga (`defensa: "sin"`), si pierde resta éxitos como bloqueo parcial, y si empata dispara Choque de FUE (empates desempatados primero por 6s; Choque en Bloqueo/Desvío/Contraataque CAC).
+    - Reacción con **AG insuficiente (`0 < AG < costeDef`)** permitida con **`−1 éxito`** (drena AG a `0` y deja **Expuesto**). La recuperación de `+1 recup AG` al recibir daño a PS salta **solo si estás o quedas Expuesto**.
+    - Eliminado `bloqueoSinBasico` en bloqueos normales (`1` éxito neto siempre impacta con Básico; se mantiene solo en `celeridad_imposible` del Velocista).
+    - **Crítico asegurado (`espalda`/`criticoAsegurado`):** `1` éxito = **`Básico + Crítico`**, `2+` éxitos = **`Básico + Agravado + Crítico`**; si el defensor decide no reaccionar ante Retaguardia, gira y anula el auto-crítico; prohibido flanquear sin ataque restante en el turno.
+  - **Combate grupal y EE (`core/motor_runtime.js`, `grupo/batallaGrupo.js`):**
+    - **Áreas probabilísticas:** objetivo principal siempre alcanzado + cada enemigo adicional independientemente con `RNG() < porcentajeArea(forma, tam, ancho)` (también en `Andanada` 3 proyectiles disjuntos `Circular 1` `−1 éxito`).
+    - **`finTurno` idempotente:** los EE caducan **al final del siguiente turno** (los autoaplicados en turno propio sobreviven al cierre de ese turno).
+    - **Moribundo = fuera de combate** (ni actúa, ni se elige objetivo, ni encadena AS al caer a mitad de turno); enemigos fijan objetivo (`objetivoTurno`) durante todo su turno hasta `≤ 0 PS`.
+  - **Fixes de clases:** `Fuerza Colosal` solo en tiradas FUE (`Bloquear`, `Choque de FUE`, `atr === "FUE"`); Guardián sin `El Sándwich` (máscara ML sin reindexar `dies_irae`/`santuario`); Duelista acumula RC con **`PS + AG`** (incluidos drenajes de Desvío/Rebate); `Tempo` solo en habilidades de Parálisis; **`Bucle de Época` reactivo en vivo** repitiendo grandes tiradas aliadas y pésimas tiradas enemigas conservando dados exactos; `Ataque Penetrante` pierde `1 éxito`, concede reacción y loguea al objetivo atravesado; `resolverKitEquipoCarbon("ml", stringId)` corregido.
+  - **Pipeline ML (`ml/rl_worker.js`, `ml/train_pilotos.py`):** alineado a `kitEquipo: "ml"` y 50% Singular / 50% 2 Oleadas sin descanso (½ AZ total).
+- **Resultados tras reentrenamiento completo PPO (`240 iters × batch 256`, 10/10 clases actualizadas) + re-optimización Kits/Ánima:**
+  - **Validación PPO (`Val(300)`):** Heurística `44.2%` → Prev `44.1%` → **Nuevos pilotos ML `57.9%` (`+13.7 pp vs Heur`, `+13.8 pp vs Prev`)**, `10/10` clases mejoran (`+7.6` a `+19.3 pp`).
+  - **Benchmark independiente (`ml/test_pilotos_ml.js 40`, `6.400` batallas mixtas 3/4/5 PJs):** Heurística **`65.6%`** → Piloto ML **`96.6%` (`+30.9 pp`)**, `10/10` clases en `95.0%–98.8%` (`3.8 pp` spread), `872.5 KB`, `2.78 ms/batalla`.
+  - **Reparto óptimo Ánima Modelo C (`ml/anima_builds.json`, 90 pts):** **`PS 27 (30.0%) · RS 27 (30.0%) · AG 20 (22.2%) · RC 16 (17.8%)`** · Kits óptimos: `Kit 1` (Destructor/Cronomante/Futurista/Velocista), `Kit 2` (Cazador), `Kit 5` (Guardián/Chamán/Segador/Aberrante/Tormenta).
+  - **Estudio pareado CRN (`N=36`, `32.400` encuentros `50% Sing / 50% 2-Ol`):**
+    - Arquetipos RC: **`Vanguardia 91.8% ± 0.52`** · **`Duelista 91.6% ± 0.52`** (`Vang − Duel = +0.28 pp, p = 0.057`, empate estadístico) · **`Estratega 90.6% ± 0.55`** (`3.93–3.96 RC gast/turno`, `2.06 habs/turno`, `%RC=max 0.4–2.7%`).
+    - Clases (`4.5 pp` de spread total entre las 10!): `Futurista 93.8%`, `Velocista 93.2%`, `Guardián 92.3%`, `Destructor 92.0%`, `Segador 91.8%`, `Cronomante 90.9%` (`2.18 reac/t`, `4.24 RC/t`), `Aberrante 90.6%`, `Chamán 89.9%`, `Cazador 89.4%`, `Tormenta 89.3%` (`7.18 RC/t`).
+- **Archivos:**
+  - `simulador/nuevo_sim_carbon/core/motor_runtime.js`
+  - `simulador/nuevo_sim_carbon/grupo/batallaGrupo.js`
+  - `simulador/nuevo_sim_carbon/ml/piloto_runtime.js`, `ml/rl_worker.js`, `ml/train_pilotos.py`
+  - `simulador/nuevo_sim_carbon/ml/anima_builds.json`, `ml/pesos/*.json` (10 clases + `_resumen_entrenamiento.json`)
+  - `simulador/nuevo_sim_carbon/test_carbon.js`, `test_spec_usuario.js`, `test_nuevos_fixes.js`, `test_extensivo_014.js`
+  - `BITACORA.md`
+- **Veredicto:** Todas las **9 suites** 100% en verde (`test_sots_system` 18/18, `test_carbon` **217/217** + 1.395 legacy, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 57/57, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **419/419**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 40` **111/111**; 0 archivos congelados mutados).
+
 
 ---
 
