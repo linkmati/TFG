@@ -30,7 +30,8 @@
   function cargaMaximaCarbon(u) {
     const pj = u && u.pj ? u.pj : u;
     const fue = Math.max(0, Number(pj && pj.atrs && pj.atrs.FUE) || 0);
-    return fue + 3;
+    const esFuePlus = !!(pj && !pj.enemigo && pj.statCelestial === "FUE");
+    return 3 + (esFuePlus ? fue * 2 : fue);
   }
   function capacidadCargaCarbon(u) { return cargaMaximaCarbon(u); }
   function cargaMaxCarbon(u) { return cargaMaximaCarbon(u); }

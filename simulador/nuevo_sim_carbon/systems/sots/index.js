@@ -52,6 +52,7 @@
     "habilidades/kits/velocista.js",
     "habilidades/base_9.js",
     "habilidades/carbon_ops.js",
+    "habilidades/kits/carbon_extra.js",
     "habilidades/carbon_overlay.js",
     "habilidades/index.js",
   ];

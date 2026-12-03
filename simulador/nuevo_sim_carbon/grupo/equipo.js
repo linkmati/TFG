@@ -37,9 +37,9 @@
 
   // Tabla canónica de AZ fraccionales (< 1): PS/AG/RS/DES + Daño §10.6 y RC 0.
   const AZ_FRACCIONALES = [
-    { az: 0.25, ps: 20,  ag: 20, rs: 40,  des: 1, dano: 50, rc: 0 },
-    { az: 0.5,  ps: 60,  ag: 40, rs: 80,  des: 2, dano: 70, rc: 0 },
-    { az: 0.75, ps: 150, ag: 90, rs: 120, des: 3, dano: 90, rc: 0 },
+    { az: 0.25, ps: 90,  ag: 60,  rs: 60,  des: 2, dano: 70,  danoUsual: 45,  at: 14, rc: 0 },
+    { az: 0.5,  ps: 160, ag: 100, rs: 110, des: 3, dano: 120, danoUsual: 75,  at: 18, rc: 0 },
+    { az: 0.75, ps: 230, ag: 140, rs: 155, des: 3, dano: 170, danoUsual: 105, at: 22, rc: 0 },
   ];
 
   const AZ_DISCRETOS = AZ_FRACCIONALES.map((f) => f.az).concat(AZ20.map((f) => f.az));
@@ -201,14 +201,31 @@
     return [d.crearUnidad(pj, d.reglas)];
   }
 
-  // deps: { nivel, dano, reglas, crearUnidad, crearAmenaza?, ...crearAmenazaAZ }
+  const VARIANTES_ENEMIGO_CARBON = ["basico", "rango", "light", "heavy", "area"];
+
+  // deps: { nivel, dano, reglas, rng, variantes?, aplicarVarianteEnemigoCarbon,
+  //         crearUnidad, crearAmenaza?, ...crearAmenazaAZ }
   function crearEquipoAZ(n, deps) {
     const d = deps || {};
     const eq = [];
+    const usarVariantes = !!(d.reglas && d.reglas.variantesEnemigoCarbon !== false);
+    const rngVar = typeof d.rng === "function" ? d.rng
+      : (typeof Math !== "undefined" ? Math.random : function () { return 0; });
+    const aplicar = typeof d.aplicarVarianteEnemigoCarbon === "function"
+      ? d.aplicarVarianteEnemigoCarbon : null;
     for (let i = 0; i < n; i++) {
+      let variante = "basico";
+      if (usarVariantes) {
+        variante = Array.isArray(d.variantes) && d.variantes[i]
+          ? d.variantes[i]
+          : VARIANTES_ENEMIGO_CARBON[Math.floor(rngVar() * VARIANTES_ENEMIGO_CARBON.length)];
+      }
       const pj = d.crearAmenaza
-        ? d.crearAmenaza(d.nivel, i)
+        ? d.crearAmenaza(d.nivel, i, variante)
         : crearAmenazaAZ(d.nivel, i, d);
+      if (aplicar) aplicar(pj, variante);
+      else pj.variante = variante;
+      // No pisar los modificadores de PS/AG de light/heavy.
       pj.dano = d.dano;
       pj.danoTirada = d.dano;
       eq.push(d.crearUnidad(pj, d.reglas));
@@ -393,6 +410,7 @@
 
   return {
     ETIQUETA_ARMA,
+    VARIANTES_ENEMIGO_CARBON,
     AZ20,
     AZ_FRACCIONALES,
     AZ_DISCRETOS,

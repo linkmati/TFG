@@ -13,7 +13,32 @@ const readline = require("readline");
 
 const SIM_DIR = path.resolve(__dirname, "..");
 
-// Cargar el stack oficial del simulador (mismo orden que az_vs_9.js / az_grupo.js)
+// Wave 4: builds canónicos (equipoLibre) para aliados sin override de episodio.
+let _animaBuildsCache = null;
+function _animaBuildsML() {
+  if (_animaBuildsCache !== null) return _animaBuildsCache;
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(SIM_DIR, "ml/anima_builds.json"), "utf8"));
+    _animaBuildsCache = raw || {};
+  } catch (e) {
+    _animaBuildsCache = {};
+  }
+  return _animaBuildsCache;
+}
+function _equipoLibreDeAnimaBuilds(claseId) {
+  const all = _animaBuildsML();
+  const b = (all && all.clases && typeof all.clases === "object")
+    ? all.clases[claseId]
+    : all[claseId];
+  return (b && b.equipoLibre && typeof b.equipoLibre === "object" && !Array.isArray(b.equipoLibre))
+    ? b.equipoLibre
+    : null;
+}
+
+// Cargar el stack oficial del simulador (mismo orden que az_vs_9.js / az_grupo.js).
+// `systems/sots/index.js` incluye habilidades/kits/carbon_extra.js en SOTS_FILES:
+// el overlay hidrata las 15 clases de Wave 3 en globalThis.CLASES (Fénix,
+// Arquitecto, Tejedor, Múltiple y Psiónico incluidas).
 require(path.join(SIM_DIR, "systems/sots/index.js"));
 const ARCHIVOS = [
   "core/rng.js", "core/dice.js", "transcripts/sink.js",
@@ -52,7 +77,7 @@ function decodeWeights(wObj) {
     return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
   };
   return {
-    obsDim: wObj.obs_dim,
+    obsDim: wObj.obs_dim || PILOTO.OBS_DIM,
     h1: wObj.h1,
     h2: wObj.h2,
     nAct: wObj.n_act,
@@ -71,7 +96,7 @@ function forwardSample(net, obs, mask, greedy, rng, temp) {
   for (let i = 0; i < h1; i++) {
     let s = b1[i];
     const off = i * obsDim;
-    // Soporta pesos antiguos con obs_dim < OBS_DIM (48) y actuales (56).
+    // Soporta pesos antiguos con obs_dim < OBS_DIM (48/56/66) y actuales (72).
     const lim = Math.min(obsDim, obs.length);
     for (let j = 0; j < lim; j++) s += w1[off + j] * obs[j];
     z1[i] = Math.tanh(s);
@@ -129,14 +154,27 @@ function runEpisode(clase, ep, reglas, policyHook, epBuf) {
   const modo = ep.modo || "medio";
   reglas._pilotoMLHook = policyHook || null;
   reglas.politicaIA = policyHook ? "ml" : "heuristica";
-  reglas.animaInv = ep.animaInv != null ? ep.animaInv : "ml";
+  // Wave 3: acondicionamiento completo de build por episodio.
+  //   kitEquipo       → id de kit ("kit1_ps".."kit5_ag") o "ml"
+  //   animaInv        → "ml" | "proporcional" | { ps, ag, rs, rc }
+  //   habilidadesAnima→ array de ids | "ml" | "random" | null
+  const animaInv = ep.animaInv != null ? ep.animaInv : "ml";
+  const habsAnima = ep.habilidadesAnima != null ? ep.habilidadesAnima : null;
+  const kitEqEp = ep.kitEquipo != null ? ep.kitEquipo : "ml";
+  const eqLibreEp = (ep.equipoLibre && typeof ep.equipoLibre === "object" && !Array.isArray(ep.equipoLibre))
+    ? ep.equipoLibre
+    : null;
+  const allyHabs = ep.allyHabs != null ? ep.allyHabs : null;
+  reglas.animaInv = animaInv;
   reglas._ordenActual = null;
   semilla(ep.seed);
 
   if (nA === 1 && nB === 1 && !ep.boss) {
     const uPJ = crearPJCarbon({
       clase, anima, nombre: clase + "_1", arquetipoRC: ep.arq || undefined,
-      kitEquipo: ep.kitEquipo != null ? ep.kitEquipo : "ml",
+      kitEquipo: eqLibreEp ? undefined : kitEqEp,
+      equipoLibre: eqLibreEp || undefined,
+      animaInv, habilidadesAnima: habsAnima,
     }, reglas);
     uniformarRSJugadorCarbon(uPJ);
     const calDeps = { az20: tablas.AZ20, danoMedioEnemigo };
@@ -162,14 +200,23 @@ function runEpisode(clase, ep, reglas, policyHook, epBuf) {
   // Todo PJ (target + aliados) se construye con su Kit canónico de
   // `ml/anima_builds.json` (kitEquipo = "ml" salvo override por episodio).
   const crearEqPJ = () => {
-    const kitEquipo = ep.kitEquipo != null ? ep.kitEquipo : "ml";
+    // Los aliados usan siempre Kit/Ánima "ml" (builds canónicos) y habilidades
+    // `allyHabs`; si su clase aún no tiene entrada en ml/anima_builds.json, el
+    // motor cae con elegancia a "proporcional"/build de clase.
     if (Array.isArray(ep.allies) && ep.allies.length > 0) {
       const clasesEq = [clase].concat(ep.allies.slice(0, Math.max(0, nA - 1)));
       return clasesEq.map((cl, idx) => {
-        const arq = idx === 0 ? ep.arq : (Array.isArray(ep.allyArqs) ? ep.allyArqs[idx - 1] : null);
+        const esTarget = idx === 0;
+        const arq = esTarget ? ep.arq : (Array.isArray(ep.allyArqs) ? ep.allyArqs[idx - 1] : null);
+        // Wave 4: aliados cargan su equipoLibre canónico de ml/anima_builds.json.
+        const eqLibre = esTarget ? eqLibreEp : _equipoLibreDeAnimaBuilds(cl);
         const u = crearPJCarbon({
           clase: cl, anima, nombre: cl + "_" + (idx + 1),
-          arquetipoRC: arq || undefined, kitEquipo,
+          arquetipoRC: arq || undefined,
+          kitEquipo: eqLibre ? undefined : (esTarget ? kitEqEp : "ml"),
+          equipoLibre: eqLibre || undefined,
+          animaInv: esTarget ? animaInv : "ml",
+          habilidadesAnima: esTarget ? habsAnima : allyHabs,
         }, reglas);
         uniformarRSJugadorCarbon(u);
         return u;
@@ -177,10 +224,17 @@ function runEpisode(clase, ep, reglas, policyHook, epBuf) {
     }
     const eq = [];
     for (let idx = 0; idx < nA; idx++) {
-      const arq = idx === 0 ? ep.arq : undefined;
+      const esTarget = idx === 0;
+      const arq = esTarget ? ep.arq : undefined;
+      // Wave 4: aliados espejo usan su equipoLibre canónico si existe.
+      const eqLibre = esTarget ? eqLibreEp : _equipoLibreDeAnimaBuilds(clase);
       const u = crearPJCarbon({
         clase, anima, nombre: clase + "_" + (idx + 1),
-        arquetipoRC: arq || undefined, kitEquipo,
+        arquetipoRC: arq || undefined,
+        kitEquipo: eqLibre ? undefined : (esTarget ? kitEqEp : "ml"),
+        equipoLibre: eqLibre || undefined,
+        animaInv: esTarget ? animaInv : "ml",
+        habilidadesAnima: esTarget ? habsAnima : allyHabs,
       }, reglas);
       uniformarRSJugadorCarbon(u);
       eq.push(u);
@@ -417,6 +471,371 @@ function _computeDenseRewards(epBuf, r) {
   return { rews, dones };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Wave 3: candidatos de build por clase (15 clases)
+//   kits (10) × arquetipos (3) × statSpreads (12–16) × abilityOrders (8–10)
+// ─────────────────────────────────────────────────────────────────────────────
+
+function _claseObj(claseId) {
+  return (typeof CLASES !== "undefined" && Array.isArray(CLASES))
+    ? (CLASES.find(c => c && c.id === claseId) || null) : null;
+}
+function _catAnima(h) { return (h && (h.catDoc || h.cat)) || "nativa"; }
+function _costeAnima(h) { return (h && (h["\u2605"] || h.estrella)) ? 2 : 1; }
+function _esRepetible(h) {
+  return Boolean(h && (h.repetible || (h.sim && h.sim.repetible)));
+}
+function _habsComprables(claseObj) {
+  const todas = [].concat((claseObj && claseObj.habilidades) || [], (claseObj && claseObj.pasivas) || []);
+  const out = [];
+  const seen = new Set();
+  for (const h of todas) {
+    if (!h || !h.id || _catAnima(h) === "nativa") continue;
+    if (typeof esHabilidadOcultaCarbon === "function" && esHabilidadOcultaCarbon(h.id)) continue;
+    if (seen.has(h.id)) continue;
+    seen.add(h.id);
+    out.push(h);
+  }
+  return out;
+}
+
+// Reparte `total` puntos entre ps/ag/rs con D'Hondt ponderado.
+function _repartirPts(total, pesos) {
+  const keys = ["ps", "ag", "rs"];
+  const out = { ps: 0, ag: 0, rs: 0 };
+  const w = keys.map(k => Math.max(0, Number(pesos && pesos[k]) || 0));
+  for (let paso = 0; paso < total; paso++) {
+    let best = 0, bestSc = -1;
+    for (let i = 0; i < keys.length; i++) {
+      const sc = w[i] / (out[keys[i]] + 1);
+      if (sc > bestSc + 1e-12) { bestSc = sc; best = i; }
+    }
+    out[keys[best]]++;
+  }
+  return out;
+}
+// Intercala buckets rc/ps/ag/rs en un orden monótono Á1→Á9 (9 picks exactos).
+function _intercalarOrden(cnt) {
+  const orden = [];
+  const rem = { ps: cnt.ps || 0, ag: cnt.ag || 0, rs: cnt.rs || 0, rc: cnt.rc || 0 };
+  const ciclo = ["rc", "ps", "ag", "rs"];
+  while (orden.length < 9) {
+    let colocado = false;
+    for (const k of ciclo) {
+      if (rem[k] > 0) { orden.push(k); rem[k]--; colocado = true; }
+      if (orden.length >= 9) break;
+    }
+    if (!colocado) break;
+  }
+  return orden;
+}
+// ~12–16 spreads con breakpoints exactos de regeneración de RC:
+// rcRegen = floor((rcMax - 6) / 3) ⇒ (ptsIniciales.rc + r) % 3 === 0.
+function _generarStatSpreads(claseId) {
+  const pts = (typeof CLASES_PTS_ANIMA_CARBON !== "undefined" && CLASES_PTS_ANIMA_CARBON[claseId])
+    || { ps: 3, ag: 3, rs: 3, rc: 3 };
+  const rcBase = Number(pts.rc) || 0;
+  const rcPicks = [];
+  for (let r = 0; r <= 9; r++) if ((rcBase + r) % 3 === 0) rcPicks.push(r);
+  const pickVals = rcPicks.length <= 4 ? rcPicks : [
+    rcPicks[0],
+    rcPicks[Math.floor(rcPicks.length / 3)],
+    rcPicks[Math.floor((2 * rcPicks.length) / 3)],
+    rcPicks[rcPicks.length - 1],
+  ];
+  const pesos = [
+    { ps: pts.ps + 1, ag: 1, rs: 1 },
+    { ps: 1, ag: pts.ag + 1, rs: 1 },
+    { ps: 1, ag: 1, rs: pts.rs + 1 },
+    { ps: pts.ps + 1, ag: pts.ag + 1, rs: pts.rs + 1 },
+  ];
+  const out = [];
+  const vistos = new Set();
+  for (const r of pickVals) {
+    const m = 9 - r;
+    for (const w of pesos) {
+      const cnt = m > 0 ? _repartirPts(m, w) : { ps: 0, ag: 0, rs: 0 };
+      cnt.rc = r;
+      const orden = _intercalarOrden(cnt);
+      if (orden.length !== 9) continue;
+      const key = orden.join(",");
+      if (vistos.has(key)) continue;
+      vistos.add(key);
+      out.push(orden);
+      if (out.length >= 16) return out;
+    }
+  }
+  // Garantiza 12–16: rota órdenes existentes para cubrir progresiones
+  // alternativas (mismo reparto final, distinto timing Á1→Á9).
+  let rot = 0;
+  while (out.length < 12 && out.length > 0 && rot < 64) {
+    const base = out[rot % out.length].slice();
+    const k = 1 + (rot % 8);
+    const rotated = base.slice(k).concat(base.slice(0, k));
+    rot++;
+    const key = rotated.join(",");
+    if (!vistos.has(key)) { vistos.add(key); out.push(rotated); }
+  }
+  return out.slice(0, 16);
+}
+
+// Prefijo legal comprado con presupuesto `anima` (espejo de _comprarHabilidadesAnima).
+function _prefijoLegal(habs, orden, anima) {
+  const compradas = [];
+  const cuenta = {};
+  let coste = 0, ptsT1 = 0, ptsT2 = 0;
+  for (const id of orden) {
+    const h = habs.find(x => x.id === id);
+    if (!h) continue;
+    const cat = _catAnima(h);
+    if (cat === "nativa") continue;
+    const prev = cuenta[id] || 0;
+    if (prev > 0 && !_esRepetible(h)) continue;
+    const c = prev > 0 ? 1 : _costeAnima(h);
+    if (coste + c > anima) continue;
+    if (cat === "t2" && (anima < 4 || ptsT1 < 3)) continue;
+    if (cat === "t3" && !(anima >= 9 && ((ptsT1 + ptsT2) >= 8
+      || (ptsT1 >= 3 && coste + c <= anima)))) continue;
+    cuenta[id] = prev + 1;
+    coste += c;
+    if (cat === "t2") ptsT2 += c;
+    else if (cat === "t1") ptsT1 += c;
+    compradas.push(id);
+  }
+  return compradas;
+}
+
+// Compra voraz de un orden de 9 puntos respetando gates (T1 ≥1, T2 ≥4/3 T1, T3 ≥9).
+function _construirOrdenHabilidades(habs, ranking) {
+  const compradas = [];
+  const cuenta = {};
+  let coste = 0, ptsT1 = 0;
+  const comprar = (h) => {
+    if (!h) return false;
+    const cat = _catAnima(h);
+    if (cat === "nativa") return false;
+    const prev = cuenta[h.id] || 0;
+    if (prev > 0 && !_esRepetible(h)) return false;
+    const c = prev > 0 ? 1 : _costeAnima(h);
+    if (coste + c > 9) return false;
+    if (cat === "t2" && ptsT1 < 3) return false;
+    if (cat === "t3" && ptsT1 < 3) return false;
+    cuenta[h.id] = prev + 1;
+    coste += c;
+    if (cat === "t1") ptsT1 += c;
+    compradas.push(h.id);
+    return true;
+  };
+  for (let pasada = 0; pasada < 6 && coste < 9; pasada++) {
+    let progreso = false;
+    for (const h of ranking) if (comprar(h)) progreso = true;
+    if (!progreso) break;
+  }
+  for (let pasada = 0; pasada < 6 && coste < 9; pasada++) {
+    let progreso = false;
+    for (const h of habs) if (comprar(h)) progreso = true;
+    if (!progreso) break;
+  }
+  return compradas;
+}
+
+function _scoreHabilidad(h, modo) {
+  const cat = _catAnima(h);
+  const tier = cat === "t1" ? 0 : (cat === "t2" ? 1 : 2);
+  const sim = h.sim || {};
+  switch (modo) {
+    case "ofensivo":
+      return tier * 100 + (h.dano ? 30 : 0) + (h.danoVerdadero != null ? 6 : 0)
+        + (sim.imbuir ? 2 : 0) + (_costeAnima(h) === 2 ? 1 : 0);
+    case "defensivo":
+      return tier * 100 + (sim.curacion ? 9 : 0) + (sim.inmunidadInicioTurno ? 8 : 0)
+        + (sim.recuperaAGPorRC ? 7 : 0) + (sim.escudo ? 6 : 0)
+        + (h.refuerzoEstadoPorRC ? 5 : 0);
+    case "control":
+      return tier * 100 + (sim.bonoEEPot ? 9 : 0) + (sim.anulaTurno ? 8 : 0)
+        + (sim.retratosImperfectos ? 7 : 0) + (sim.vuelo ? 3 : 0)
+        + (/paral|aturd|marca|fractura|control|domin|pose|enred|seda/i.test(h.id) ? 5 : 0);
+    case "reaccion":
+      return tier * 100 + (h.trigger ? 9 : 0) + (!h.activa && !h.pasiva ? 8 : 0)
+        + (h.instant ? 7 : 0) + (sim.recuperaAGPorRC ? 4 : 0)
+        + (_esRepetible(h) ? 3 : 0);
+    case "estrellas":
+      return tier * 100 + (_costeAnima(h) === 2 ? 9 : 0) + (_esRepetible(h) ? 2 : 0);
+    default:
+      return tier * 100 + (h.dano ? 2 : 0);
+  }
+}
+function _rankingHabs(habs, modo, t3Pref) {
+  const arr = habs.slice();
+  arr.sort((a, b) => {
+    if (modo === "t3op") {
+      const ta = _catAnima(a) === "t3" ? 0 : 1;
+      const tb = _catAnima(b) === "t3" ? 0 : 1;
+      if (ta !== tb) return ta - tb;
+      if (ta === 0) {
+        const ia = a.id === t3Pref ? -1 : 0;
+        const ib = b.id === t3Pref ? -1 : 0;
+        if (ia !== ib) return ia - ib;
+      }
+      return _scoreHabilidad(b, "ofensivo") - _scoreHabilidad(a, "ofensivo");
+    }
+    const sa = _scoreHabilidad(a, modo), sb = _scoreHabilidad(b, modo);
+    if (sb !== sa) return sb - sa;
+    return String(a.id).localeCompare(String(b.id));
+  });
+  return arr;
+}
+function _rngDesdeSeed(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function _hashStr(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+function _barajar(arr, rnd) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    const t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+function _generarAbilityOrders(claseId, claseObj, habs) {
+  const t3 = habs.filter(h => _catAnima(h) === "t3");
+  const modos = ["ofensivo", "defensivo", "control", "reaccion", "estrellas"];
+  const rankings = modos.map(m => _rankingHabs(habs, m));
+  if (t3.length > 0) rankings.push(_rankingHabs(habs, "t3op", t3[0].id));
+  if (t3.length > 1) rankings.push(_rankingHabs(habs, "t3op", t3[t3.length - 1].id));
+  const rnd = _rngDesdeSeed(_hashStr(claseId) ^ 0x9E3779B9);
+  for (let i = 0; i < 4; i++) rankings.push(_barajar(habs, rnd));
+  const out = [];
+  const vistos = new Set();
+  const aceptar = (orden) => {
+    if (!orden || !orden.length) return;
+    const key = orden.join(",");
+    if (vistos.has(key)) return;
+    // Verificación estricta: prefijos legales para TODAS las Ánimas 1..9.
+    for (let a = 1; a <= 9; a++) {
+      const pref = _prefijoLegal(habs, orden, a);
+      const v = validarBuildHabilidadesAnima(claseObj, pref, a);
+      if (!v.ok) return;
+    }
+    vistos.add(key);
+    out.push(orden);
+  };
+  for (const r of rankings) {
+    aceptar(_construirOrdenHabilidades(habs, r));
+    if (out.length >= 10) break;
+  }
+  let intentos = 0;
+  while (out.length < 8 && intentos < 64) {
+    intentos++;
+    aceptar(_construirOrdenHabilidades(habs, _barajar(habs, rnd)));
+  }
+  return out.slice(0, 10);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Wave 4 — Equipos libres 100% Carga-legales (Armas.md) por clase.
+//   FUE+ (destructor/arquitecto/tejedor) → Carga 13 a Ánima 1.
+//   Resto                                  → Carga 8 a Ánima 1.
+// `crearPJCarbon` puede auto-ajustar FUE dentro del presupuesto 27+anima hasta
+// maxAtr para legalizar el peso, así que todo candidato es legal Á1→Á9.
+// ─────────────────────────────────────────────────────────────────────────────
+const CLASES_FUE_PLUS = new Set(["destructor", "arquitecto", "tejedor"]);
+
+const _EQUIPOS_LIBRES_BASE = [
+  // Light / Mid Melee DPS
+  { id: "libre_curva_w6", armaduraPeso: 1, escudoPeso: 0, arma: { peso: 6, grados: [4, 3, 2], tipoArma: "curva", tipoDano: "cortante" } },
+  { id: "libre_curva_w3", armaduraPeso: 3, escudoPeso: 1, arma: { peso: 3, grados: [3, 2, 2], tipoArma: "curva", tipoDano: "cortante" } },
+  { id: "libre_precisa_w3", armaduraPeso: 3, escudoPeso: 0, arma: { peso: 3, grados: [1, 2, 4], tipoArma: "precisa_cac", tipoDano: "perforante" } },
+  { id: "libre_doble_w3", armaduraPeso: 1, escudoPeso: 3, arma: { peso: 3, grados: [3, 2, 2], tipoArma: "doble", tipoDano: "cortante" } },
+  { id: "libre_lastre_w6", armaduraPeso: 0, escudoPeso: 1, arma: { peso: 6, grados: [4, 4, 1], tipoArma: "lastre", tipoDano: "contundente" } },
+  { id: "libre_marcial_w6", armaduraPeso: 1, escudoPeso: 0, arma: { peso: 6, grados: [4, 3, 2], tipoArma: "marcial", tipoDano: "cortante" } },
+  { id: "libre_latigo_w6", armaduraPeso: 1, escudoPeso: 0, arma: { peso: 6, grados: [4, 3, 2], tipoArma: "latigo", tipoDano: "cortante" } },
+  { id: "libre_asta_w6", armaduraPeso: 1, escudoPeso: 0, arma: { peso: 6, grados: [4, 3, 2], tipoArma: "asta", tipoDano: "perforante" } },
+  // Shield / Tank / Anti-Area
+  { id: "libre_guardia_a3e3w1", armaduraPeso: 3, escudoPeso: 3, arma: { peso: 1, grados: [4, 1, 1], tipoArma: "guardia", tipoDano: "contundente" } },
+  { id: "libre_guardia_a1e6w1", armaduraPeso: 1, escudoPeso: 6, arma: { peso: 1, grados: [3, 2, 1], tipoArma: "guardia", tipoDano: "contundente" } },
+  { id: "libre_duelo_a6e1w1", armaduraPeso: 6, escudoPeso: 1, arma: { peso: 1, grados: [4, 1, 1], tipoArma: "duelo", tipoDano: "perforante" } },
+  { id: "libre_duelo_a3e3w1", armaduraPeso: 3, escudoPeso: 3, arma: { peso: 1, grados: [2, 3, 1], tipoArma: "duelo", tipoDano: "perforante" } },
+  // Ranged / Sniper / AoE
+  { id: "libre_repeticion_w3", armaduraPeso: 3, escudoPeso: 0, arma: { peso: 3, grados: [4, 2, 1], tipoArma: "repeticion", tipoDano: "perforante" } },
+  { id: "libre_precision_w6", armaduraPeso: 1, escudoPeso: 1, arma: { peso: 6, grados: [2, 1, 6], tipoArma: "precision_rango", tipoDano: "perforante" } },
+  { id: "libre_dispersion_w6", armaduraPeso: 1, escudoPeso: 0, arma: { peso: 6, grados: [4, 3, 2], tipoArma: "dispersion", tipoDano: "contundente" } },
+  { id: "libre_detonacion_w3", armaduraPeso: 3, escudoPeso: 1, arma: { peso: 3, grados: [3, 2, 2], tipoArma: "detonacion", tipoDano: "contundente" } },
+  { id: "libre_alcance_w6", armaduraPeso: 1, escudoPeso: 1, arma: { peso: 6, grados: [4, 3, 2], tipoArma: "alcance_manual", tipoDano: "perforante" } },
+];
+
+const _EQUIPOS_LIBRES_HEAVY = [
+  { id: "libre_heavy_curva_w9", armaduraPeso: 3, escudoPeso: 0, arma: { peso: 9, grados: [5, 5, 2], tipoArma: "curva", tipoDano: "cortante" } },
+  { id: "libre_heavy_lastre_w9", armaduraPeso: 1, escudoPeso: 3, arma: { peso: 9, grados: [6, 5, 1], tipoArma: "lastre", tipoDano: "contundente" } },
+  { id: "libre_heavy_dispersion_w9", armaduraPeso: 3, escudoPeso: 1, arma: { peso: 9, grados: [5, 5, 2], tipoArma: "dispersion", tipoDano: "contundente" } },
+  { id: "libre_heavy_guardia_a3e9", armaduraPeso: 3, escudoPeso: 9, arma: { peso: 1, grados: [4, 1, 1], tipoArma: "guardia", tipoDano: "contundente" } },
+  { id: "libre_heavy_guardia_a6e6", armaduraPeso: 6, escudoPeso: 6, arma: { peso: 1, grados: [4, 1, 1], tipoArma: "guardia", tipoDano: "contundente" } },
+  { id: "libre_heavy_curva_w6", armaduraPeso: 6, escudoPeso: 0, arma: { peso: 6, grados: [4, 3, 2], tipoArma: "curva", tipoDano: "cortante" } },
+  { id: "libre_heavy_doble_w6", armaduraPeso: 3, escudoPeso: 3, arma: { peso: 6, grados: [3, 3, 3], tipoArma: "doble", tipoDano: "cortante" } },
+  { id: "libre_heavy_detonacion_w9", armaduraPeso: 1, escudoPeso: 3, arma: { peso: 9, grados: [5, 4, 3], tipoArma: "detonacion", tipoDano: "contundente" } },
+];
+
+const _FUE_BASE_IDS = new Set([
+  "libre_curva_w6", "libre_precisa_w3", "libre_doble_w3",
+  "libre_guardia_a3e3w1", "libre_guardia_a1e6w1", "libre_duelo_a6e1w1",
+  "libre_repeticion_w3", "libre_precision_w6", "libre_dispersion_w6",
+  "libre_detonacion_w3",
+]);
+
+function _validarEquipoLibre(eq, cargaBudget) {
+  if (!eq || !eq.arma || !Array.isArray(eq.arma.grados)) return false;
+  const armadura = Number(eq.armaduraPeso) || 0;
+  const escudo = Number(eq.escudoPeso) || 0;
+  const peso = Number(eq.arma.peso) || 0;
+  if (armadura + escudo + peso > cargaBudget) return false;
+  const esperado = (typeof GRADOS_ARMA_PESO_CARBON !== "undefined")
+    ? GRADOS_ARMA_PESO_CARBON[peso]
+    : null;
+  let suma = 0;
+  for (const g of eq.arma.grados) {
+    if (!Number.isInteger(g) || g < 1 || g > 6) return false;
+    suma += g;
+  }
+  if (esperado == null || suma !== esperado) return false;
+  try {
+    construirArmaLibreCarbon(eq.arma);
+  } catch (e) {
+    return false;
+  }
+  if (typeof pesoTotalEquipoLibre === "function" && pesoTotalEquipoLibre(eq) > cargaBudget) return false;
+  return true;
+}
+
+function _generarEquiposLibres(claseId) {
+  const cargaBudget = CLASES_FUE_PLUS.has(claseId) ? 13 : 8;
+  const base = CLASES_FUE_PLUS.has(claseId)
+    ? _EQUIPOS_LIBRES_BASE.filter(eq => _FUE_BASE_IDS.has(eq.id))
+    : _EQUIPOS_LIBRES_BASE.slice();
+  const pool = CLASES_FUE_PLUS.has(claseId) ? base.concat(_EQUIPOS_LIBRES_HEAVY) : base;
+  const out = [];
+  const vistos = new Set();
+  for (const eq of pool) {
+    if (vistos.has(eq.id)) continue;
+    if (!_validarEquipoLibre(eq, cargaBudget)) continue;
+    vistos.add(eq.id);
+    out.push(JSON.parse(JSON.stringify(eq)));
+  }
+  return out.slice(0, 18);
+}
+
 function handleCommand(msg) {
   const reglasBase = reglasCarbon();
   if (msg.cmd === "info") {
@@ -429,6 +848,37 @@ function handleCommand(msg) {
       obs_dim: PILOTO.OBS_DIM,
       n_act: cat.nAct,
       actions: cat.actions,
+    };
+  }
+
+  if (msg.cmd === "class_candidates") {
+    const claseId = msg.clase;
+    const claseObj = _claseObj(claseId);
+    if (!claseObj) return { ok: false, error: "clase desconocida: " + claseId };
+    const cat = PILOTO.obtenerCatalogoClase(claseId, {
+      crearPJCarbon, habilidadesConocidas,
+    }, reglasBase);
+    const kits = (typeof KITS_EQUIPO_CARBON !== "undefined" ? KITS_EQUIPO_CARBON : [])
+      .map(k => k.id);
+    // Wave 4: equipos libres Carga-legales (dimensión 0 del co-training).
+    const equipos = _generarEquiposLibres(claseId);
+    const pts = (typeof CLASES_PTS_ANIMA_CARBON !== "undefined" && CLASES_PTS_ANIMA_CARBON[claseId])
+      || { ps: 3, ag: 3, rs: 3, rc: 3 };
+    const habs = _habsComprables(claseObj);
+    const statSpreads = _generarStatSpreads(claseId);
+    const abilityOrders = _generarAbilityOrders(claseId, claseObj, habs);
+    return {
+      ok: true,
+      clase: claseId,
+      obs_dim: PILOTO.OBS_DIM,
+      n_act: cat.nAct,
+      actions: cat.actions,
+      ptsIniciales: pts,
+      kits,
+      equipos,
+      arquetipos: ["Vanguardia", "Duelista", "Estratega"],
+      statSpreads,
+      abilityOrders,
     };
   }
 

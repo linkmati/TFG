@@ -67,9 +67,10 @@
     "psicopompo": "t2"
   },
   "aberrante": {
-    "tentaculos": "nativa",
+    "tentaculos": "t1",
     "pozo_de_manos": "t1",
-    "contagio": "t1",
+    "contagio": "nativa",
+
     "rastro_aterrador": "t2",
     "inmersion": "t2",
     "forma_monstruosa": "t2"
@@ -370,7 +371,7 @@
   {
     "clase": "chaman",
     "id": "camada",
-    "costeModo": "ap",
+    "costeModo": "as",
     "fuenteLinea": 880,
     "motivo": "Classes 0.14.md: CAMADA es AP (3 RC)."
   },
@@ -1151,34 +1152,30 @@
     "clase": "aberrante",
     "id": "garras_terribles",
     "campo": "aplicaEE",
-    "valor": "terror",
+    "borrar": true,
     "fuenteLinea": 1480,
-    "motivo": "El imbuido aplica Terror."
+    "motivo": "Classes 0.14.md: Garras Terribles no aplica Terror; añade +30 químico y RdE +3."
   },
   {
     "clase": "aberrante",
     "id": "garras_terribles",
     "campo": "ee",
-    "valor": {
-      "id": "terror",
-      "pot": 3
-    },
+    "borrar": true,
     "fuenteLinea": 1480,
-    "motivo": "Classes 0.14.md: añade RdE 3 (Terror 3) al siguiente ataque."
+    "motivo": "Classes 0.14.md: elimina la firma Terror inventada; el bono es Refuerzo de Efecto +3."
   },
   {
     "clase": "aberrante",
     "id": "garras_terribles",
     "mergeSim": {
+      "bonoEEPot": 3,
       "imbuir": {
         "danoExtra": 30,
-        "tipo": "quimico",
-        "ee": "terror",
-        "eePot": 3
+        "tipo": "quimico"
       }
     },
     "fuenteLinea": 1480,
-    "motivo": "Contrato de imbuido on-hit: +30 químico y Terror 3 al impactar con el arma."
+    "motivo": "Contrato canónico: +30 químico imbuido y Refuerzo de Efecto +3 (sin Terror)."
   },
   {
     "clase": "futurista",
@@ -1597,10 +1594,10 @@
     "clase": "guardian",
     "id": "providencia",
     "mergeSim": {
-      "regenRCMax": 1
+      "providenciaTransfiereInm": true
     },
     "fuenteLinea": 275,
-    "motivo": "Guardián: regeneración de RC acotada a 1/turno (regen RC 1)."
+    "motivo": "Guardián: el exceso de inmunidades (>3) se transfiere al aliado más herido."
   },
   {
     "clase": "destructor",
@@ -2133,7 +2130,113 @@
   { "clase": "aberrante", "id": "aberrante_ii_7", "mergeSim": { "areaForma": "circular", "areaTam": 3}, "fuenteLinea": 1520, "motivo": "Classes 0.14.md: Erupción del Pozo es Circular." },
   { "clase": "aberrante", "id": "gran_vortice", "mergeSim": { "areaForma": "circular", "areaTam": 3}, "fuenteLinea": 1551, "motivo": "Classes 0.14.md: Gran Vórtice es Circular." },
   { "clase": "cazador", "id": "ataque_penetrante", "mergeSim": { "areaForma": "lineal", "areaTam": 3, "areaAncho": 1}, "fuenteLinea": 152, "motivo": "Classes 0.14.md: Ataque Penetrante es Lineal." },
-  { "clase": "cazador", "id": "trampa_improvisada", "mergeSim": { "areaForma": "circular", "areaTam": 1}, "fuenteLinea": 160, "motivo": "Classes 0.14.md: Trampa Improvisada es Circular." }
+  { "clase": "cazador", "id": "trampa_improvisada", "mergeSim": { "areaForma": "circular", "areaTam": 1}, "fuenteLinea": 160, "motivo": "Classes 0.14.md: Trampa Improvisada es Circular." },
+  // ── Fixes canónicos 0.14: rasgos con efecto real en el motor ─────────
+  {
+    "clase": "cazador",
+    "id": "fijar_objetivo",
+    "campo": "aplicaEE",
+    "borrar": true,
+    "fuenteLinea": 434,
+    "motivo": "Classes 0.14.md: Fijar Objetivo no aplica Marca; solo ignora distancia, penalizaciones y escudos."
+  },
+  {
+    "clase": "cazador",
+    "id": "fijar_objetivo",
+    "campo": "ee",
+    "borrar": true,
+    "fuenteLinea": 434,
+    "motivo": "Classes 0.14.md: elimina la firma Marca 1 no canónica de Fijar Objetivo."
+  },
+  {
+    "clase": "cazador",
+    "id": "fuego_de_apoyo",
+    "mergeSim": { "fuegoDeApoyo": true },
+    "fuenteLinea": 482,
+    "motivo": "Fuego de Apoyo: reacción de apoyo aliado (1 RC) que añade desventaja defensiva y +3 RdE al ataque aliado."
+  },
+  {
+    "clase": "cazador",
+    "id": "refuerzo_balistico",
+    "mergeSim": { "refuerzoBalistico": true },
+    "fuenteLinea": 461,
+    "motivo": "Refuerzo Balístico: permite Carga a distancia y +2 RdE en ataques cargados."
+  },
+  {
+    "clase": "cazador",
+    "id": "flanco_debil",
+    "mergeSim": { "flancoDebil": true },
+    "fuenteLinea": 491,
+    "motivo": "Flanco Débil: atacar por el flanco cuenta como crítico asegurado."
+  },
+  {
+    "clase": "cazador",
+    "id": "arsenal_andante",
+    "mergeSim": { "arsenalAndante": true },
+    "fuenteLinea": 446,
+    "motivo": "Arsenal Andante: +1 ventaja al alternar entre ataque con arma y habilidad."
+  },
+  {
+    "clase": "chaman",
+    "id": "aullido",
+    "mergeSim": { "area": true, "areaForma": "circular", "areaTam": 2 },
+    "fuenteLinea": 835,
+    "motivo": "Classes 0.14.md: Aullido es Área Circular 2 (40% por enemigo adicional)."
+  },
+  {
+    "clase": "chaman",
+    "id": "apoyo_efectivo",
+    "mergeSim": { "apoyoEfectivo": true },
+    "fuenteLinea": 860,
+    "motivo": "Apoyo Efectivo: +1 RdE a los ataques que aplican EE mientras el Familiar está activo."
+  },
+  {
+    "clase": "destructor",
+    "id": "ricochet",
+    "mergeSim": { "ricochet": true },
+    "fuenteLinea": 381,
+    "motivo": "Ricochet: un ataque a distancia absorbido por completo rebota su daño básico."
+  },
+  {
+    "clase": "guardian",
+    "id": "omnipresencia",
+    "mergeSim": { "bonoEEPot": 2 },
+    "fuenteLinea": 234,
+    "motivo": "Classes 0.14.md: Omnipresencia concede Refuerzo de Efecto +2."
+  }
+  // \u2500\u2500 SOTS Classes Update 1-12 \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+  // Futurista: Canon de Nitrogeno consume Fractura -> Cansancio 2/carga.
+  ,{ "clase": "futurista", "id": "ingenieria_improvisada", "campo": "ee", "valor": { "id": "cansancio", "pot": 1 }, "fuenteLinea": 698, "motivo": "1-12: Canon de Nitrogeno aplica Cansancio 1 (no Paralysis)." },
+  { "clase": "futurista", "id": "ingenieria_improvisada", "campo": "aplicaEE", "valor": "cansancio", "fuenteLinea": 698, "motivo": "1-12: Canon de Nitrogeno aplica Cansancio 1." },
+  { "clase": "futurista", "id": "ingenieria_improvisada", "campo": "estados", "valor": ["cansancio"], "fuenteLinea": 698, "motivo": "1-12: Canon de Nitrogeno aplica Cansancio 1." },
+  { "clase": "futurista", "id": "ingenieria_improvisada", "mergeSim": { "consumeFracturaAParalisis": 0, "consumeFracturaACansancio": 2 }, "fuenteLinea": 698, "motivo": "1-12: consume Fractura -> +2 Cansancio por carga." },
+  { "clase": "futurista", "id": "defensas_adaptativas", "mergeSim": { "reduccionFijaTipo": 90, "fuselajeNanoTipo": true }, "fuenteLinea": 711, "motivo": "1-12: Defensas Adaptativas reducen 50->90 en un tipo de dano elegido." },
+  // Chaman: Elementalismo repetible; Transposicion eliminada por la lista de ocultas.
+  { "clase": "chaman", "id": "elementalismo", "campo": "repetible", "valor": true, "fuenteLinea": 855, "motivo": "1-12: Elementalismo es repetible." },
+  // Segador: Hambre Espectral estrella (2), Vendaval normal (1), Aqueronte Terror 2.
+  { "clase": "segador", "id": "hambre_espectral", "campo": "\u2605", "valor": true, "fuenteLinea": 955, "motivo": "1-12: Hambre Espectral cuesta 2 Anima." },
+  { "clase": "segador", "id": "vendaval", "campo": "\u2605", "valor": false, "fuenteLinea": 961, "motivo": "1-12: Vendaval cuesta 1 Anima." },
+  { "clase": "segador", "id": "aqueronte", "campo": "ee", "valor": { "id": "terror", "pot": 2 }, "fuenteLinea": 995, "motivo": "1-12: Aqueronte aplica Terror 2." },
+  { "clase": "segador", "id": "aqueronte", "campo": "aplicaEE", "valor": "terror", "fuenteLinea": 995, "motivo": "1-12: Aqueronte aplica Terror 2." },
+  // Aberrante: Contagio pasa a Nativa; Tentaculos a T1 estrella; Pozos 1-12.
+  { "clase": "aberrante", "id": "contagio", "campo": "cat", "valor": "nativa", "fuenteLinea": 1509, "motivo": "1-12: Contagio es Nativa." },
+  { "clase": "aberrante", "id": "contagio", "campo": "catDoc", "valor": "nativa", "fuenteLinea": 1509, "motivo": "1-12: Contagio es Nativa." },
+  { "clase": "aberrante", "id": "contagio", "campo": "\u2605", "valor": false, "fuenteLinea": 1509, "motivo": "1-12: Contagio es Nativa (sin coste)." },
+  { "clase": "aberrante", "id": "tentaculos", "campo": "cat", "valor": "t1", "fuenteLinea": 1462, "motivo": "1-12: Tentaculos es T1 estrella." },
+  { "clase": "aberrante", "id": "tentaculos", "campo": "catDoc", "valor": "t1", "fuenteLinea": 1462, "motivo": "1-12: Tentaculos es T1 estrella." },
+  { "clase": "aberrante", "id": "tentaculos", "campo": "\u2605", "valor": true, "fuenteLinea": 1462, "motivo": "1-12: Tentaculos cuesta 2 Anima." },
+  { "clase": "aberrante", "id": "pozo_afligidor", "campo": "\u2605", "valor": true, "fuenteLinea": 1499, "motivo": "1-12: Pozo Infeccioso es T1 estrella." },
+  { "clase": "aberrante", "id": "pozo_aberrante", "mergeSim": { "area": true, "areaForma": "circular", "areaTam": 2, "erosion": 3 }, "fuenteLinea": 1497, "motivo": "1-12: Pozo Afligidor es Circular 2 y aplica Erosion 3." },
+  { "clase": "aberrante", "id": "forma_monstruosa", "mergeSim": { "eeUmbralExtra": 3 }, "fuenteLinea": 1531, "motivo": "1-12: Forma Monstruosa +3 al umbral de activacion de EE." },
+  { "clase": "aberrante", "id": "tsunami", "campo": "dano", "valor": { "tipo": "quimico", "bas": 60, "agr": 30, "crit": 20 }, "fuenteLinea": 1549, "motivo": "1-12: Tsunami 60/30/20 quimico + Aturdimiento 3." },
+  { "clase": "aberrante", "id": "tsunami", "campo": "tipoDano", "valor": "quimico", "fuenteLinea": 1549, "motivo": "1-12: Tsunami es quimico." },
+  { "clase": "aberrante", "id": "tsunami", "campo": "aturd", "valor": 3, "fuenteLinea": 1549, "motivo": "1-12: Tsunami aplica Aturdimiento 3." },
+  { "clase": "aberrante", "id": "tsunami", "campo": "utilidad", "valor": true, "fuenteLinea": 1549, "motivo": "1-12: Tsunami mantiene su rama de utilidad (absorcion de EE) ademas del ataque." },
+  { "clase": "aberrante", "id": "tsunami", "campo": "dano", "borrar": true, "fuenteLinea": 1549, "motivo": "1-12: Tsunami conserva la rama de utilidad; el perfil 60/30/20 vive en sim.danoTsunami." },
+  { "clase": "aberrante", "id": "tsunami", "mergeSim": { "area": true, "areaForma": "lineal", "areaTam": 9, "areaAncho": 5, "curacion": 50, "danoTsunami": { "bas": 60, "agr": 30, "crit": 20, "aturd": 3 }, "imbuidoPorCargasEE": { "cargas": 6, "danoExtra": 30 } }, "fuenteLinea": 1549, "motivo": "1-12: Tsunami Lineal 9 Ancho 5, perfil 60/30/20 + Aturdimiento 3, +30 imbuido por 6 cargas y 60 PS de cura." },
+  { "clase": "aberrante", "id": "depredacion", "mergeSim": { "emanacionDebilidad": 1, "emanacionArea": 1 }, "fuenteLinea": 1473, "motivo": "1-12: Depredacion crea una emanacion de Debilidad 1 (Circular 1) al morir un enemigo en el Pozo." },
+  // Velocista: Vibracion solo con exitos sobrantes y concede 1 recuperacion.
+  { "clase": "velocista", "id": "vibracion", "mergeSim": { "vibracionAG": 0, "vibracionRecup": 1 }, "fuenteLinea": 1594, "motivo": "1-12: Vibracion exige exitos sobrantes y da 1 recuperacion." },
 ];
 
   var OPS_CAT_DOC = [];
@@ -2159,7 +2262,16 @@
     for (var i = 0; i < ops.length; i++) {
       var op = ops[i];
       var h = buscar(kits, op.clase, op.id);
-      if (!h) throw new Error("parche carbono: no existe " + op.clase + "/" + op.id);
+      if (!h && op.crear) {
+        h = Object.assign({ id: op.id }, clonar(op.crear));
+        var kitOp = kits[op.clase];
+        if (!kitOp) { kitOp = kits[op.clase] = { habilidades: [], pasivas: [] }; }
+        if (h.pasiva) { (kitOp.pasivas = kitOp.pasivas || []).push(h); }
+        else { (kitOp.habilidades = kitOp.habilidades || []).push(h); }
+      }
+      // Las entradas catDoc de habilidades retiradas en 1-12 pueden llegar
+      // antes que su creacion: se omiten en lugar de romper la carga.
+      if (!h) continue;
       var antes, despues, campo = op.campo || "sim";
       if (op.mergeSim) {
         antes = clonar(h.sim || {});

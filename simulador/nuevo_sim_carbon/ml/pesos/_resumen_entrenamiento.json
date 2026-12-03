@@ -1,1171 +1,2639 @@
 [
   {
     "clase": "cazador",
-    "heur_wr": 0.44704433497536944,
-    "ml_wr": 0.5270935960591133,
-    "prev_wr": 0.5529556650246306,
-    "kept_prev": true,
-    "delta_pp": 8.004926108374388,
-    "best_iter": 100,
-    "kb": 85.6865234375,
-    "sec": 445.4726173877716,
+    "heur_wr": 0.4249,
+    "ml_wr": 0.4754,
+    "prev_wr": 0.4557,
+    "kept_prev": false,
+    "delta_pp": 5.05,
+    "best_iter": 250,
+    "kb": 94.19,
     "top_actions": [
       [
-        "ATK_NORMAL",
-        0.3746
-      ],
-      [
         "PASS",
-        0.3112
+        0.4795
       ],
       [
-        "BUY_AA_AS",
-        0.1301
+        "ATK_NORMAL",
+        0.2239
       ],
       [
         "DEF_ESQ",
-        0.1016
+        0.1365
       ],
       [
         "fijar_objetivo",
-        0.0638
+        0.0681
       ],
       [
-        "infierno_balistico",
-        0.0097
+        "BUY_AA_AS",
+        0.0565
+      ],
+      [
+        "DEF_BLOQ",
+        0.0094
       ]
     ],
     "per_bucket": {
       "A1_3v3": {
-        "heur": 0.9722,
-        "ml": 1.0
+        "heur": 0.3056,
+        "ml": 0.6667
       },
       "A1_4v4": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.1944,
+        "ml": 0.1111
       },
       "A1_5v5": {
+        "heur": 0.3611,
+        "ml": 0.5556
+      },
+      "A1_4v6": {
+        "heur": 0.0,
+        "ml": 0.2188
+      },
+      "A5_3v3": {
+        "heur": 0.4688,
+        "ml": 0.4375
+      },
+      "A5_3v6": {
+        "heur": 0.1875,
+        "ml": 0.0
+      },
+      "A5_3v2": {
         "heur": 1.0,
         "ml": 1.0
       },
-      "A1_4v6": {
-        "heur": 0.4375,
-        "ml": 0.8125
-      },
-      "A5_3v3": {
-        "heur": 0.875,
-        "ml": 0.9062
-      },
-      "A5_3v6": {
-        "heur": 0.4375,
-        "ml": 0.75
-      },
-      "A5_3v2": {
-        "heur": 0.8438,
-        "ml": 0.7812
-      },
       "A5_4v4": {
-        "heur": 0.2708,
-        "ml": 0.375
+        "heur": 0.375,
+        "ml": 0.3958
       },
       "A5_4v6": {
-        "heur": 0.375,
-        "ml": 0.4062
+        "heur": 0.0938,
+        "ml": 0.25
       },
       "A5_4v8": {
-        "heur": 0.0938,
-        "ml": 0.375
+        "heur": 0.0625,
+        "ml": 0.0312
       },
       "A5_4v2": {
-        "heur": 0.75,
-        "ml": 0.75
-      },
-      "A5_5v5": {
-        "heur": 0.9062,
+        "heur": 0.9375,
         "ml": 0.9375
       },
+      "A5_5v5": {
+        "heur": 0.5938,
+        "ml": 0.6562
+      },
       "A5_5v8": {
-        "heur": 0.375,
-        "ml": 0.5
+        "heur": 0.3438,
+        "ml": 0.5625
       },
       "A5_5v3": {
-        "heur": 0.9375,
-        "ml": 0.9688
+        "heur": 0.9688,
+        "ml": 0.9062
       },
       "A5_4v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0
+        "heur": 0.75,
+        "ml": 0.5
       },
       "A9_3v3": {
-        "heur": 0.25,
-        "ml": 0.3438
+        "heur": 0.3438,
+        "ml": 0.2188
       },
       "A9_4v4": {
-        "heur": 0.0208,
-        "ml": 0.0208
+        "heur": 0.2708,
+        "ml": 0.25
       },
       "A9_4v6": {
-        "heur": 0.0,
-        "ml": 0.0
+        "heur": 0.3125,
+        "ml": 0.3438
       },
       "A9_4v8": {
-        "heur": 0.0938,
-        "ml": 0.1562
+        "heur": 0.0625,
+        "ml": 0.125
       },
       "A9_4v2": {
-        "heur": 0.0,
-        "ml": 0.0
+        "heur": 0.5625,
+        "ml": 0.625
       },
       "A9_5v5": {
+        "heur": 0.3438,
+        "ml": 0.6875
+      },
+      "A9_5v8": {
+        "heur": 0.5312,
+        "ml": 0.5
+      },
+      "A9_5v3": {
         "heur": 0.5938,
         "ml": 0.8438
       },
-      "A9_5v8": {
-        "heur": 0.4062,
-        "ml": 0.6875
-      },
-      "A9_5v3": {
-        "heur": 0.1875,
-        "ml": 0.1875
-      },
       "A9_5v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0
+        "heur": 0.6875,
+        "ml": 0.75
       }
+    },
+    "cotrain": {
+      "score": 0.5792,
+      "kitEquipo": "libre_curva_w6",
+      "equipoLibre": {
+        "id": "libre_curva_w6",
+        "armaduraPeso": 1,
+        "escudoPeso": 0,
+        "arma": {
+          "peso": 6,
+          "grados": [
+            4,
+            3,
+            2
+          ],
+          "tipoArma": "curva",
+          "tipoDano": "cortante"
+        }
+      },
+      "arquetipo": "Duelista",
+      "animaInv": {
+        "ps": 5,
+        "ag": 1,
+        "rs": 1,
+        "rc": 2
+      },
+      "statOrder": [
+        "rc",
+        "ps",
+        "ag",
+        "rs",
+        "rc",
+        "ps",
+        "ps",
+        "ps",
+        "ps"
+      ],
+      "abilityOrder": [
+        "marca_del_cazador",
+        "refuerzo_balistico",
+        "fuego_de_apoyo",
+        "maestro_de_dagas",
+        "refuerzo_de_tirador",
+        "ojo_de_rapaz",
+        "arsenal_andante"
+      ],
+      "halving_s1_n": 16,
+      "halving_s2_n": 6
     }
   },
   {
     "clase": "destructor",
-    "heur_wr": 0.5036945812807881,
-    "ml_wr": 0.5972906403940886,
-    "prev_wr": 0.5985221674876847,
-    "kept_prev": true,
-    "delta_pp": 9.35960591133005,
-    "best_iter": 230,
-    "kb": 86.2099609375,
-    "sec": 445.11141538619995,
+    "heur_wr": 0.4064,
+    "ml_wr": 0.4988,
+    "prev_wr": 0.4926,
+    "kept_prev": false,
+    "delta_pp": 9.24,
+    "best_iter": 140,
+    "kb": 94.74,
     "top_actions": [
       [
         "PASS",
-        0.3705
+        0.539
       ],
       [
         "ATK_NORMAL",
-        0.3164
+        0.1696
       ],
       [
-        "BUY_AA_AS",
-        0.093
-      ],
-      [
-        "DEF_ESQ",
-        0.0622
-      ],
-      [
-        "calcificacion",
-        0.0605
+        "DEF_BLOQ",
+        0.083
       ],
       [
         "golpe_devastador",
-        0.0484
+        0.0605
+      ],
+      [
+        "arremetida_imparable",
+        0.0347
+      ],
+      [
+        "DEF_ESQ",
+        0.0316
       ]
     ],
     "per_bucket": {
       "A1_3v3": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.3889,
+        "ml": 0.8333
       },
       "A1_4v4": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.0556,
+        "ml": 0.1944
       },
       "A1_5v5": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.5556,
+        "ml": 0.5833
       },
       "A1_4v6": {
-        "heur": 0.5938,
-        "ml": 0.8438
+        "heur": 0.0625,
+        "ml": 0.2188
       },
       "A5_3v3": {
+        "heur": 0.25,
+        "ml": 0.5312
+      },
+      "A5_3v6": {
+        "heur": 0.0,
+        "ml": 0.0312
+      },
+      "A5_3v2": {
+        "heur": 0.875,
+        "ml": 0.9375
+      },
+      "A5_4v4": {
+        "heur": 0.5208,
+        "ml": 0.5625
+      },
+      "A5_4v6": {
+        "heur": 0.125,
+        "ml": 0.2188
+      },
+      "A5_4v8": {
+        "heur": 0.125,
+        "ml": 0.125
+      },
+      "A5_4v2": {
+        "heur": 0.8125,
+        "ml": 0.9375
+      },
+      "A5_5v5": {
+        "heur": 0.3438,
+        "ml": 0.5625
+      },
+      "A5_5v8": {
+        "heur": 0.4375,
+        "ml": 0.4375
+      },
+      "A5_5v3": {
         "heur": 0.9375,
         "ml": 1.0
       },
-      "A5_3v6": {
-        "heur": 0.6562,
-        "ml": 0.9062
-      },
-      "A5_3v2": {
-        "heur": 0.9062,
-        "ml": 0.9688
-      },
-      "A5_4v4": {
-        "heur": 0.3958,
-        "ml": 0.5
-      },
-      "A5_4v6": {
-        "heur": 0.3125,
-        "ml": 0.5
-      },
-      "A5_4v8": {
-        "heur": 0.0938,
-        "ml": 0.375
-      },
-      "A5_4v2": {
-        "heur": 0.5625,
-        "ml": 0.8125
-      },
-      "A5_5v5": {
-        "heur": 1.0,
-        "ml": 0.9688
-      },
-      "A5_5v8": {
-        "heur": 0.4062,
-        "ml": 0.5938
-      },
-      "A5_5v3": {
-        "heur": 0.9688,
-        "ml": 1.0
-      },
       "A5_4v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0
+        "heur": 0.8125,
+        "ml": 0.5625
       },
       "A9_3v3": {
-        "heur": 0.5,
-        "ml": 0.6562
+        "heur": 0.375,
+        "ml": 0.4062
       },
       "A9_4v4": {
-        "heur": 0.0208,
-        "ml": 0.0625
+        "heur": 0.0833,
+        "ml": 0.25
       },
       "A9_4v6": {
-        "heur": 0.0,
-        "ml": 0.125
+        "heur": 0.2812,
+        "ml": 0.4062
       },
       "A9_4v8": {
-        "heur": 0.2188,
-        "ml": 0.2812
+        "heur": 0.0938,
+        "ml": 0.125
       },
       "A9_4v2": {
-        "heur": 0.1562,
-        "ml": 0.1875
+        "heur": 0.4375,
+        "ml": 0.5
       },
       "A9_5v5": {
-        "heur": 0.625,
-        "ml": 0.75
+        "heur": 0.375,
+        "ml": 0.5312
       },
       "A9_5v8": {
-        "heur": 0.6562,
-        "ml": 0.75
+        "heur": 0.4375,
+        "ml": 0.4062
       },
       "A9_5v3": {
-        "heur": 0.1875,
-        "ml": 0.2188
+        "heur": 0.75,
+        "ml": 0.875
       },
       "A9_5v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0
+        "heur": 0.75,
+        "ml": 0.8125
       }
+    },
+    "cotrain": {
+      "score": 0.7167,
+      "kitEquipo": "libre_heavy_curva_w9",
+      "equipoLibre": {
+        "id": "libre_heavy_curva_w9",
+        "armaduraPeso": 3,
+        "escudoPeso": 0,
+        "arma": {
+          "peso": 9,
+          "grados": [
+            5,
+            5,
+            2
+          ],
+          "tipoArma": "curva",
+          "tipoDano": "cortante"
+        }
+      },
+      "arquetipo": "Vanguardia",
+      "animaInv": {
+        "ps": 7,
+        "ag": 1,
+        "rs": 1,
+        "rc": 0
+      },
+      "statOrder": [
+        "ps",
+        "ag",
+        "rs",
+        "ps",
+        "ps",
+        "ps",
+        "ps",
+        "ps",
+        "ps"
+      ],
+      "abilityOrder": [
+        "imparable",
+        "golpe_devastador",
+        "rabia_descontrolada",
+        "arremetida_imparable",
+        "pisoton_sismico",
+        "golpe_brutal",
+        "artesano_de_la_destruccion"
+      ],
+      "halving_s1_n": 16,
+      "halving_s2_n": 6
     }
   },
   {
     "clase": "guardian",
-    "heur_wr": 0.5024630541871922,
-    "ml_wr": 0.6305418719211823,
-    "prev_wr": 0.6305418719211823,
-    "kept_prev": true,
-    "delta_pp": 12.80788177339901,
-    "best_iter": 200,
-    "kb": 88.84375,
-    "sec": 526.3113927841187,
+    "heur_wr": 0.42,
+    "ml_wr": 0.5,
+    "prev_wr": 0.4397,
+    "kept_prev": false,
+    "delta_pp": 8.0,
+    "best_iter": 100,
+    "kb": 97.36,
     "top_actions": [
       [
         "PASS",
-        0.7544
+        0.6437
+      ],
+      [
+        "ATK_NORMAL",
+        0.0697
+      ],
+      [
+        "bendicion",
+        0.0601
       ],
       [
         "DEF_ESQ",
-        0.0781
+        0.0556
       ],
       [
-        "justicia_desde_el_cielo",
-        0.04
+        "BUY_AA_AS",
+        0.0458
       ],
       [
-        "alas_doradas",
-        0.0352
-      ],
-      [
-        "via_crucis",
-        0.03
-      ],
-      [
-        "esquirla_luminosa",
-        0.0176
+        "golpe_del_juicio",
+        0.0269
       ]
     ],
     "per_bucket": {
       "A1_3v3": {
-        "heur": 0.9722,
-        "ml": 1.0
+        "heur": 0.6111,
+        "ml": 0.6944
       },
       "A1_4v4": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.1389,
+        "ml": 0.3611
       },
       "A1_5v5": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.5556,
+        "ml": 0.6389
       },
       "A1_4v6": {
-        "heur": 0.5312,
-        "ml": 0.8125
+        "heur": 0.0312,
+        "ml": 0.0625
       },
       "A5_3v3": {
+        "heur": 0.1562,
+        "ml": 0.375
+      },
+      "A5_3v6": {
+        "heur": 0.0625,
+        "ml": 0.0
+      },
+      "A5_3v2": {
         "heur": 0.9062,
         "ml": 0.9062
       },
-      "A5_3v6": {
-        "heur": 0.5938,
-        "ml": 0.875
-      },
-      "A5_3v2": {
-        "heur": 0.8125,
-        "ml": 0.9062
-      },
       "A5_4v4": {
-        "heur": 0.3125,
-        "ml": 0.5833
+        "heur": 0.4167,
+        "ml": 0.5208
       },
       "A5_4v6": {
-        "heur": 0.4062,
-        "ml": 0.4375
+        "heur": 0.125,
+        "ml": 0.2188
       },
       "A5_4v8": {
-        "heur": 0.1562,
-        "ml": 0.3438
+        "heur": 0.0625,
+        "ml": 0.1875
       },
       "A5_4v2": {
-        "heur": 0.6875,
-        "ml": 0.9375
+        "heur": 0.9062,
+        "ml": 1.0
       },
       "A5_5v5": {
-        "heur": 0.8125,
-        "ml": 0.9062
+        "heur": 0.5312,
+        "ml": 0.6562
       },
       "A5_5v8": {
-        "heur": 0.3125,
-        "ml": 0.5625
+        "heur": 0.4688,
+        "ml": 0.4375
       },
       "A5_5v3": {
-        "heur": 0.9688,
+        "heur": 0.8438,
         "ml": 0.9375
       },
       "A5_4v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0
+        "heur": 0.5,
+        "ml": 0.6875
       },
       "A9_3v3": {
         "heur": 0.375,
-        "ml": 0.625
-      },
-      "A9_4v4": {
-        "heur": 0.0833,
-        "ml": 0.1042
-      },
-      "A9_4v6": {
-        "heur": 0.0625,
-        "ml": 0.2812
-      },
-      "A9_4v8": {
-        "heur": 0.1875,
-        "ml": 0.4062
-      },
-      "A9_4v2": {
-        "heur": 0.1562,
         "ml": 0.4375
       },
+      "A9_4v4": {
+        "heur": 0.3125,
+        "ml": 0.2292
+      },
+      "A9_4v6": {
+        "heur": 0.3125,
+        "ml": 0.2188
+      },
+      "A9_4v8": {
+        "heur": 0.0938,
+        "ml": 0.25
+      },
+      "A9_4v2": {
+        "heur": 0.4688,
+        "ml": 0.625
+      },
       "A9_5v5": {
-        "heur": 0.6875,
-        "ml": 0.875
+        "heur": 0.375,
+        "ml": 0.5312
       },
       "A9_5v8": {
-        "heur": 0.75,
-        "ml": 0.9375
+        "heur": 0.5312,
+        "ml": 0.5312
       },
       "A9_5v3": {
-        "heur": 0.4062,
-        "ml": 0.4062
+        "heur": 0.7188,
+        "ml": 0.9062
       },
       "A9_5v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0
+        "heur": 0.625,
+        "ml": 0.6875
       }
+    },
+    "cotrain": {
+      "score": 0.575,
+      "kitEquipo": "libre_duelo_a6e1w1",
+      "equipoLibre": {
+        "id": "libre_duelo_a6e1w1",
+        "armaduraPeso": 6,
+        "escudoPeso": 1,
+        "arma": {
+          "peso": 1,
+          "grados": [
+            4,
+            1,
+            1
+          ],
+          "tipoArma": "duelo",
+          "tipoDano": "perforante"
+        }
+      },
+      "arquetipo": "Vanguardia",
+      "animaInv": {
+        "ps": 0,
+        "ag": 0,
+        "rs": 0,
+        "rc": 9
+      },
+      "statOrder": [
+        "rc",
+        "rc",
+        "rc",
+        "rc",
+        "rc",
+        "rc",
+        "rc",
+        "rc",
+        "rc"
+      ],
+      "abilityOrder": [
+        "esquirla_luminosa",
+        "golpe_del_juicio",
+        "aureola",
+        "fronteras_del_eden",
+        "aleteo_majestuoso",
+        "dies_irae",
+        "santuario"
+      ],
+      "halving_s1_n": 16,
+      "halving_s2_n": 6
     }
   },
   {
     "clase": "cronomante",
-    "heur_wr": 0.5381773399014779,
-    "ml_wr": 0.6921182266009852,
-    "prev_wr": 0.6354679802955665,
+    "heur_wr": 0.4963,
+    "ml_wr": 0.7081,
+    "prev_wr": 0.6798,
     "kept_prev": false,
-    "delta_pp": 15.394088669950733,
-    "best_iter": 80,
-    "kb": 87.7275390625,
-    "sec": 453.5057990550995,
+    "delta_pp": 21.18,
+    "best_iter": 330,
+    "kb": 96.22,
     "top_actions": [
       [
-        "ATK_NORMAL",
-        0.2822
-      ],
-      [
         "DEF_ESQ",
-        0.2497
-      ],
-      [
-        "en_punto",
-        0.1407
+        0.3085
       ],
       [
         "PASS",
-        0.1324
+        0.2947
       ],
       [
-        "BUY_AA_AS",
-        0.0976
+        "en_punto",
+        0.1007
+      ],
+      [
+        "ATK_NORMAL",
+        0.0937
       ],
       [
         "bucle_de_epoca",
-        0.0771
+        0.0791
+      ],
+      [
+        "crescendo",
+        0.0496
       ]
     ],
     "per_bucket": {
       "A1_3v3": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.5556,
+        "ml": 0.9167
       },
       "A1_4v4": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.2222,
+        "ml": 0.4722
       },
       "A1_5v5": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.5556,
+        "ml": 0.9167
       },
       "A1_4v6": {
-        "heur": 0.8125,
-        "ml": 1.0
+        "heur": 0.0,
+        "ml": 0.3125
       },
       "A5_3v3": {
-        "heur": 0.9688,
-        "ml": 1.0
+        "heur": 0.6875,
+        "ml": 0.8125
       },
       "A5_3v6": {
-        "heur": 0.5625,
-        "ml": 0.875
+        "heur": 0.0938,
+        "ml": 0.4375
       },
       "A5_3v2": {
-        "heur": 0.9688,
+        "heur": 1.0,
         "ml": 1.0
       },
       "A5_4v4": {
-        "heur": 0.4375,
-        "ml": 0.75
+        "heur": 0.3333,
+        "ml": 0.7708
       },
       "A5_4v6": {
-        "heur": 0.25,
-        "ml": 0.6875
+        "heur": 0.2188,
+        "ml": 0.5625
       },
       "A5_4v8": {
         "heur": 0.1562,
-        "ml": 0.625
+        "ml": 0.25
       },
       "A5_4v2": {
-        "heur": 0.6875,
-        "ml": 0.75
+        "heur": 1.0,
+        "ml": 0.9375
       },
       "A5_5v5": {
-        "heur": 0.9688,
-        "ml": 0.9688
-      },
-      "A5_5v8": {
-        "heur": 0.4062,
-        "ml": 0.625
-      },
-      "A5_5v3": {
-        "heur": 0.9688,
-        "ml": 0.9688
-      },
-      "A5_4v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0
-      },
-      "A9_3v3": {
-        "heur": 0.7812,
-        "ml": 0.7812
-      },
-      "A9_4v4": {
-        "heur": 0.0,
-        "ml": 0.2708
-      },
-      "A9_4v6": {
-        "heur": 0.1875,
-        "ml": 0.4062
-      },
-      "A9_4v8": {
-        "heur": 0.125,
-        "ml": 0.3438
-      },
-      "A9_4v2": {
-        "heur": 0.0938,
-        "ml": 0.2812
-      },
-      "A9_5v5": {
-        "heur": 0.7188,
-        "ml": 0.9062
-      },
-      "A9_5v8": {
         "heur": 0.5625,
         "ml": 0.875
       },
+      "A5_5v8": {
+        "heur": 0.4688,
+        "ml": 0.875
+      },
+      "A5_5v3": {
+        "heur": 1.0,
+        "ml": 1.0
+      },
+      "A5_4v1_boss": {
+        "heur": 0.75,
+        "ml": 1.0
+      },
+      "A9_3v3": {
+        "heur": 0.7188,
+        "ml": 0.7188
+      },
+      "A9_4v4": {
+        "heur": 0.2292,
+        "ml": 0.4167
+      },
+      "A9_4v6": {
+        "heur": 0.3125,
+        "ml": 0.5938
+      },
+      "A9_4v8": {
+        "heur": 0.0,
+        "ml": 0.375
+      },
+      "A9_4v2": {
+        "heur": 0.5312,
+        "ml": 0.6562
+      },
+      "A9_5v5": {
+        "heur": 0.6562,
+        "ml": 0.8125
+      },
+      "A9_5v8": {
+        "heur": 0.5938,
+        "ml": 0.6875
+      },
       "A9_5v3": {
-        "heur": 0.4062,
-        "ml": 0.5625
+        "heur": 0.8125,
+        "ml": 0.9375
       },
       "A9_5v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0
+        "heur": 0.6875,
+        "ml": 0.75
       }
+    },
+    "cotrain": {
+      "score": 0.7958,
+      "kitEquipo": "libre_duelo_a6e1w1",
+      "equipoLibre": {
+        "id": "libre_duelo_a6e1w1",
+        "armaduraPeso": 6,
+        "escudoPeso": 1,
+        "arma": {
+          "peso": 1,
+          "grados": [
+            4,
+            1,
+            1
+          ],
+          "tipoArma": "duelo",
+          "tipoDano": "perforante"
+        }
+      },
+      "arquetipo": "Vanguardia",
+      "animaInv": {
+        "ps": 0,
+        "ag": 0,
+        "rs": 0,
+        "rc": 9
+      },
+      "statOrder": [
+        "rc",
+        "rc",
+        "rc",
+        "rc",
+        "rc",
+        "rc",
+        "rc",
+        "rc",
+        "rc"
+      ],
+      "abilityOrder": [
+        "aceleracion",
+        "ajuste_de_agujas",
+        "crescendo",
+        "en_punto",
+        "estasis",
+        "fisura",
+        "fundicion_temporal"
+      ],
+      "halving_s1_n": 16,
+      "halving_s2_n": 6
     }
   },
   {
     "clase": "futurista",
-    "heur_wr": 0.5431034482758621,
-    "ml_wr": 0.7327586206896551,
-    "prev_wr": 0.7204433497536946,
+    "heur_wr": 0.4273,
+    "ml_wr": 0.6207,
+    "prev_wr": 0.5727,
     "kept_prev": false,
-    "delta_pp": 18.965517241379303,
-    "best_iter": 90,
-    "kb": 88.8779296875,
-    "sec": 478.05213236808777,
+    "delta_pp": 19.33,
+    "best_iter": 400,
+    "kb": 97.43,
     "top_actions": [
       [
         "PASS",
-        0.3125
+        0.4809
       ],
       [
         "ATK_NORMAL",
-        0.3034
-      ],
-      [
-        "BUY_AA_AS",
-        0.0905
-      ],
-      [
-        "DEF_ESQ",
-        0.0865
+        0.2026
       ],
       [
         "termodinamica_aplicada",
-        0.0717
+        0.0919
+      ],
+      [
+        "BUY_AA_AS",
+        0.075
+      ],
+      [
+        "DEF_ESQ",
+        0.0544
       ],
       [
         "telemetria_avanzada",
-        0.0621
+        0.0501
       ]
     ],
     "per_bucket": {
       "A1_3v3": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.5278,
+        "ml": 0.9444
       },
       "A1_4v4": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.25,
+        "ml": 0.3889
       },
       "A1_5v5": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.4444,
+        "ml": 0.7778
       },
       "A1_4v6": {
-        "heur": 0.6875,
-        "ml": 1.0
+        "heur": 0.0,
+        "ml": 0.3125
       },
       "A5_3v3": {
-        "heur": 0.9688,
-        "ml": 1.0
+        "heur": 0.4062,
+        "ml": 0.8125
       },
       "A5_3v6": {
-        "heur": 0.6875,
-        "ml": 1.0
+        "heur": 0.0,
+        "ml": 0.2188
       },
       "A5_3v2": {
-        "heur": 0.875,
-        "ml": 1.0
-      },
-      "A5_4v4": {
-        "heur": 0.6667,
-        "ml": 0.75
-      },
-      "A5_4v6": {
-        "heur": 0.5312,
-        "ml": 0.9375
-      },
-      "A5_4v8": {
-        "heur": 0.25,
-        "ml": 0.75
-      },
-      "A5_4v2": {
-        "heur": 0.6562,
-        "ml": 0.9375
-      },
-      "A5_5v5": {
         "heur": 0.9375,
         "ml": 1.0
       },
-      "A5_5v8": {
-        "heur": 0.5312,
+      "A5_4v4": {
+        "heur": 0.5,
+        "ml": 0.7292
+      },
+      "A5_4v6": {
+        "heur": 0.0625,
+        "ml": 0.2188
+      },
+      "A5_4v8": {
+        "heur": 0.0,
+        "ml": 0.1875
+      },
+      "A5_4v2": {
+        "heur": 1.0,
         "ml": 0.9375
       },
+      "A5_5v5": {
+        "heur": 0.5312,
+        "ml": 0.7812
+      },
+      "A5_5v8": {
+        "heur": 0.4062,
+        "ml": 0.5938
+      },
       "A5_5v3": {
-        "heur": 0.9688,
+        "heur": 0.875,
         "ml": 1.0
       },
       "A5_4v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0
+        "heur": 0.75,
+        "ml": 0.8125
       },
       "A9_3v3": {
-        "heur": 0.5312,
-        "ml": 0.9062
+        "heur": 0.5,
+        "ml": 0.625
       },
       "A9_4v4": {
-        "heur": 0.0,
-        "ml": 0.25
+        "heur": 0.1667,
+        "ml": 0.4375
       },
       "A9_4v6": {
-        "heur": 0.125,
-        "ml": 0.3125
+        "heur": 0.3438,
+        "ml": 0.4688
       },
       "A9_4v8": {
         "heur": 0.0938,
-        "ml": 0.4062
+        "ml": 0.1875
       },
       "A9_4v2": {
-        "heur": 0.0,
-        "ml": 0.3438
+        "heur": 0.4062,
+        "ml": 0.7188
       },
       "A9_5v5": {
-        "heur": 0.8125,
-        "ml": 0.7812
+        "heur": 0.2188,
+        "ml": 0.625
       },
       "A9_5v8": {
-        "heur": 0.5312,
-        "ml": 0.9375
+        "heur": 0.4062,
+        "ml": 0.6875
       },
       "A9_5v3": {
-        "heur": 0.2188,
-        "ml": 0.4688
+        "heur": 0.7812,
+        "ml": 0.75
       },
       "A9_5v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0
+        "heur": 0.75,
+        "ml": 0.6875
       }
+    },
+    "cotrain": {
+      "score": 0.8417,
+      "kitEquipo": "libre_curva_w6",
+      "equipoLibre": {
+        "id": "libre_curva_w6",
+        "armaduraPeso": 1,
+        "escudoPeso": 0,
+        "arma": {
+          "peso": 6,
+          "grados": [
+            4,
+            3,
+            2
+          ],
+          "tipoArma": "curva",
+          "tipoDano": "cortante"
+        }
+      },
+      "arquetipo": "Vanguardia",
+      "animaInv": {
+        "ps": 1,
+        "ag": 1,
+        "rs": 6,
+        "rc": 1
+      },
+      "statOrder": [
+        "rc",
+        "ps",
+        "ag",
+        "rs",
+        "rs",
+        "rs",
+        "rs",
+        "rs",
+        "rs"
+      ],
+      "abilityOrder": [
+        "adaptacion_refinada",
+        "polimeros_aeroespaciales",
+        "termodinamica_aplicada",
+        "telemetria_avanzada",
+        "deus_ex_machina",
+        "armadura_tecnica",
+        "infraestructura_de_red"
+      ],
+      "halving_s1_n": 16,
+      "halving_s2_n": 6
     }
   },
   {
     "clase": "chaman",
-    "heur_wr": 0.4408866995073892,
-    "ml_wr": 0.5751231527093597,
-    "prev_wr": 0.583743842364532,
-    "kept_prev": true,
-    "delta_pp": 13.423645320197048,
-    "best_iter": 160,
-    "kb": 86.716796875,
-    "sec": 436.12627840042114,
+    "heur_wr": 0.484,
+    "ml_wr": 0.5924,
+    "prev_wr": 0.5702,
+    "kept_prev": false,
+    "delta_pp": 10.84,
+    "best_iter": 400,
+    "kb": 95.21,
     "top_actions": [
       [
         "PASS",
-        0.4474
+        0.5115
       ],
       [
         "familiar_espiritual",
-        0.164
+        0.1399
       ],
       [
         "DEF_ESQ",
-        0.1396
-      ],
-      [
-        "mutilacion_del_alma",
-        0.0605
+        0.1063
       ],
       [
         "ATK_NORMAL",
-        0.0522
+        0.071
+      ],
+      [
+        "mutilacion_del_alma",
+        0.0538
       ],
       [
         "BUY_AA_AS",
-        0.0463
+        0.0513
       ]
     ],
     "per_bucket": {
       "A1_3v3": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.3889,
+        "ml": 0.8889
       },
       "A1_4v4": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.25,
+        "ml": 0.4722
       },
       "A1_5v5": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.3611,
+        "ml": 0.6111
       },
       "A1_4v6": {
-        "heur": 0.5938,
-        "ml": 0.8438
-      },
-      "A5_3v3": {
-        "heur": 0.625,
-        "ml": 1.0
-      },
-      "A5_3v6": {
-        "heur": 0.5,
-        "ml": 0.875
-      },
-      "A5_3v2": {
-        "heur": 0.75,
-        "ml": 0.875
-      },
-      "A5_4v4": {
-        "heur": 0.3125,
-        "ml": 0.5625
-      },
-      "A5_4v6": {
-        "heur": 0.2812,
-        "ml": 0.4062
-      },
-      "A5_4v8": {
-        "heur": 0.0312,
-        "ml": 0.25
-      },
-      "A5_4v2": {
-        "heur": 0.625,
-        "ml": 0.7812
-      },
-      "A5_5v5": {
-        "heur": 0.875,
-        "ml": 1.0
-      },
-      "A5_5v8": {
-        "heur": 0.3125,
-        "ml": 0.5312
-      },
-      "A5_5v3": {
-        "heur": 1.0,
-        "ml": 0.9688
-      },
-      "A5_4v1_boss": {
         "heur": 0.0,
         "ml": 0.0
       },
+      "A5_3v3": {
+        "heur": 0.5938,
+        "ml": 0.6875
+      },
+      "A5_3v6": {
+        "heur": 0.0625,
+        "ml": 0.2188
+      },
+      "A5_3v2": {
+        "heur": 0.9688,
+        "ml": 0.9375
+      },
+      "A5_4v4": {
+        "heur": 0.3958,
+        "ml": 0.5208
+      },
+      "A5_4v6": {
+        "heur": 0.25,
+        "ml": 0.3438
+      },
+      "A5_4v8": {
+        "heur": 0.0,
+        "ml": 0.125
+      },
+      "A5_4v2": {
+        "heur": 1.0,
+        "ml": 1.0
+      },
+      "A5_5v5": {
+        "heur": 0.625,
+        "ml": 0.75
+      },
+      "A5_5v8": {
+        "heur": 0.5625,
+        "ml": 0.6875
+      },
+      "A5_5v3": {
+        "heur": 0.9688,
+        "ml": 1.0
+      },
+      "A5_4v1_boss": {
+        "heur": 0.75,
+        "ml": 0.75
+      },
       "A9_3v3": {
-        "heur": 0.3438,
-        "ml": 0.5938
+        "heur": 0.4688,
+        "ml": 0.4062
       },
       "A9_4v4": {
-        "heur": 0.0208,
-        "ml": 0.0833
+        "heur": 0.3333,
+        "ml": 0.4375
       },
       "A9_4v6": {
-        "heur": 0.0938,
-        "ml": 0.125
+        "heur": 0.4688,
+        "ml": 0.5312
       },
       "A9_4v8": {
         "heur": 0.0625,
         "ml": 0.1875
       },
       "A9_4v2": {
-        "heur": 0.0312,
-        "ml": 0.1562
+        "heur": 0.5938,
+        "ml": 0.7188
       },
       "A9_5v5": {
-        "heur": 0.625,
-        "ml": 0.8438
+        "heur": 0.5,
+        "ml": 0.6562
       },
       "A9_5v8": {
-        "heur": 0.3438,
-        "ml": 0.625
+        "heur": 0.5,
+        "ml": 0.6562
       },
       "A9_5v3": {
-        "heur": 0.2188,
-        "ml": 0.1875
+        "heur": 0.9375,
+        "ml": 0.9062
       },
       "A9_5v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0
+        "heur": 0.75,
+        "ml": 0.8125
       }
+    },
+    "cotrain": {
+      "score": 0.7667,
+      "kitEquipo": "libre_duelo_a6e1w1",
+      "equipoLibre": {
+        "id": "libre_duelo_a6e1w1",
+        "armaduraPeso": 6,
+        "escudoPeso": 1,
+        "arma": {
+          "peso": 1,
+          "grados": [
+            4,
+            1,
+            1
+          ],
+          "tipoArma": "duelo",
+          "tipoDano": "perforante"
+        }
+      },
+      "arquetipo": "Duelista",
+      "animaInv": {
+        "ps": 0,
+        "ag": 2,
+        "rs": 0,
+        "rc": 7
+      },
+      "statOrder": [
+        "rc",
+        "ag",
+        "rc",
+        "ag",
+        "rc",
+        "rc",
+        "rc",
+        "rc",
+        "rc"
+      ],
+      "abilityOrder": [
+        "extension_espiritual",
+        "apoptosis",
+        "aullido",
+        "pneuma",
+        "apoyo_efectivo",
+        "elementalismo",
+        "fusion_espiritual",
+        "caverna"
+      ],
+      "halving_s1_n": 16,
+      "halving_s2_n": 6
     }
   },
   {
     "clase": "segador",
-    "heur_wr": 0.4963054187192118,
-    "ml_wr": 0.5911330049261084,
-    "prev_wr": 0.6206896551724138,
-    "kept_prev": true,
-    "delta_pp": 9.482758620689664,
-    "best_iter": 180,
-    "kb": 88.287109375,
-    "sec": 462.47968339920044,
+    "heur_wr": 0.3374,
+    "ml_wr": 0.4569,
+    "prev_wr": 0.4446,
+    "kept_prev": false,
+    "delta_pp": 11.95,
+    "best_iter": 390,
+    "kb": 96.24,
     "top_actions": [
       [
         "PASS",
-        0.3775
+        0.5243
       ],
       [
         "ATK_NORMAL",
-        0.1742
-      ],
-      [
-        "DEF_ESQ",
-        0.1445
-      ],
-      [
-        "renovacion_animica",
-        0.0815
+        0.2288
       ],
       [
         "BUY_AA_AS",
-        0.0687
+        0.0693
+      ],
+      [
+        "filo_mortuorio",
+        0.0683
+      ],
+      [
+        "DEF_ESQ",
+        0.0652
       ],
       [
         "sembrado",
-        0.0499
+        0.0266
       ]
     ],
     "per_bucket": {
       "A1_3v3": {
-        "heur": 0.9444,
-        "ml": 1.0
+        "heur": 0.5,
+        "ml": 0.6111
       },
       "A1_4v4": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.0833,
+        "ml": 0.25
       },
       "A1_5v5": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.3333,
+        "ml": 0.5556
       },
       "A1_4v6": {
-        "heur": 0.5625,
-        "ml": 0.75
+        "heur": 0.0,
+        "ml": 0.0
       },
       "A5_3v3": {
-        "heur": 0.8125,
-        "ml": 0.875
+        "heur": 0.2812,
+        "ml": 0.4062
       },
       "A5_3v6": {
-        "heur": 0.625,
-        "ml": 0.9375
+        "heur": 0.0625,
+        "ml": 0.1562
       },
       "A5_3v2": {
-        "heur": 0.875,
-        "ml": 0.9375
+        "heur": 0.7188,
+        "ml": 0.875
       },
       "A5_4v4": {
-        "heur": 0.4167,
-        "ml": 0.625
+        "heur": 0.25,
+        "ml": 0.4375
       },
       "A5_4v6": {
-        "heur": 0.2188,
-        "ml": 0.4688
+        "heur": 0.1875,
+        "ml": 0.25
       },
       "A5_4v8": {
-        "heur": 0.1875,
-        "ml": 0.2188
+        "heur": 0.0625,
+        "ml": 0.0625
       },
       "A5_4v2": {
-        "heur": 0.625,
-        "ml": 0.8125
+        "heur": 1.0,
+        "ml": 0.9375
       },
       "A5_5v5": {
-        "heur": 0.9688,
-        "ml": 1.0
+        "heur": 0.375,
+        "ml": 0.7188
       },
       "A5_5v8": {
         "heur": 0.4062,
-        "ml": 0.5
+        "ml": 0.5938
       },
       "A5_5v3": {
-        "heur": 1.0,
-        "ml": 0.9688
+        "heur": 0.875,
+        "ml": 0.9062
       },
       "A5_4v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0
+        "heur": 0.4375,
+        "ml": 0.5625
       },
       "A9_3v3": {
-        "heur": 0.4375,
-        "ml": 0.5312
+        "heur": 0.25,
+        "ml": 0.3438
       },
       "A9_4v4": {
-        "heur": 0.0625,
-        "ml": 0.0417
+        "heur": 0.0208,
+        "ml": 0.2708
       },
       "A9_4v6": {
-        "heur": 0.125,
-        "ml": 0.0938
+        "heur": 0.1562,
+        "ml": 0.3438
       },
       "A9_4v8": {
         "heur": 0.0625,
-        "ml": 0.3438
+        "ml": 0.0625
       },
       "A9_4v2": {
-        "heur": 0.0625,
-        "ml": 0.2812
+        "heur": 0.2812,
+        "ml": 0.4688
       },
       "A9_5v5": {
-        "heur": 0.8438,
-        "ml": 0.7812
+        "heur": 0.375,
+        "ml": 0.5625
       },
       "A9_5v8": {
-        "heur": 0.5312,
-        "ml": 0.8125
+        "heur": 0.375,
+        "ml": 0.4062
       },
       "A9_5v3": {
-        "heur": 0.2188,
-        "ml": 0.3125
+        "heur": 0.6562,
+        "ml": 0.7188
       },
       "A9_5v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0
+        "heur": 0.5625,
+        "ml": 0.5625
       }
+    },
+    "cotrain": {
+      "score": 0.6167,
+      "kitEquipo": "libre_duelo_a6e1w1",
+      "equipoLibre": {
+        "id": "libre_duelo_a6e1w1",
+        "armaduraPeso": 6,
+        "escudoPeso": 1,
+        "arma": {
+          "peso": 1,
+          "grados": [
+            4,
+            1,
+            1
+          ],
+          "tipoArma": "duelo",
+          "tipoDano": "perforante"
+        }
+      },
+      "arquetipo": "Estratega",
+      "animaInv": {
+        "ps": 1,
+        "ag": 5,
+        "rs": 1,
+        "rc": 2
+      },
+      "statOrder": [
+        "rc",
+        "ps",
+        "ag",
+        "rs",
+        "rc",
+        "ag",
+        "ag",
+        "ag",
+        "ag"
+      ],
+      "abilityOrder": [
+        "almud",
+        "cosecha_circular",
+        "aqueronte",
+        "hambre_espectral",
+        "forma_eterea",
+        "psicopompo"
+      ],
+      "halving_s1_n": 16,
+      "halving_s2_n": 6
     }
   },
   {
     "clase": "aberrante",
-    "heur_wr": 0.4963054187192118,
-    "ml_wr": 0.5738916256157636,
-    "prev_wr": 0.5665024630541872,
+    "heur_wr": 0.3855,
+    "ml_wr": 0.5148,
+    "prev_wr": 0.5049,
     "kept_prev": false,
-    "delta_pp": 7.758620689655177,
-    "best_iter": 110,
-    "kb": 87.23828125,
-    "sec": 475.8424606323242,
+    "delta_pp": 12.93,
+    "best_iter": 270,
+    "kb": 95.2,
     "top_actions": [
       [
         "PASS",
-        0.382
+        0.4179
       ],
       [
         "ATK_NORMAL",
-        0.2095
+        0.291
       ],
       [
         "BUY_AA_AS",
-        0.1204
+        0.114
       ],
       [
         "garras_terribles",
-        0.0793
+        0.0558
       ],
       [
         "depredacion",
-        0.0597
+        0.0473
       ],
       [
-        "gran_vortice",
-        0.0465
+        "DEF_ESQ",
+        0.0368
       ]
     ],
     "per_bucket": {
       "A1_3v3": {
-        "heur": 0.9722,
-        "ml": 1.0
+        "heur": 0.1944,
+        "ml": 0.6389
       },
       "A1_4v4": {
-        "heur": 0.9722,
-        "ml": 1.0
+        "heur": 0.1944,
+        "ml": 0.3889
       },
       "A1_5v5": {
+        "heur": 0.25,
+        "ml": 0.4444
+      },
+      "A1_4v6": {
+        "heur": 0.0,
+        "ml": 0.0
+      },
+      "A5_3v3": {
+        "heur": 0.3438,
+        "ml": 0.625
+      },
+      "A5_3v6": {
+        "heur": 0.0625,
+        "ml": 0.0312
+      },
+      "A5_3v2": {
+        "heur": 1.0,
+        "ml": 0.9062
+      },
+      "A5_4v4": {
+        "heur": 0.3958,
+        "ml": 0.4792
+      },
+      "A5_4v6": {
+        "heur": 0.1875,
+        "ml": 0.25
+      },
+      "A5_4v8": {
+        "heur": 0.0,
+        "ml": 0.0625
+      },
+      "A5_4v2": {
+        "heur": 0.9375,
+        "ml": 1.0
+      },
+      "A5_5v5": {
+        "heur": 0.5312,
+        "ml": 0.6562
+      },
+      "A5_5v8": {
+        "heur": 0.5625,
+        "ml": 0.5938
+      },
+      "A5_5v3": {
+        "heur": 0.875,
+        "ml": 0.9375
+      },
+      "A5_4v1_boss": {
+        "heur": 0.625,
+        "ml": 0.4375
+      },
+      "A9_3v3": {
+        "heur": 0.2188,
+        "ml": 0.6562
+      },
+      "A9_4v4": {
+        "heur": 0.1042,
+        "ml": 0.375
+      },
+      "A9_4v6": {
+        "heur": 0.2188,
+        "ml": 0.4062
+      },
+      "A9_4v8": {
+        "heur": 0.125,
+        "ml": 0.1875
+      },
+      "A9_4v2": {
+        "heur": 0.4375,
+        "ml": 0.625
+      },
+      "A9_5v5": {
+        "heur": 0.5312,
+        "ml": 0.5625
+      },
+      "A9_5v8": {
+        "heur": 0.375,
+        "ml": 0.5938
+      },
+      "A9_5v3": {
+        "heur": 0.6562,
+        "ml": 0.8438
+      },
+      "A9_5v1_boss": {
+        "heur": 0.625,
+        "ml": 0.75
+      }
+    },
+    "cotrain": {
+      "score": 0.6708,
+      "kitEquipo": "libre_curva_w6",
+      "equipoLibre": {
+        "id": "libre_curva_w6",
+        "armaduraPeso": 1,
+        "escudoPeso": 0,
+        "arma": {
+          "peso": 6,
+          "grados": [
+            4,
+            3,
+            2
+          ],
+          "tipoArma": "curva",
+          "tipoDano": "cortante"
+        }
+      },
+      "arquetipo": "Duelista",
+      "animaInv": {
+        "ps": 2,
+        "ag": 5,
+        "rs": 2,
+        "rc": 0
+      },
+      "statOrder": [
+        "ps",
+        "ag",
+        "rs",
+        "ps",
+        "ag",
+        "rs",
+        "ag",
+        "ag",
+        "ag"
+      ],
+      "abilityOrder": [
+        "pozo_protector",
+        "tentaculos",
+        "depredacion",
+        "garras_terribles",
+        "pozo_afligidor",
+        "rastro_aterrador",
+        "calamidad"
+      ],
+      "halving_s1_n": 16,
+      "halving_s2_n": 6
+    }
+  },
+  {
+    "clase": "velocista",
+    "heur_wr": 0.4384,
+    "ml_wr": 0.5148,
+    "prev_wr": 0.5665,
+    "kept_prev": false,
+    "delta_pp": 7.64,
+    "best_iter": 400,
+    "kb": 95.16,
+    "top_actions": [
+      [
+        "PASS",
+        0.3762
+      ],
+      [
+        "DEF_ESQ",
+        0.338
+      ],
+      [
+        "ATK_NORMAL",
+        0.1407
+      ],
+      [
+        "flujo",
+        0.0696
+      ],
+      [
+        "BUY_AA_AS",
+        0.0469
+      ],
+      [
+        "finisher",
+        0.0105
+      ]
+    ],
+    "per_bucket": {
+      "A1_3v3": {
+        "heur": 0.2778,
+        "ml": 0.5
+      },
+      "A1_4v4": {
+        "heur": 0.1944,
+        "ml": 0.2778
+      },
+      "A1_5v5": {
+        "heur": 0.4444,
+        "ml": 0.6111
+      },
+      "A1_4v6": {
+        "heur": 0.0,
+        "ml": 0.0
+      },
+      "A5_3v3": {
+        "heur": 0.4375,
+        "ml": 0.625
+      },
+      "A5_3v6": {
+        "heur": 0.0625,
+        "ml": 0.0625
+      },
+      "A5_3v2": {
+        "heur": 0.9062,
+        "ml": 1.0
+      },
+      "A5_4v4": {
+        "heur": 0.3333,
+        "ml": 0.5625
+      },
+      "A5_4v6": {
+        "heur": 0.3125,
+        "ml": 0.2188
+      },
+      "A5_4v8": {
+        "heur": 0.0625,
+        "ml": 0.0625
+      },
+      "A5_4v2": {
+        "heur": 0.9062,
+        "ml": 1.0
+      },
+      "A5_5v5": {
+        "heur": 0.5625,
+        "ml": 0.5
+      },
+      "A5_5v8": {
+        "heur": 0.6562,
+        "ml": 0.6562
+      },
+      "A5_5v3": {
         "heur": 1.0,
         "ml": 1.0
       },
+      "A5_4v1_boss": {
+        "heur": 0.75,
+        "ml": 0.625
+      },
+      "A9_3v3": {
+        "heur": 0.5,
+        "ml": 0.4375
+      },
+      "A9_4v4": {
+        "heur": 0.2708,
+        "ml": 0.4375
+      },
+      "A9_4v6": {
+        "heur": 0.2188,
+        "ml": 0.3438
+      },
+      "A9_4v8": {
+        "heur": 0.0625,
+        "ml": 0.125
+      },
+      "A9_4v2": {
+        "heur": 0.5,
+        "ml": 0.7188
+      },
+      "A9_5v5": {
+        "heur": 0.4062,
+        "ml": 0.5625
+      },
+      "A9_5v8": {
+        "heur": 0.4375,
+        "ml": 0.5312
+      },
+      "A9_5v3": {
+        "heur": 0.8438,
+        "ml": 0.8438
+      },
+      "A9_5v1_boss": {
+        "heur": 0.5625,
+        "ml": 0.6875
+      }
+    },
+    "cotrain": {
+      "score": 0.6667,
+      "kitEquipo": "libre_curva_w6",
+      "equipoLibre": {
+        "id": "libre_curva_w6",
+        "armaduraPeso": 1,
+        "escudoPeso": 0,
+        "arma": {
+          "peso": 6,
+          "grados": [
+            4,
+            3,
+            2
+          ],
+          "tipoArma": "curva",
+          "tipoDano": "cortante"
+        }
+      },
+      "arquetipo": "Vanguardia",
+      "animaInv": {
+        "ps": 1,
+        "ag": 6,
+        "rs": 0,
+        "rc": 2
+      },
+      "statOrder": [
+        "rc",
+        "ps",
+        "ag",
+        "rc",
+        "ag",
+        "ag",
+        "ag",
+        "ag",
+        "ag"
+      ],
+      "abilityOrder": [
+        "aceleracion",
+        "esquive_perfecto",
+        "flujo",
+        "gancho",
+        "hiperactividad",
+        "patada_quebradora",
+        "finisher"
+      ],
+      "halving_s1_n": 16,
+      "halving_s2_n": 6
+    }
+  },
+  {
+    "clase": "tormenta",
+    "heur_wr": 0.468,
+    "ml_wr": 0.5148,
+    "prev_wr": 0.5517,
+    "kept_prev": false,
+    "delta_pp": 4.68,
+    "best_iter": 400,
+    "kb": 94.71,
+    "top_actions": [
+      [
+        "PASS",
+        0.4093
+      ],
+      [
+        "DEF_ESQ",
+        0.2203
+      ],
+      [
+        "ATK_NORMAL",
+        0.1611
+      ],
+      [
+        "sobrecarga",
+        0.0692
+      ],
+      [
+        "BUY_AA_AS",
+        0.0662
+      ],
+      [
+        "imbuido_electrico",
+        0.0299
+      ]
+    ],
+    "per_bucket": {
+      "A1_3v3": {
+        "heur": 0.5,
+        "ml": 0.6111
+      },
+      "A1_4v4": {
+        "heur": 0.3056,
+        "ml": 0.2222
+      },
+      "A1_5v5": {
+        "heur": 0.6111,
+        "ml": 0.5833
+      },
       "A1_4v6": {
-        "heur": 0.5938,
-        "ml": 0.7812
+        "heur": 0.0,
+        "ml": 0.0
       },
       "A5_3v3": {
-        "heur": 0.8438,
-        "ml": 0.9688
+        "heur": 0.4375,
+        "ml": 0.5625
       },
       "A5_3v6": {
+        "heur": 0.0,
+        "ml": 0.0625
+      },
+      "A5_3v2": {
+        "heur": 0.9062,
+        "ml": 1.0
+      },
+      "A5_4v4": {
+        "heur": 0.3958,
+        "ml": 0.4583
+      },
+      "A5_4v6": {
+        "heur": 0.2188,
+        "ml": 0.375
+      },
+      "A5_4v8": {
+        "heur": 0.0,
+        "ml": 0.0625
+      },
+      "A5_4v2": {
+        "heur": 0.9375,
+        "ml": 0.875
+      },
+      "A5_5v5": {
+        "heur": 0.7188,
+        "ml": 0.6562
+      },
+      "A5_5v8": {
+        "heur": 0.6562,
+        "ml": 0.75
+      },
+      "A5_5v3": {
+        "heur": 0.9688,
+        "ml": 0.9375
+      },
+      "A5_4v1_boss": {
         "heur": 0.6875,
-        "ml": 0.9062
+        "ml": 0.5625
+      },
+      "A9_3v3": {
+        "heur": 0.375,
+        "ml": 0.5312
+      },
+      "A9_4v4": {
+        "heur": 0.2292,
+        "ml": 0.2917
+      },
+      "A9_4v6": {
+        "heur": 0.2812,
+        "ml": 0.4062
+      },
+      "A9_4v8": {
+        "heur": 0.0312,
+        "ml": 0.1875
+      },
+      "A9_4v2": {
+        "heur": 0.7188,
+        "ml": 0.5938
+      },
+      "A9_5v5": {
+        "heur": 0.4375,
+        "ml": 0.5625
+      },
+      "A9_5v8": {
+        "heur": 0.4688,
+        "ml": 0.6875
+      },
+      "A9_5v3": {
+        "heur": 0.75,
+        "ml": 0.7812
+      },
+      "A9_5v1_boss": {
+        "heur": 0.75,
+        "ml": 0.75
+      }
+    },
+    "cotrain": {
+      "score": 0.5875,
+      "kitEquipo": "libre_curva_w6",
+      "equipoLibre": {
+        "id": "libre_curva_w6",
+        "armaduraPeso": 1,
+        "escudoPeso": 0,
+        "arma": {
+          "peso": 6,
+          "grados": [
+            4,
+            3,
+            2
+          ],
+          "tipoArma": "curva",
+          "tipoDano": "cortante"
+        }
+      },
+      "arquetipo": "Duelista",
+      "animaInv": {
+        "ps": 1,
+        "ag": 6,
+        "rs": 1,
+        "rc": 1
+      },
+      "statOrder": [
+        "rc",
+        "ps",
+        "ag",
+        "rs",
+        "ag",
+        "ag",
+        "ag",
+        "ag",
+        "ag"
+      ],
+      "abilityOrder": [
+        "resistencia_electrica",
+        "carga_estatica",
+        "canalizacion_magnetica",
+        "chispa",
+        "imbuido_electrico",
+        "levitacion",
+        "forma_tormenta"
+      ],
+      "halving_s1_n": 16,
+      "halving_s2_n": 6
+    }
+  },
+  {
+    "clase": "fenix",
+    "heur_wr": 0.4495,
+    "ml_wr": 0.5579,
+    "prev_wr": 0.5086,
+    "kept_prev": false,
+    "delta_pp": 10.84,
+    "best_iter": 310,
+    "kb": 94.67,
+    "top_actions": [
+      [
+        "PASS",
+        0.5163
+      ],
+      [
+        "ATK_NORMAL",
+        0.0954
+      ],
+      [
+        "llamarada",
+        0.0878
+      ],
+      [
+        "inmolacion",
+        0.079
+      ],
+      [
+        "BUY_AA_AS",
+        0.0701
+      ],
+      [
+        "DEF_ESQ",
+        0.0502
+      ]
+    ],
+    "per_bucket": {
+      "A1_3v3": {
+        "heur": 0.5833,
+        "ml": 0.75
+      },
+      "A1_4v4": {
+        "heur": 0.1667,
+        "ml": 0.3611
+      },
+      "A1_5v5": {
+        "heur": 0.5556,
+        "ml": 0.6944
+      },
+      "A1_4v6": {
+        "heur": 0.0625,
+        "ml": 0.1562
+      },
+      "A5_3v3": {
+        "heur": 0.4375,
+        "ml": 0.625
+      },
+      "A5_3v6": {
+        "heur": 0.0,
+        "ml": 0.0625
+      },
+      "A5_3v2": {
+        "heur": 0.8438,
+        "ml": 0.8438
+      },
+      "A5_4v4": {
+        "heur": 0.375,
+        "ml": 0.4167
+      },
+      "A5_4v6": {
+        "heur": 0.4062,
+        "ml": 0.3125
+      },
+      "A5_4v8": {
+        "heur": 0.0312,
+        "ml": 0.0
+      },
+      "A5_4v2": {
+        "heur": 0.8125,
+        "ml": 0.8125
+      },
+      "A5_5v5": {
+        "heur": 0.8125,
+        "ml": 0.7188
+      },
+      "A5_5v8": {
+        "heur": 0.6562,
+        "ml": 0.7812
+      },
+      "A5_5v3": {
+        "heur": 0.7188,
+        "ml": 1.0
+      },
+      "A5_4v1_boss": {
+        "heur": 0.625,
+        "ml": 0.625
+      },
+      "A9_3v3": {
+        "heur": 0.4375,
+        "ml": 0.4062
+      },
+      "A9_4v4": {
+        "heur": 0.1667,
+        "ml": 0.4792
+      },
+      "A9_4v6": {
+        "heur": 0.125,
+        "ml": 0.625
+      },
+      "A9_4v8": {
+        "heur": 0.125,
+        "ml": 0.1562
+      },
+      "A9_4v2": {
+        "heur": 0.5312,
+        "ml": 0.625
+      },
+      "A9_5v5": {
+        "heur": 0.5,
+        "ml": 0.625
+      },
+      "A9_5v8": {
+        "heur": 0.5625,
+        "ml": 0.75
+      },
+      "A9_5v3": {
+        "heur": 0.75,
+        "ml": 0.7812
+      },
+      "A9_5v1_boss": {
+        "heur": 0.6875,
+        "ml": 0.875
+      }
+    },
+    "cotrain": {
+      "score": 0.7083,
+      "kitEquipo": "libre_duelo_a6e1w1",
+      "equipoLibre": {
+        "id": "libre_duelo_a6e1w1",
+        "armaduraPeso": 6,
+        "escudoPeso": 1,
+        "arma": {
+          "peso": 1,
+          "grados": [
+            4,
+            1,
+            1
+          ],
+          "tipoArma": "duelo",
+          "tipoDano": "perforante"
+        }
+      },
+      "arquetipo": "Duelista",
+      "animaInv": {
+        "ps": 2,
+        "ag": 1,
+        "rs": 1,
+        "rc": 5
+      },
+      "statOrder": [
+        "rc",
+        "ps",
+        "ag",
+        "rs",
+        "rc",
+        "ps",
+        "rc",
+        "rc",
+        "rc"
+      ],
+      "abilityOrder": [
+        "lena",
+        "llamarada",
+        "fogata",
+        "inmolacion",
+        "forma_de_llama",
+        "tornado_de_fuego",
+        "carga_meteorica"
+      ],
+      "halving_s1_n": 16,
+      "halving_s2_n": 6
+    }
+  },
+  {
+    "clase": "arquitecto",
+    "heur_wr": 0.3559,
+    "ml_wr": 0.4631,
+    "prev_wr": 0.4397,
+    "kept_prev": false,
+    "delta_pp": 10.71,
+    "best_iter": 110,
+    "kb": 96.8,
+    "top_actions": [
+      [
+        "PASS",
+        0.4351
+      ],
+      [
+        "ATK_NORMAL",
+        0.2491
+      ],
+      [
+        "BUY_AA_AS",
+        0.1175
+      ],
+      [
+        "DEF_BLOQ",
+        0.088
+      ],
+      [
+        "DEF_ESQ",
+        0.0273
+      ],
+      [
+        "tuneladora_de_metro",
+        0.0231
+      ]
+    ],
+    "per_bucket": {
+      "A1_3v3": {
+        "heur": 0.3056,
+        "ml": 0.6111
+      },
+      "A1_4v4": {
+        "heur": 0.1667,
+        "ml": 0.1944
+      },
+      "A1_5v5": {
+        "heur": 0.3333,
+        "ml": 0.5278
+      },
+      "A1_4v6": {
+        "heur": 0.0625,
+        "ml": 0.0625
+      },
+      "A5_3v3": {
+        "heur": 0.4375,
+        "ml": 0.5938
+      },
+      "A5_3v6": {
+        "heur": 0.0,
+        "ml": 0.0625
       },
       "A5_3v2": {
         "heur": 0.7812,
         "ml": 0.9062
       },
       "A5_4v4": {
-        "heur": 0.5833,
-        "ml": 0.5
-      },
-      "A5_4v6": {
-        "heur": 0.4375,
+        "heur": 0.2917,
         "ml": 0.375
       },
+      "A5_4v6": {
+        "heur": 0.0312,
+        "ml": 0.1562
+      },
       "A5_4v8": {
-        "heur": 0.1562,
-        "ml": 0.2188
+        "heur": 0.0,
+        "ml": 0.0625
       },
       "A5_4v2": {
+        "heur": 0.8125,
+        "ml": 0.9688
+      },
+      "A5_5v5": {
+        "heur": 0.4688,
+        "ml": 0.5625
+      },
+      "A5_5v8": {
+        "heur": 0.4375,
+        "ml": 0.5
+      },
+      "A5_5v3": {
+        "heur": 0.9062,
+        "ml": 0.9375
+      },
+      "A5_4v1_boss": {
+        "heur": 0.3125,
+        "ml": 0.75
+      },
+      "A9_3v3": {
+        "heur": 0.25,
+        "ml": 0.25
+      },
+      "A9_4v4": {
+        "heur": 0.1667,
+        "ml": 0.25
+      },
+      "A9_4v6": {
+        "heur": 0.3125,
+        "ml": 0.2812
+      },
+      "A9_4v8": {
+        "heur": 0.0312,
+        "ml": 0.0625
+      },
+      "A9_4v2": {
+        "heur": 0.5,
+        "ml": 0.5625
+      },
+      "A9_5v5": {
+        "heur": 0.375,
+        "ml": 0.5312
+      },
+      "A9_5v8": {
+        "heur": 0.4688,
+        "ml": 0.5625
+      },
+      "A9_5v3": {
         "heur": 0.6875,
         "ml": 0.8125
       },
-      "A5_5v5": {
-        "heur": 0.9688,
-        "ml": 1.0
-      },
-      "A5_5v8": {
-        "heur": 0.3125,
-        "ml": 0.4062
-      },
-      "A5_5v3": {
-        "heur": 0.9375,
-        "ml": 0.9688
-      },
-      "A5_4v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0
-      },
-      "A9_3v3": {
-        "heur": 0.375,
-        "ml": 0.5625
-      },
-      "A9_4v4": {
-        "heur": 0.0,
-        "ml": 0.1042
-      },
-      "A9_4v6": {
-        "heur": 0.125,
-        "ml": 0.1875
-      },
-      "A9_4v8": {
-        "heur": 0.0938,
-        "ml": 0.2812
-      },
-      "A9_4v2": {
-        "heur": 0.0,
-        "ml": 0.0938
-      },
-      "A9_5v5": {
-        "heur": 0.625,
-        "ml": 0.75
-      },
-      "A9_5v8": {
-        "heur": 0.625,
-        "ml": 0.7812
-      },
-      "A9_5v3": {
-        "heur": 0.1562,
-        "ml": 0.2812
-      },
       "A9_5v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0
+        "heur": 0.5625,
+        "ml": 0.6875
       }
+    },
+    "cotrain": {
+      "score": 0.65,
+      "kitEquipo": "libre_heavy_curva_w9",
+      "equipoLibre": {
+        "id": "libre_heavy_curva_w9",
+        "armaduraPeso": 3,
+        "escudoPeso": 0,
+        "arma": {
+          "peso": 9,
+          "grados": [
+            5,
+            5,
+            2
+          ],
+          "tipoArma": "curva",
+          "tipoDano": "cortante"
+        }
+      },
+      "arquetipo": "Vanguardia",
+      "animaInv": {
+        "ps": 3,
+        "ag": 2,
+        "rs": 4,
+        "rc": 0
+      },
+      "statOrder": [
+        "ps",
+        "ag",
+        "rs",
+        "ps",
+        "ag",
+        "rs",
+        "ps",
+        "rs",
+        "rs"
+      ],
+      "abilityOrder": [
+        "desplazamiento",
+        "escombros",
+        "trampolin",
+        "rotonda",
+        "tuneladora_de_metro",
+        "fuente",
+        "arenas_movedizas",
+        "control_de_propiedad"
+      ],
+      "halving_s1_n": 16,
+      "halving_s2_n": 6
     }
   },
   {
-    "clase": "velocista",
-    "heur_wr": 0.6169950738916257,
-    "ml_wr": 0.7229064039408867,
-    "prev_wr": 0.7204433497536946,
+    "clase": "tejedor",
+    "heur_wr": 0.4175,
+    "ml_wr": 0.5234,
+    "prev_wr": 0.5222,
     "kept_prev": false,
-    "delta_pp": 10.591133004926101,
-    "best_iter": 100,
-    "kb": 86.6826171875,
-    "sec": 484.28639698028564,
+    "delta_pp": 10.59,
+    "best_iter": 240,
+    "kb": 95.24,
     "top_actions": [
       [
-        "DEF_ESQ",
-        0.3737
-      ],
-      [
         "PASS",
-        0.3068
+        0.5634
       ],
       [
         "ATK_NORMAL",
-        0.2668
+        0.1356
       ],
       [
-        "BUY_AA_AP",
-        0.0311
+        "DEF_ESQ",
+        0.1266
       ],
       [
-        "BUY_AA_AS",
-        0.0203
+        "DEF_BLOQ",
+        0.0511
       ],
       [
-        "aceleracion",
-        0.0005
+        "desestabilizar",
+        0.0408
+      ],
+      [
+        "DEF_DESV",
+        0.027
       ]
     ],
     "per_bucket": {
       "A1_3v3": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.4722,
+        "ml": 0.75
       },
       "A1_4v4": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.0833,
+        "ml": 0.2222
       },
       "A1_5v5": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.25,
+        "ml": 0.75
       },
       "A1_4v6": {
-        "heur": 0.8438,
-        "ml": 0.8125
+        "heur": 0.0,
+        "ml": 0.0625
       },
       "A5_3v3": {
-        "heur": 1.0,
-        "ml": 1.0
+        "heur": 0.625,
+        "ml": 0.5625
       },
       "A5_3v6": {
-        "heur": 0.9688,
-        "ml": 0.9688
+        "heur": 0.0938,
+        "ml": 0.1562
       },
       "A5_3v2": {
-        "heur": 1.0,
+        "heur": 0.875,
+        "ml": 0.8125
+      },
+      "A5_4v4": {
+        "heur": 0.1667,
+        "ml": 0.3333
+      },
+      "A5_4v6": {
+        "heur": 0.1562,
+        "ml": 0.375
+      },
+      "A5_4v8": {
+        "heur": 0.0,
+        "ml": 0.0
+      },
+      "A5_4v2": {
+        "heur": 0.8125,
+        "ml": 0.8438
+      },
+      "A5_5v5": {
+        "heur": 0.5625,
+        "ml": 0.8438
+      },
+      "A5_5v8": {
+        "heur": 0.5312,
+        "ml": 0.6875
+      },
+      "A5_5v3": {
+        "heur": 0.8125,
+        "ml": 0.875
+      },
+      "A5_4v1_boss": {
+        "heur": 0.4375,
+        "ml": 0.625
+      },
+      "A9_3v3": {
+        "heur": 0.4375,
+        "ml": 0.3438
+      },
+      "A9_4v4": {
+        "heur": 0.2292,
+        "ml": 0.3125
+      },
+      "A9_4v6": {
+        "heur": 0.25,
+        "ml": 0.375
+      },
+      "A9_4v8": {
+        "heur": 0.2188,
+        "ml": 0.2188
+      },
+      "A9_4v2": {
+        "heur": 0.5,
+        "ml": 0.4688
+      },
+      "A9_5v5": {
+        "heur": 0.7188,
+        "ml": 0.6875
+      },
+      "A9_5v8": {
+        "heur": 0.5625,
+        "ml": 0.7812
+      },
+      "A9_5v3": {
+        "heur": 0.8125,
+        "ml": 0.8438
+      },
+      "A9_5v1_boss": {
+        "heur": 0.6875,
+        "ml": 0.8125
+      }
+    },
+    "cotrain": {
+      "score": 0.6042,
+      "kitEquipo": "libre_heavy_guardia_a6e6",
+      "equipoLibre": {
+        "id": "libre_heavy_guardia_a6e6",
+        "armaduraPeso": 6,
+        "escudoPeso": 6,
+        "arma": {
+          "peso": 1,
+          "grados": [
+            4,
+            1,
+            1
+          ],
+          "tipoArma": "guardia",
+          "tipoDano": "contundente"
+        }
+      },
+      "arquetipo": "Duelista",
+      "animaInv": {
+        "ps": 0,
+        "ag": 5,
+        "rs": 0,
+        "rc": 4
+      },
+      "statOrder": [
+        "rc",
+        "ag",
+        "rc",
+        "ag",
+        "rc",
+        "ag",
+        "rc",
+        "ag",
+        "ag"
+      ],
+      "abilityOrder": [
+        "desestabilizar",
+        "proyectil_bramante",
+        "patada_con_impulso",
+        "arma_viscosa",
+        "marana",
+        "rechazo_enredado",
+        "trampa_de_tarantula"
+      ],
+      "halving_s1_n": 16,
+      "halving_s2_n": 6
+    }
+  },
+  {
+    "clase": "multiple",
+    "heur_wr": 0.452,
+    "ml_wr": 0.6502,
+    "prev_wr": 0.5948,
+    "kept_prev": false,
+    "delta_pp": 19.83,
+    "best_iter": 380,
+    "kb": 94.68,
+    "top_actions": [
+      [
+        "PASS",
+        0.4428
+      ],
+      [
+        "ATK_NORMAL",
+        0.1765
+      ],
+      [
+        "DEF_ESQ",
+        0.1328
+      ],
+      [
+        "multiplicacion",
+        0.0928
+      ],
+      [
+        "BUY_AA_AS",
+        0.0561
+      ],
+      [
+        "reposicion",
+        0.0527
+      ]
+    ],
+    "per_bucket": {
+      "A1_3v3": {
+        "heur": 0.5,
+        "ml": 0.8056
+      },
+      "A1_4v4": {
+        "heur": 0.2222,
+        "ml": 0.2778
+      },
+      "A1_5v5": {
+        "heur": 0.4167,
+        "ml": 0.75
+      },
+      "A1_4v6": {
+        "heur": 0.0312,
+        "ml": 0.125
+      },
+      "A5_3v3": {
+        "heur": 0.5312,
+        "ml": 0.7188
+      },
+      "A5_3v6": {
+        "heur": 0.125,
+        "ml": 0.2812
+      },
+      "A5_3v2": {
+        "heur": 0.9375,
         "ml": 1.0
       },
       "A5_4v4": {
-        "heur": 0.4583,
-        "ml": 0.7708
+        "heur": 0.3125,
+        "ml": 0.5417
+      },
+      "A5_4v6": {
+        "heur": 0.25,
+        "ml": 0.375
+      },
+      "A5_4v8": {
+        "heur": 0.0312,
+        "ml": 0.0938
+      },
+      "A5_4v2": {
+        "heur": 0.9375,
+        "ml": 1.0
+      },
+      "A5_5v5": {
+        "heur": 0.75,
+        "ml": 0.8125
+      },
+      "A5_5v8": {
+        "heur": 0.4062,
+        "ml": 0.5312
+      },
+      "A5_5v3": {
+        "heur": 0.9375,
+        "ml": 1.0
+      },
+      "A5_4v1_boss": {
+        "heur": 0.375,
+        "ml": 0.75
+      },
+      "A9_3v3": {
+        "heur": 0.5,
+        "ml": 0.75
+      },
+      "A9_4v4": {
+        "heur": 0.2708,
+        "ml": 0.6875
+      },
+      "A9_4v6": {
+        "heur": 0.3125,
+        "ml": 0.6875
+      },
+      "A9_4v8": {
+        "heur": 0.0625,
+        "ml": 0.3125
+      },
+      "A9_4v2": {
+        "heur": 0.5938,
+        "ml": 0.8125
+      },
+      "A9_5v5": {
+        "heur": 0.4688,
+        "ml": 0.9375
+      },
+      "A9_5v8": {
+        "heur": 0.5625,
+        "ml": 0.8438
+      },
+      "A9_5v3": {
+        "heur": 0.8125,
+        "ml": 0.8125
+      },
+      "A9_5v1_boss": {
+        "heur": 0.6875,
+        "ml": 0.75
+      }
+    },
+    "cotrain": {
+      "score": 0.8292,
+      "kitEquipo": "libre_duelo_a6e1w1",
+      "equipoLibre": {
+        "id": "libre_duelo_a6e1w1",
+        "armaduraPeso": 6,
+        "escudoPeso": 1,
+        "arma": {
+          "peso": 1,
+          "grados": [
+            4,
+            1,
+            1
+          ],
+          "tipoArma": "duelo",
+          "tipoDano": "perforante"
+        }
+      },
+      "arquetipo": "Vanguardia",
+      "animaInv": {
+        "ps": 1,
+        "ag": 1,
+        "rs": 5,
+        "rc": 2
+      },
+      "statOrder": [
+        "rc",
+        "ps",
+        "ag",
+        "rs",
+        "rc",
+        "rs",
+        "rs",
+        "rs",
+        "rs"
+      ],
+      "abilityOrder": [
+        "flanqueo_multiple",
+        "reposicion",
+        "extrapolacion",
+        "retratos_imperfectos",
+        "armada",
+        "sacrificio",
+        "acto_reflejo"
+      ],
+      "halving_s1_n": 16,
+      "halving_s2_n": 6
+    }
+  },
+  {
+    "clase": "psionico",
+    "heur_wr": 0.5246,
+    "ml_wr": 0.7057,
+    "prev_wr": 0.6195,
+    "kept_prev": false,
+    "delta_pp": 18.1,
+    "best_iter": 330,
+    "kb": 95.23,
+    "top_actions": [
+      [
+        "PASS",
+        0.3986
+      ],
+      [
+        "ATK_NORMAL",
+        0.1857
+      ],
+      [
+        "DEF_DESV",
+        0.1552
+      ],
+      [
+        "DEF_ESQ",
+        0.0942
+      ],
+      [
+        "control_mental",
+        0.0716
+      ],
+      [
+        "BUY_AA_AS",
+        0.0574
+      ]
+    ],
+    "per_bucket": {
+      "A1_3v3": {
+        "heur": 0.7222,
+        "ml": 0.9444
+      },
+      "A1_4v4": {
+        "heur": 0.2778,
+        "ml": 0.5833
+      },
+      "A1_5v5": {
+        "heur": 0.5278,
+        "ml": 0.7778
+      },
+      "A1_4v6": {
+        "heur": 0.0,
+        "ml": 0.2188
+      },
+      "A5_3v3": {
+        "heur": 0.6562,
+        "ml": 0.875
+      },
+      "A5_3v6": {
+        "heur": 0.125,
+        "ml": 0.375
+      },
+      "A5_3v2": {
+        "heur": 0.9062,
+        "ml": 1.0
+      },
+      "A5_4v4": {
+        "heur": 0.4167,
+        "ml": 0.4583
       },
       "A5_4v6": {
         "heur": 0.4062,
-        "ml": 0.7812
+        "ml": 0.6875
       },
       "A5_4v8": {
-        "heur": 0.3438,
-        "ml": 0.5312
+        "heur": 0.0,
+        "ml": 0.0
       },
       "A5_4v2": {
-        "heur": 0.8438,
-        "ml": 0.875
+        "heur": 0.9062,
+        "ml": 0.9375
       },
       "A5_5v5": {
-        "heur": 1.0,
+        "heur": 0.7188,
         "ml": 1.0
       },
       "A5_5v8": {
-        "heur": 0.8125,
+        "heur": 0.4375,
         "ml": 0.7188
       },
       "A5_5v3": {
@@ -1173,180 +2641,94 @@
         "ml": 1.0
       },
       "A5_4v1_boss": {
-        "heur": 0.125,
-        "ml": 0.0
+        "heur": 0.375,
+        "ml": 0.75
       },
       "A9_3v3": {
-        "heur": 0.6562,
-        "ml": 0.875
+        "heur": 0.5938,
+        "ml": 0.75
       },
       "A9_4v4": {
-        "heur": 0.0417,
-        "ml": 0.3542
+        "heur": 0.5417,
+        "ml": 0.6875
       },
       "A9_4v6": {
-        "heur": 0.1875,
-        "ml": 0.4062
+        "heur": 0.4062,
+        "ml": 0.5625
       },
       "A9_4v8": {
-        "heur": 0.3125,
-        "ml": 0.5
-      },
-      "A9_4v2": {
-        "heur": 0.125,
+        "heur": 0.1562,
         "ml": 0.2812
       },
-      "A9_5v5": {
-        "heur": 0.9688,
-        "ml": 0.9688
-      },
-      "A9_5v8": {
-        "heur": 0.9375,
-        "ml": 0.9062
-      },
-      "A9_5v3": {
-        "heur": 0.0625,
-        "ml": 0.5938
-      },
-      "A9_5v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0625
-      }
-    }
-  },
-  {
-    "clase": "tormenta",
-    "heur_wr": 0.4753694581280788,
-    "ml_wr": 0.541871921182266,
-    "prev_wr": 0.5578817733990148,
-    "kept_prev": true,
-    "delta_pp": 6.650246305418722,
-    "best_iter": 240,
-    "kb": 86.2021484375,
-    "sec": 456.1629500389099,
-    "top_actions": [
-      [
-        "PASS",
-        0.3888
-      ],
-      [
-        "DEF_ESQ",
-        0.311
-      ],
-      [
-        "ATK_NORMAL",
-        0.0614
-      ],
-      [
-        "sobrecarga",
-        0.0446
-      ],
-      [
-        "invocacion_rayo",
-        0.0446
-      ],
-      [
-        "BUY_AA_AS",
-        0.0409
-      ]
-    ],
-    "per_bucket": {
-      "A1_3v3": {
-        "heur": 0.9722,
-        "ml": 0.9722
-      },
-      "A1_4v4": {
-        "heur": 0.9444,
-        "ml": 0.9722
-      },
-      "A1_5v5": {
-        "heur": 0.9722,
-        "ml": 1.0
-      },
-      "A1_4v6": {
-        "heur": 0.6875,
-        "ml": 0.75
-      },
-      "A5_3v3": {
-        "heur": 0.8438,
-        "ml": 0.9062
-      },
-      "A5_3v6": {
-        "heur": 0.3125,
-        "ml": 0.5
-      },
-      "A5_3v2": {
-        "heur": 0.9375,
-        "ml": 0.9062
-      },
-      "A5_4v4": {
-        "heur": 0.4375,
-        "ml": 0.4375
-      },
-      "A5_4v6": {
-        "heur": 0.1562,
-        "ml": 0.3438
-      },
-      "A5_4v8": {
-        "heur": 0.2188,
-        "ml": 0.3125
-      },
-      "A5_4v2": {
-        "heur": 0.6562,
-        "ml": 0.6875
-      },
-      "A5_5v5": {
-        "heur": 0.9688,
+      "A9_4v2": {
+        "heur": 0.625,
         "ml": 0.9375
       },
-      "A5_5v8": {
-        "heur": 0.3125,
-        "ml": 0.8125
-      },
-      "A5_5v3": {
-        "heur": 0.9062,
-        "ml": 0.875
-      },
-      "A5_4v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0625
-      },
-      "A9_3v3": {
-        "heur": 0.5,
-        "ml": 0.4688
-      },
-      "A9_4v4": {
-        "heur": 0.0,
-        "ml": 0.0833
-      },
-      "A9_4v6": {
-        "heur": 0.0312,
-        "ml": 0.0312
-      },
-      "A9_4v8": {
-        "heur": 0.125,
-        "ml": 0.1562
-      },
-      "A9_4v2": {
-        "heur": 0.0938,
-        "ml": 0.0625
-      },
       "A9_5v5": {
-        "heur": 0.7188,
-        "ml": 0.6875
+        "heur": 0.75,
+        "ml": 0.7812
       },
       "A9_5v8": {
-        "heur": 0.5625,
-        "ml": 0.75
+        "heur": 0.5938,
+        "ml": 0.9062
       },
       "A9_5v3": {
-        "heur": 0.125,
-        "ml": 0.4062
+        "heur": 1.0,
+        "ml": 1.0
       },
       "A9_5v1_boss": {
-        "heur": 0.0,
-        "ml": 0.0
+        "heur": 0.5625,
+        "ml": 0.8125
       }
+    },
+    "cotrain": {
+      "score": 0.7708,
+      "kitEquipo": "libre_duelo_a6e1w1",
+      "equipoLibre": {
+        "id": "libre_duelo_a6e1w1",
+        "armaduraPeso": 6,
+        "escudoPeso": 1,
+        "arma": {
+          "peso": 1,
+          "grados": [
+            4,
+            1,
+            1
+          ],
+          "tipoArma": "duelo",
+          "tipoDano": "perforante"
+        }
+      },
+      "arquetipo": "Duelista",
+      "animaInv": {
+        "ps": 0,
+        "ag": 5,
+        "rs": 1,
+        "rc": 3
+      },
+      "statOrder": [
+        "rc",
+        "ag",
+        "rs",
+        "rc",
+        "ag",
+        "rc",
+        "ag",
+        "ag",
+        "ag"
+      ],
+      "abilityOrder": [
+        "control_mental",
+        "posesion_de_chill",
+        "rabia_controlada",
+        "exhalacion_psiquica",
+        "gaslight_bueno",
+        "imbuido_psionico",
+        "pandemonium",
+        "posesion"
+      ],
+      "halving_s1_n": 16,
+      "halving_s2_n": 6
     }
   }
 ]

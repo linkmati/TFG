@@ -663,7 +663,7 @@ seccion("Segador");
 
 seccion("Aberrante");
 {
-  const u = unidad("aberrante", { atrs: { FUE: 1, CON: 6, TEC: 3 }, armaId: "desarmado" });
+  const u = unidad("aberrante", { anima: 1, habilidadesAnima: ["tentaculos"], atrs: { FUE: 1, CON: 6, TEC: 3 }, armaId: "desarmado" });
   const vals = api.valoresArma(u.pj, reglas).valores;
   // Canon 0.14: tabla desarmado por STAT. CON 6 + 3 (Tentáculos) = 9 → 40/45/40.
   probar("tentaculos: desarmado usa CON y tabla canonica",
@@ -885,9 +885,12 @@ seccion("Regresiones RCA Carbono 0.14");
   const uv = unidad("destructor"); // Vanguardia
   uv.est.rc = 0;
   const foeV = enemigo({ ps: 1000 });
-  api.resolverAtaque(foeV, uv, { defensa: "auto", tipoDano: "cortante" }, reglas, "v1");
+  api.resolverAtaque(foeV, uv, {
+    defensa: "sin", tipoDano: "verdadero", perfil: [30, 0, 0],
+    tiroAtacante: { n: 1, dados: [6], exitos: 5, seises: 1 },
+  }, reglas, "v1");
   api.inicioTurno(uv, reglas, [], 2);
-  probar("arquetipo Vanguardia acredita +1 RC al ser objetivo de ataque enemigo",
+  probar("arquetipo Vanguardia acredita +1 RC al recibir dano/bloquear (no al esquivar)",
     (uv.est.stats.rcGanadoArquetipo || 0) === 1, uv.est.stats.rcGanadoArquetipo);
   const ue = unidad("cronomante", { anima: 5 }); // Especialista/Estratega
   ue.est.rc = 0;
@@ -897,9 +900,9 @@ seccion("Regresiones RCA Carbono 0.14");
   const arqTrasInicio = ue.est.stats.rcGanadoArquetipo || 0;
   const sintAS = api.sintonizarEspecialista(ue, "as", reglas, []);
   const sintAP = api.sintonizarEspecialista(ue, "ap", reglas, []);
-  probar("arquetipo Especialista/Estratega: sin RC pasivo extra (universal) y Sintonizar AS +2 / AP +5",
+  probar("arquetipo Especialista/Estratega: sin RC pasivo extra (universal) y Sintonizar AS +2 / AP +6",
     ue.d.rcMax >= 12 && rcTrasInicio === rcPasivoUniversal && arqTrasInicio === 0
-    && sintAS === 2 && sintAP === 5 && (ue.est.stats.rcGanadoArquetipo || 0) === 7,
+    && sintAS === 2 && sintAP === 6 && (ue.est.stats.rcGanadoArquetipo || 0) === 8,
     `inicio=${rcTrasInicio}/${rcPasivoUniversal} rcMax=${ue.d.rcMax} arq=${arqTrasInicio} as=${sintAS} ap=${sintAP} totalArq=${ue.est.stats.rcGanadoArquetipo}`);
   // RC pasivo universal (todos los arquetipos): clamp(floor((rcMax-6)/3), 0, 5).
   const statsRC = (pts) => api.statsAnimaCarbon(0, 0, 0, Math.min(pts, 6), { ps: 0, ag: 0, rs: 0, rc: Math.max(0, pts - 6) });
@@ -957,12 +960,21 @@ seccion("Regresiones RCA Carbono 0.14");
 // ── 6c. Fixes 0.14 solicitados ────────────────────────────────────────
 seccion("Fixes 0.14 solicitados");
 {
-  // 1. Guardián: regeneración de RC acotada a 1/turno.
-  const g9 = unidad("guardian", { anima: 9 });
-  probar("fix1 guardián: regen RC = 1/turno", g9.d.rcRegen === 1, g9.d.rcRegen);
+  // 1. Guardián: regen RC universal (tabla Carbono, sin tope pasivo).
+  const g9 = unidad("guardian", { anima: 0 });
+  probar("fix1 guardián Á0: 9 RC → regen 1/turno",
+    g9.d.rcMax === 9 && g9.d.rcRegen === 1,
+    `rcMax=${g9.d.rcMax} rcRegen=${g9.d.rcRegen}`);
   g9.est.rc = 0;
   api.inicioTurno(g9, reglas, [], 2);
-  probar("fix1 guardián: +1 RC al inicio del turno", g9.est.rc === 1, g9.est.rc);
+  probar("fix1 guardián Á0: +1 RC al inicio del turno", g9.est.rc === 1, g9.est.rc);
+  const g12 = unidad("guardian", { anima: 3, animaInv: { rc: 3 } });
+  probar("fix1 guardián Á3: 12 RC → regen 2/turno (sin tope)",
+    g12.d.rcMax === 12 && g12.d.rcRegen === 2,
+    `rcMax=${g12.d.rcMax} rcRegen=${g12.d.rcRegen}`);
+  g12.est.rc = 0;
+  api.inicioTurno(g12, reglas, [], 2);
+  probar("fix1 guardián Á3: +2 RC al inicio del turno", g12.est.rc === 2, g12.est.rc);
 
   // 2. Halo: se activa al GASTAR RC (también al pagar un Poder), no al recibir.
   const ug = unidad("guardian");
@@ -1124,14 +1136,14 @@ seccion("Fixes 0.14 solicitados");
     `ps=${fC2.est.ps} par=${fC2.est.eeContadores.paralisis}`);
 
   // 12. Aberrante: CON como TEC en ataque y defensa.
-  const ab = unidad("aberrante", { anima: 0, atrs: { CON: 6, TEC: 3 } });
+  const ab = unidad("aberrante", { anima: 1, habilidadesAnima: ["tentaculos"], atrs: { CON: 6, TEC: 3 } });
   probar("fix12 aberrante: statTEC = CON", api.statTECDe(ab) === 6, api.statTECDe(ab));
   forzar(0.9);
   const rAb = atacar(ab, enemigo(), {});
   probar("fix12 aberrante: ataca con pool CON",
     rAb.tiroAtacante.n === 6, rAb.tiroAtacante.n);
   const abD = unidad("aberrante", {
-    anima: 0, atrs: { CON: 6, TEC: 3, AGI: 1, FUE: 1 },
+    anima: 1, habilidadesAnima: ["tentaculos"], atrs: { CON: 6, TEC: 3, AGI: 1, FUE: 1 },
   });
   abD.est.ag = 100;
   forzar(0.9);
@@ -1343,10 +1355,18 @@ if (reporte && reporte.carbon) {
   probar("Contrato = 10.0", d.contrato.nota === 10, d.contrato.nota);
   // 472 checks: Fijar Objetivo/Anacronismo dejan de ser imbuidos y Sembrado
   // deja de aplicar Terror inmediato (correcciones 0.14 del motor Carbono).
-  probar("Fidelidad = 10.0 (472/472)",
-    d.fidelidad.nota === 10 && d.fidelidad.pass === 472 && d.fidelidad.fail === 0
-    && d.fidelidad.fallos.length === 0,
-    `${d.fidelidad.pass}/${d.fidelidad.total}`);
+  // 1-12 introduce 3 deltas deliberados frente a Classes 0.14:
+  // Camada AS, Tentaculos T1 y Contagio nativa.
+  const DELTAS_1_12 = [
+    "fidelidad.accion.chaman/camada",
+    "fidelidad.tier.aberrante/tentaculos",
+    "fidelidad.tier.aberrante/contagio",
+  ];
+  const fallosFid = d.fidelidad.fallos.map(f => f.check).sort();
+  probar("Fidelidad 1-12 (472 checks, 3 deltas deliberados)",
+    d.fidelidad.nota >= 9.9 && d.fidelidad.pass === 469 && d.fidelidad.fail === 3
+    && JSON.stringify(fallosFid) === JSON.stringify(DELTAS_1_12.slice().sort()),
+    `${d.fidelidad.pass}/${d.fidelidad.total} ${fallosFid.join(",")}`);
   probar("Runtime honesto ≥ 8.5", d.runtime.nota >= 8.5, d.runtime.nota);
 } else {
   probar("reporte de auditoría legible", false);
@@ -1357,8 +1377,8 @@ if (reporte && reporte.carbon) {
   const azC = api.AZ20_CARBON;
   probar("AZ20_CARBON: 20 niveles con danoUsual ≤ 270 (60/90/120) y crecimiento suave",
     Array.isArray(azC) && azC.length === 20
-    && azC.every(f => f.danoUsual <= 270 && f.danoUsual >= 110 && f.danoMax >= f.danoUsual) && azC[0].danoUsual === 110
-    && azC[19].danoUsual === 270 && azC[19].danoMax === 480,
+    && azC.every(f => f.danoUsual <= 270 && f.danoUsual >= 130 && f.danoMax >= f.danoUsual) && azC[0].danoUsual === 130
+    && azC[19].danoUsual === 255 && azC[19].danoMax === 520,
     JSON.stringify({ az1: azC[0], az20: azC[19] }));
 
   const pfConst = api.perfilDanoAZCarbon(20, "constante");
@@ -1630,26 +1650,26 @@ seccion("10. animaInv:'ml' y TEC por tabla AZ (sin igualar PJ = Enemigo)");
   const pjA1 = api.crearPJCarbon({ clase: "cazador", anima: 1 }, R);
   const pjA5 = api.crearPJCarbon({ clase: "aberrante", anima: 5 }, R);
   const pjA9 = api.crearPJCarbon({ clase: "futurista", anima: 9 }, R);
-  probar("crearPJCarbon asigna TEC de AZ20 (Á1→4, Á5→5, Á9→6) y alinea CON/MEN",
+  probar("crearPJCarbon asigna TEC de AZ20 (Á1→4, Á5→6, Á9→7) y alinea CON/MEN",
     pjA1.pj.atrs.TEC === 4
-      && pjA5.pj.atrs.TEC === 5 && api.statTECDe(pjA5) === 5
-      && pjA9.pj.atrs.TEC === 6 && api.statTECDe(pjA9) === 6,
+      && pjA5.pj.atrs.TEC === 6 && api.statTECDe(pjA5) === 6
+      && pjA9.pj.atrs.TEC === 7 && api.statTECDe(pjA9) === 7,
     JSON.stringify({ a1: pjA1.pj.atrs.TEC, a5: api.statTECDe(pjA5), a9: api.statTECDe(pjA9) }));
 
   // 4v8 Á9 vs AZ5: PJs mantienen TEC=6 y enemigos mantienen TEC=5
   const eqPJ9 = [api.crearPJCarbon({ clase: "cazador", anima: 9 }, R), api.crearPJCarbon({ clase: "aberrante", anima: 9 }, R)];
-  const eqEN5 = [api.crearUnidad(api.crearEnemigo({ az: 5, tec: 5 }), R)];
+  const eqEN5 = [api.crearUnidad(api.crearEnemigo({ az: 5, tec: 6 }), R)];
   grupoEq.aplicarContratoGrupo(eqPJ9, eqEN5, { uniformarRSJugadorCarbon: api.uniformarRSJugadorCarbon });
-  probar("4v8 Á9 vs AZ5: PJ conserva TEC=6 (y CON=6) mientras enemigo conserva TEC=5",
-    eqPJ9[0].pj.atrs.TEC === 6 && eqPJ9[1].pj.atrs.CON === 6 && eqEN5[0].pj.atrs.TEC === 5,
+  probar("4v8 Á9 vs AZ5: PJ conserva TEC=7 (y CON=7) mientras enemigo conserva TEC=6",
+    eqPJ9[0].pj.atrs.TEC === 7 && eqPJ9[1].pj.atrs.CON === 7 && eqEN5[0].pj.atrs.TEC === 6,
     JSON.stringify({ pj0: eqPJ9[0].pj.atrs.TEC, pj1CON: eqPJ9[1].pj.atrs.CON, en: eqEN5[0].pj.atrs.TEC }));
 
   // 4v2 Á5 vs AZ10: PJs conservan TEC=5 mientras boss AZ10 conserva TEC=7
   const eqPJ5 = [api.crearPJCarbon({ clase: "futurista", anima: 5 }, R)];
   const eqEN10 = [api.crearUnidad(api.crearEnemigo({ az: 10, tec: 7 }), R)];
   grupoEq.aplicarContratoGrupo(eqPJ5, eqEN10, { uniformarRSJugadorCarbon: api.uniformarRSJugadorCarbon });
-  probar("4v2 Á5 vs AZ10: PJ conserva TEC=5 (y MEN=5) mientras boss AZ10 conserva TEC=7",
-    eqPJ5[0].pj.atrs.TEC === 5 && eqPJ5[0].pj.atrs.MEN === 5 && eqEN10[0].pj.atrs.TEC === 7,
+  probar("4v2 Á5 vs AZ10: PJ conserva TEC=6 (y MEN=6) mientras boss AZ10 conserva TEC=7",
+    eqPJ5[0].pj.atrs.TEC === 6 && eqPJ5[0].pj.atrs.MEN === 6 && eqEN10[0].pj.atrs.TEC === 7,
     JSON.stringify({ pjMEN: eqPJ5[0].pj.atrs.MEN, en: eqEN10[0].pj.atrs.TEC }));
 }
 

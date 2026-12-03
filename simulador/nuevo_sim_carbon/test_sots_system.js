@@ -31,8 +31,8 @@ function sha(v) { return crypto.createHash("sha256").update(JSON.stringify(v)).d
 
 // Goldens fijados antes de Fase 4 (stack legacy de 4 archivos).
 const SHA_KITS_BASE = "ff97e65fe14db0e473e8cd162f93a3e5c77212c063c955b716a54f4e592fc0a9";
-const SHA_KITS_CARBON = "d99ddc9f4bc04311557ed86b7e95927bd02519e9488d1593e2f6e63ec89e37d4";
-const SHA_PARCHES = "f17c9461a840f31cda2e2cc830510c86b014b7dd5ce52d7282e7f40e12235c2c";
+const SHA_KITS_CARBON = "46894f4258bdc84eb44689c04415ec7d095de4cefeb28cd05ecb1757b4125a92";
+const SHA_PARCHES = "a2fc917deec32cdbe02c0512208ada6cd0991f1ead44def78556bc093ab87c90";
 const SHA_CAPACIDADES = "963e5b3221d9d63277fc6770a5b592017317f9f6104b91dd7c61b1b50ce05c77";
 const SHA_CLASES_CARBON = "3ba9c782b8c5c4fe4dfd5282d1d833d3dbd65292f0b3d6a326db79e596e8eb7c";
 
@@ -137,7 +137,7 @@ check("datos: equipo, amenazas y reglas deepStrictEqual", () => {
   assert.deepStrictEqual(D.CONFIG_DEF, legData.CONFIG_DEF);
   assert.strictEqual(D.AZ20.length, 20);
   assert.deepStrictEqual(D.aFormatoAmenazaMotor(D.AZ20[0]), {
-    az: 1, ps: 200, ag: 125, rs: 160, tec: 4, dano: 100,
+    az: 1, ps: 300, ag: 175, rs: 200, tec: 4, dano: 220,
     danoMedio: 0, danoMedioPS: 0, rcTurno: 1,
   });
 });
@@ -225,12 +225,12 @@ const build = H.construirKitsCarbon(H.HABILIDADES_9_POR_CLASE);
 const clasesCarb = JSON.parse(JSON.stringify(C.CLASES_BASE));
 const golden = H.instalarOverlayCarbon({ CLASES: clasesCarb }, H.HABILIDADES_9_POR_CLASE);
 
-check("overlay: 284 parches en orden literal + SHA-256", () => {
-  assert.strictEqual(build.parches.length, 284);
+  check("overlay: 321 parches en orden literal + SHA-256", () => {
+    assert.strictEqual(build.parches.length, 321);
   assert.strictEqual(sha(build.parches), SHA_PARCHES);
   assert.deepStrictEqual(build.parches, legCarbData.PARCHES);
   assert.strictEqual(build.parches[0].id, "tsunami");
-  assert.strictEqual(build.parches[283].campo, "catDoc");
+  assert.strictEqual(build.parches[293].campo, "catDoc");
 });
 check("overlay: kits Carbono deepStrictEqual + SHA-256", () => {
   assert.deepStrictEqual(build.kits, legCarbData.KITS);

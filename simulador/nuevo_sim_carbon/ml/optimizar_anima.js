@@ -36,6 +36,10 @@ const IA = pos[1] || "ml";
 const BEAM = Math.max(2, Number(pos[2]) || 4);
 const CLASE_SINGLE = flag("clase");
 const WORKERS = Math.max(1, Math.min(12, Number(flag("workers")) || Math.min(12, os.cpus().length)));
+// Wave 3: `--clases15` optimiza las 15 clases; `--habs=ml` activa el
+// desbloqueo progresivo de habilidades de Ánima (se reenvía a los workers).
+const CLASES15 = args.includes("--clases15");
+const HABS = flag("habs");
 
 // ── Presupuesto de Ánima por punto (opt-in; sin flag = comportamiento default) ──
 // `--porPunto=30,15,10,1` → { ps: 30, rs: 15, ag: 10, rc: 1 } (orden ps,rs,ag,rc).
@@ -84,6 +88,8 @@ function argsHeredables() {
   if (KIT_GLOBAL) extra.push(`--kit=${KIT_GLOBAL}`);
   if (KITS_FILE) extra.push(`--kits=${KITS_FILE}`);
   if (flag("out")) extra.push(`--out=${OUT_PATH}`);
+  if (CLASES15) extra.push("--clases15");
+  if (HABS) extra.push(`--habs=${HABS}`);
   return extra;
 }
 
@@ -91,6 +97,10 @@ const CLASES_10 = [
   "cazador", "destructor", "guardian", "cronomante", "futurista",
   "chaman", "segador", "aberrante", "velocista", "tormenta",
 ];
+const CLASES_15 = CLASES_10.concat([
+  "fenix", "arquitecto", "tejedor", "multiple", "psionico",
+]);
+const CLASES_SEL = CLASES15 ? CLASES_15 : CLASES_10;
 
 // Arquetipos RC del entorno 0.14 (Estratega limitado a 1/3 del equipo)
 const ARQS_3 = ["Vanguardia", "Duelista", "Estratega"];
@@ -129,8 +139,8 @@ if (!CLASE_SINGLE && WORKERS > 1) {
   let failed = false;
 
   const runNext = () => {
-    while (!failed && active < WORKERS && nextIdx < CLASES_10.length) {
-      const cl = CLASES_10[nextIdx++];
+    while (!failed && active < WORKERS && nextIdx < CLASES_SEL.length) {
+      const cl = CLASES_SEL[nextIdx++];
       active++;
       const child = spawn(process.execPath, [
         __filename, String(N), IA, String(BEAM), `--clase=${cl}`, "--workers=1", "--hijo=1",
@@ -157,10 +167,10 @@ if (!CLASE_SINGLE && WORKERS > 1) {
         const parsed = JSON.parse(m[1]);
         results[cl] = parsed.entry;
         console.log(parsed.line);
-        if (nextIdx >= CLASES_10.length && active === 0) {
+        if (nextIdx >= CLASES_SEL.length && active === 0) {
           const ordered = {};
           const tot = { ps: 0, ag: 0, rs: 0, rc: 0 };
-          for (const c of CLASES_10) {
+          for (const c of CLASES_SEL) {
             ordered[c] = results[c];
             for (const k of ["ps", "ag", "rs", "rc"]) tot[k] += results[c].a9[k];
           }
@@ -203,6 +213,32 @@ const motor = {
   grupoEquipo: GE, grupoBatalla: GB,
 };
 
+// Fallback seguro para las 5 clases nuevas sin entrada en ml/anima_builds.json.
+let _buildsMLCache = null;
+function buildsML() {
+  if (_buildsMLCache !== null) return _buildsMLCache;
+  const fn = (typeof globalThis._cargarAnimaBuildsML === "function")
+    ? globalThis._cargarAnimaBuildsML
+    : (typeof _cargarAnimaBuildsML === "function" ? _cargarAnimaBuildsML : null);
+  _buildsMLCache = (typeof fn === "function" ? (fn() || {}) : {});
+  return _buildsMLCache;
+}
+function tieneBuildML(cl) {
+  const b = buildsML()[cl];
+  if (!b || typeof b !== "object" || Object.keys(b).length === 0) return false;
+  if (Array.isArray(b.orden) && b.orden.length === 0) return false;
+  return true;
+}
+function invDeClase(cl, animaInvDefault) {
+  if (animaInvDefault !== "ml") return animaInvDefault;
+  return tieneBuildML(cl) ? "ml" : "proporcional";
+}
+function habsDeClase(cl) {
+  if (!HABS) return undefined;
+  if (HABS !== "ml") return HABS;
+  return tieneBuildML(cl) ? "ml" : "random";
+}
+
 const STATS = ["ps", "ag", "rs", "rc"];
 
 function durezaBaseClase(cl) {
@@ -213,7 +249,7 @@ function durezaBaseClase(cl) {
 function sortearEquipoClases(claseTarget, nPJ, seed) {
   let s = (seed >>> 0) || 1;
   const rnd = () => { s = (Math.imul(1664525, s) + 1013904223) >>> 0; return s / 4294967296; };
-  const pool = CLASES_10.filter(c => c !== claseTarget);
+  const pool = CLASES_SEL.filter(c => c !== claseTarget);
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));
     const tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
@@ -252,7 +288,9 @@ function evalFormatoCadena(claseTarget, anima, fmt, azLvl, invTarget, n, seedBas
     semilla(seedBase + i * 2);
     const eq1 = miembros.map((m, idx) => {
       const u = crearPJCarbon({
-        clase: m.clase, anima, animaInv: m.esTarget ? invTarget : "ml",
+        clase: m.clase, anima,
+        animaInv: m.esTarget ? invTarget : invDeClase(m.clase, "ml"),
+        habilidadesAnima: habsDeClase(m.clase),
         arquetipoRC: m.esTarget ? arqTarget : m.arqAliado,
         kitEquipo: kitDeClase(m.clase) || undefined,
         nombre: `${m.clase}#${idx + 1}`,
@@ -311,7 +349,7 @@ function evalFormatoCadena(claseTarget, anima, fmt, azLvl, invTarget, n, seedBas
 }
 
 function scoreNivel(claseId, A, inv, n, seedBase) {
-  const azBase = Math.max(2, Math.min(20, A));
+  const azBase = Math.max(1, Math.min(20, A));
   let sc = 0, sing = 0, ol = 0;
   for (let f = 0; f < FORMATOS.length; f++) {
     const fmt = FORMATOS[f];
@@ -401,7 +439,7 @@ if (CLASE_SINGLE) {
 } else {
   const t0 = Date.now();
   const out = {};
-  for (const cl of CLASES_10) {
+  for (const cl of CLASES_SEL) {
     const res = optimizarClase(cl);
     out[cl] = res.entry;
     console.log(res.line);

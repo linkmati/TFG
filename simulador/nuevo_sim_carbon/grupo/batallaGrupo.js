@@ -82,7 +82,9 @@
     return unidades.map((u, i) => {
       const bono = (Number(d.pasivaSimDe(u, "bonoIniciativa")) || 0)
         + (Number(u.est.contadorIniciativa) || 0);
-      const t = d.tirar(Number(u.pj.atrs && u.pj.atrs.VOL) || 0, {}, d.reglas);
+      // Wave 1: Celestial VOL obtiene exito 3+ tambien en iniciativa.
+      const opTirada = (u.pj && u.pj.statCelestial === "VOL") ? { statPlus: true } : {};
+      const t = d.tirar(Number(u.pj.atrs && u.pj.atrs.VOL) || 0, opTirada, d.reglas);
       const moneda = d.rng();
       // La tirada se conserva para los ciclos siguientes: solo los
       // modificadores de iniciativa (pasivas/contador) pueden alterar el orden.
@@ -253,13 +255,23 @@
           const valor = (u) => (u.est.iniciativaRoll || 0)
             + (Number(depsInic.pasivaSimDe(u, "bonoIniciativa")) || 0)
             + (Number(u.est.contadorIniciativa) || 0);
-          orden = expandirTurnosBoss(orden.slice().sort((a, b) =>
+          // Reordenar sobre la lista de unidades SIN las copias de turno extra
+          // ya expandidas: expandirTurnosBoss añade copias por `turnosPorCiclo`,
+          // y reexpandir la orden anterior las multiplicaba cada ciclo hasta
+          // hacer el combate interminable.
+          const baseOrden = [];
+          const vistosOrden = new Set();
+          for (const u of orden) if (!vistosOrden.has(u)) { vistosOrden.add(u); baseOrden.push(u); }
+          orden = expandirTurnosBoss(baseOrden.sort((a, b) =>
             (valor(b) - valor(a))
             || ((b.est.iniciativaSeises || 0) - (a.est.iniciativaSeises || 0))
             || ((a.est.iniciativaMoneda != null ? a.est.iniciativaMoneda : 0.5)
               - (b.est.iniciativaMoneda != null ? b.est.iniciativaMoneda : 0.5))
           ));
         }
+        // Cota de seguridad: aunque un boss declare muchos turnos por ciclo, la
+        // orden nunca debe crecer sin límite (evita bucles prácticos infinitos).
+        if (orden.length > 256) orden = orden.slice(0, 256);
       }
       if (o.alCiclo) o.alCiclo({ ciclo, orden, entradas, ordenPrevio, eqPJ, eqEN, todas });
 

@@ -80,9 +80,9 @@ const EE_DOC = {
     ],
   },
   "aberrante/tsunami": { tipo: "limpia", limpia: "todas" },
-  "cazador/fijar_objetivo": { tipo: "ee", aplicaEE: "marca", pot: 1 },
+  "cazador/fijar_objetivo": { tipo: "sinEE" },
   "cronomante/pausa": { tipo: "ee", aplicaEE: "paralisis", pot: 2 },
-  "aberrante/garras_terribles": { tipo: "ee", aplicaEE: "terror", pot: 3 },
+  "aberrante/garras_terribles": { tipo: "sinEE" },
   "aberrante/aberrante_ii_7": { tipo: "ee", aplicaEE: "paralisis", pot: 1 },
 };
 const TRIGGER_DOC = {
@@ -450,6 +450,10 @@ function rcCoincide(doc, h) {
   return true;
 }
 function compararEE(esperado, h) {
+  if (esperado.tipo === "sinEE") {
+    if (h.aplicaEE || h.ee) return { pass: false, detalle: "EE no canónica: " + (h.aplicaEE || (h.ee && h.ee.id)) };
+    return { pass: true, detalle: "sin EE (canónico)" };
+  }
   if (esperado.tipo === "implantes") {
     if (h.aplicaEE) return { pass: false, detalle: "aplicaEE enemigo espurio: " + h.aplicaEE };
     if (h.danoVerdadero !== esperado.danoVerdadero) return { pass: false, detalle: "danoVerdadero=" + h.danoVerdadero };

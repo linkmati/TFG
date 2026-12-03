@@ -315,7 +315,10 @@
 
   function crearEquipoAZ(nivel, n, dano, r, motor) {
     return GRUPO_EQUIPO.crearEquipoAZ(n, {
-      nivel, dano, reglas: r, crearEnemigoMixto: motor.crearEnemigoMixto, crearUnidad: motor.crearUnidad,
+      nivel, dano, reglas: r,
+      rng: motor.rng,
+      aplicarVarianteEnemigoCarbon: motor.aplicarVarianteEnemigoCarbon,
+      crearEnemigoMixto: motor.crearEnemigoMixto, crearUnidad: motor.crearUnidad,
     });
   }
 

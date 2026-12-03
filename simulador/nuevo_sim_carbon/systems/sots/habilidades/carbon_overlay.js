@@ -356,6 +356,42 @@
     if (!clasesRef && Array.isArray(root.CLASES)) clasesRef = root.CLASES;
     if (clasesRef) BUILD.hidratarClasesEnSitio(clasesRef, KITS);
 
+    // Wave 2A: kits Carbono exclusivos (Fenix, Arquitecto-F). Se clonan y se
+    // hidratan APARTE de KITS para que SHA_KITS_CARBON siga intacto.
+    var KITS_EXTRA = null;
+    var EXTRA = (typeof SOTS_SYS_HAB_CARBON_EXTRA !== "undefined")
+      ? SOTS_SYS_HAB_CARBON_EXTRA
+      : (root ? root.SOTS_SYS_HAB_CARBON_EXTRA : null);
+    if (!EXTRA) {
+      try {
+        if (typeof require === "function") EXTRA = require("./kits/carbon_extra.js");
+      } catch (e) { /* modulo opcional */ }
+    }
+    if (EXTRA && EXTRA.KITS_CARBON_EXTRA) {
+      KITS_EXTRA = OPS.clonar(EXTRA.KITS_CARBON_EXTRA);
+      var ordenExtra = EXTRA.CLASES_EXTRA_ORDEN || Object.keys(KITS_EXTRA);
+      ordenExtra.forEach(function (id) {
+        var kit = KITS_EXTRA[id];
+        if (!kit) return;
+        BUILD.prepararKitCarbon(kit, id);
+        if (!clasesRef) return;
+        var cl = null;
+        for (var i = 0; i < clasesRef.length; i++) {
+          if (clasesRef[i] && clasesRef[i].id === id) { cl = clasesRef[i]; break; }
+        }
+        if (!cl) return;
+        cl.habilidades = kit.habilidades;
+        cl.pasivas = kit.pasivas;
+        cl.base = kit.base;
+        cl.anima = kit.anima;
+        cl.stats = kit.statsCanonicos;
+        cl.habilidades9 = true;
+        cl.habilidadesFull = true;
+        if (kit.celestial) cl.celestial = kit.celestial;
+      });
+    }
+    root.HABILIDADES_CARBON_EXTRA = KITS_EXTRA;
+
     root.HABILIDADES_9_POR_CLASE = KITS;
     root.RESUMEN_HABILIDADES_9_CARBON = resumenCarbon;
     root.validarHabilidades9Carbon = validarHabilidades9Carbon;
@@ -379,6 +415,7 @@
 
     var EXPORTS = {
       HABILIDADES_9_POR_CLASE: KITS,
+      HABILIDADES_CARBON_EXTRA: KITS_EXTRA,
       RESUMEN_HABILIDADES_9_CARBON: resumenCarbon,
       validarHabilidades9Carbon: validarHabilidades9Carbon,
       validarHabilidades9: validarHabilidades9Carbon,

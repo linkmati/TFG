@@ -10,6 +10,7 @@ Uso:
 import argparse
 import base64
 import concurrent.futures
+import itertools
 import json
 import math
 import os
@@ -29,10 +30,14 @@ ML_DIR = os.path.dirname(os.path.abspath(__file__))
 PESOS_DIR = os.path.join(ML_DIR, "pesos")
 WORKER_JS = os.path.join(ML_DIR, "rl_worker.js")
 
+# Wave 3: 15 clases jugables SOTS 0.14 (10 base + Fénix, Arquitecto, Tejedor,
+# Múltiple y Psiónico). OBS_DIM se lee siempre del worker (`info["obs_dim"]`).
 ALL_CLASES = [
     "cazador", "destructor", "guardian", "cronomante", "futurista",
     "chaman", "segador", "aberrante", "velocista", "tormenta",
+    "fenix", "arquitecto", "tejedor", "multiple", "psionico",
 ]
+OBS_DIM_FALLBACK = 72
 
 # Suite de validación multi-Ánima (1, 5, 9) × multi-formato bajo reglas canónicas:
 #   - SUM(PJs) = SUM(Enemigos) exacto (incluyendo AZ fraccionales 0.25/0.5/0.75 en hordas)
@@ -160,6 +165,161 @@ def sample_train_episodes(rng, clase, batch_eps, seed_start, extra_az=0):
     return eps
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Wave 4 — Joint Co-Training (PPO 72-dim + 4 factorized Softmax Bandits)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class SoftmaxBandit:
+    """EMA Softmax Bandit ligero (tau=0.08, alpha=0.08) sobre un factor de build."""
+
+    def __init__(self, n_arms, tau=0.08, alpha=0.08, init=0.5):
+        self.ema = [float(init)] * max(1, int(n_arms))
+        self.tau = float(tau)
+        self.alpha = float(alpha)
+
+    def probs(self):
+        m = max(self.ema)
+        ex = [math.exp((v - m) / max(1e-6, self.tau)) for v in self.ema]
+        s = sum(ex)
+        return [e / s for e in ex]
+
+    def sample(self, rng):
+        p = self.probs()
+        u = rng.random()
+        acc = 0.0
+        for i, pi in enumerate(p):
+            acc += pi
+            if u <= acc:
+                return i
+        return len(p) - 1
+
+    def update(self, idx, score):
+        self.ema[idx] = (1.0 - self.alpha) * self.ema[idx] + self.alpha * float(score)
+
+    def top(self, k=2):
+        return sorted(range(len(self.ema)), key=lambda i: -self.ema[i])[:max(1, k)]
+
+
+def _spread_obj(stat_order, anima):
+    """Convierte un orden de 9 picks a la inversión exacta de Ánima `anima`."""
+    a = max(0, min(9, int(anima or 0)))
+    out = {"ps": 0, "ag": 0, "rs": 0, "rc": 0}
+    for k in (stat_order or [])[:a]:
+        if k in out:
+            out[k] += 1
+    return out
+
+
+def _aplicar_build(eps, kit, arq, stat_order, ability_order, habs_mode):
+    """Inyecta el build factorizado en todos los episodios del lote.
+
+    Wave 4: `kit` puede ser (a) el id de un kit clásico o (b) un objeto
+    `equipoLibre` Carga-legal de `class_candidates["equipos"]`. En (b) se
+    envía el objeto completo y se fija `kitEquipo = equipo["id"]`.
+    """
+    es_equipo = isinstance(kit, dict)
+    kit_id = kit.get("id") if es_equipo else kit
+    for ep in eps:
+        if es_equipo:
+            ep["equipoLibre"] = kit
+        else:
+            ep.pop("equipoLibre", None)
+        ep["kitEquipo"] = kit_id
+        ep["arq"] = arq
+        ep["animaInv"] = _spread_obj(stat_order, ep.get("anima", 0))
+        # "progressive": array explícito de ids ⇒ gates 1 pt/Ánima, ★=2 por nivel.
+        # "all": null ⇒ todas las habilidades que pasen el gate de tier.
+        ep["habilidadesAnima"] = list(ability_order) if habs_mode == "progressive" else None
+
+
+def _evaluar_build(worker, clase, weights, eps_base, kit, arq, stat_order, ability_order, habs_mode):
+    # CRN: copia profunda del mismo lote de episodios (semillas idénticas).
+    eps = [dict(ep) for ep in eps_base]
+    _aplicar_build(eps, kit, arq, stat_order, ability_order, habs_mode)
+    ev = worker.call({
+        "cmd": "rollout", "clase": clase, "weights": weights,
+        "episodes": eps, "greedy": True, "collect": False,
+    })
+    return ev["wins"] / max(1, ev["n"])
+
+
+def _extraer_build_conjunto(worker, clase, weights, eps_base_s1, eps_base_s2, equipos,
+                            arqs, spreads, ability_orders, bandits, habs_mode):
+    """2-stage CRN Successive Halving + 1-round Coordinate-Descent Polish.
+
+    Stage 1: top-16 tuples (top-3 por factor) sobre `eps_base_s1` (CRN compartido).
+    Stage 2: top-6 tuples sobre `eps_base_s2` (CRN fresco compartido).
+    Stage 3: pulido por coordenadas (equipo → arquetipo → statSpread → abilityOrder)
+             sobre `eps_base_s2`; sólo se acepta una mejora estricta.
+    """
+    def eval_combo(eps_base, coords):
+        return _evaluar_build(
+            worker, clase, weights, eps_base,
+            equipos[coords[0]], arqs[coords[1]], spreads[coords[2]],
+            ability_orders[coords[3]], habs_mode,
+        )
+
+    # ── Stage 1: Successive Halving (top-3 por factor → 16 tuples) ────────
+    topk = [b.top(3) for b in bandits]
+    combos = list(itertools.product(*topk))
+    combos.sort(key=lambda c: -sum(bandits[d].ema[c[d]] for d in range(4)))
+    combos = combos[:16]
+    if not combos:
+        combos = [(0, 0, 0, 0)]
+    stage1 = []
+    for c in combos:
+        stage1.append((eval_combo(eps_base_s1, c), list(c)))
+    stage1.sort(key=lambda x: -x[0])
+    finalistas = stage1[:6]
+
+    # ── Stage 2: top-6 sobre episodios CRN frescos ─────────────────────────
+    stage2 = []
+    for _, c in finalistas:
+        stage2.append((eval_combo(eps_base_s2, c), list(c)))
+    stage2.sort(key=lambda x: -x[0])
+    best_sc, best_c = stage2[0]
+    best = list(best_c)
+
+    # ── Stage 3: 1 ronda de Coordinate-Descent Polish sobre eps_base_s2 ────
+    def probar(coords):
+        nonlocal best_sc, best
+        coords = list(coords)
+        if coords == best:
+            return
+        sc = eval_combo(eps_base_s2, coords)
+        if sc > best_sc:
+            best_sc = sc
+            best = coords
+
+    # Factor 0 — equipo Carga-legal (top-6 bandit arms, sin repetir el actual).
+    for i in bandits[0].top(6):
+        probar([i, best[1], best[2], best[3]])
+    # Factor 1 — TODOS los arquetipos restantes.
+    for i in range(len(arqs)):
+        if i != best[1]:
+            probar([best[0], i, best[2], best[3]])
+    # Factor 2 — top-6 statSpreads.
+    for i in bandits[2].top(6):
+        probar([best[0], best[1], i, best[3]])
+    # Factor 3 — top-5 abilityOrders.
+    for i in bandits[3].top(5):
+        probar([best[0], best[1], best[2], i])
+
+    eq = equipos[best[0]]
+    eq_id = eq.get("id") if isinstance(eq, dict) else eq
+    return {
+        "score": round(best_sc, 4),
+        "kitEquipo": eq_id,
+        "equipoLibre": eq if isinstance(eq, dict) else None,
+        "arquetipo": arqs[best[1]],
+        "animaInv": _spread_obj(spreads[best[2]], 9),
+        "statOrder": list(spreads[best[2]]),
+        "abilityOrder": list(ability_orders[best[3]]),
+        "halving_s1_n": len(combos),
+        "halving_s2_n": len(finalistas),
+    }
+
+
 class ActorCritic(nn.Module):
     def __init__(self, obs_dim, n_act, h1=64, h2=64):
         super().__init__()
@@ -231,28 +391,67 @@ class NodeWorker:
 
 
 def train_class(args_tuple):
-    clase, iters, batch_eps, seed, h1, h2, bc_epochs, force_overwrite = args_tuple
+    (clase, iters, batch_eps, seed, h1, h2, bc_epochs, force_overwrite,
+     cotrain, habs_mode, pesos_dir) = args_tuple
     torch.set_num_threads(1)
     torch.manual_seed(seed)
     np.random.seed(seed)
     py_rng = random.Random(seed)
+    pesos_dir = pesos_dir or PESOS_DIR
     t0 = time.time()
 
     worker = NodeWorker()
     try:
         info = worker.call({"cmd": "info", "clase": clase})
-        obs_dim = info["obs_dim"]
+        # OBS_DIM dinámico desde el worker (72 con equipo libre/Carga de Wave 4;
+        # soporta artefactos antiguos de 66/56/48 dims sin romper).
+        obs_dim = int(info.get("obs_dim") or OBS_DIM_FALLBACK)
         n_act = info["n_act"]
         actions = info["actions"]
 
+        # ── Joint Co-Training: candidatos + 4 bandits factorizados ──────────
+        cotrain_arms = None
+        bandits = None
+        if cotrain:
+            cand = worker.call({"cmd": "class_candidates", "clase": clase})
+            # Wave 4: dimensión 0 = equipos libres Carga-legales (fallback a kits).
+            equipos = cand.get("equipos") or cand.get("kits") or ["ml"]
+            cotrain_arms = {
+                "equipos": equipos,
+                "arquetipos": cand["arquetipos"],
+                "statSpreads": cand["statSpreads"],
+                "abilityOrders": cand["abilityOrders"],
+            }
+            bandits = [
+                SoftmaxBandit(len(cotrain_arms["equipos"])),
+                SoftmaxBandit(len(cotrain_arms["arquetipos"])),
+                SoftmaxBandit(len(cotrain_arms["statSpreads"])),
+                SoftmaxBandit(len(cotrain_arms["abilityOrders"])),
+            ]
+
         val_eps = build_val_episodes(clase, 700000)
+        # En --cotrain, val_eps se decora de forma determinista con builds del
+        # espacio de candidatos (progressive unlock + diversidad). Así base_wr,
+        # prev_wr y best_wr miden sobre la MISMA distribución que el training.
+        # Sin --cotrain, val_eps queda 100% intacto.
+        if cotrain and cotrain_arms:
+            equipos = cotrain_arms["equipos"]
+            arqs = cotrain_arms["arquetipos"]
+            spreads = cotrain_arms["statSpreads"]
+            abilityOrders = cotrain_arms["abilityOrders"]
+            for i, ep in enumerate(val_eps):
+                kit = equipos[i % len(equipos)]
+                arq = arqs[(i // len(equipos)) % len(arqs)]
+                spread = spreads[(i // 3) % len(spreads)]
+                order = abilityOrders[i % len(abilityOrders)]
+                _aplicar_build([ep], kit, arq, spread, order, habs_mode)
         base_res = worker.call({"cmd": "eval_baseline", "clase": clase, "episodes": val_eps})
         base_wr = base_res["wins"] / max(1, base_res["n"])
 
         # Benchmark del modelo anterior: mismo `val_eps`, misma política greedy.
         # `wins` ya acumula Chain Score exacto en el worker.
         prev_wr = None
-        prev_path = os.path.join(PESOS_DIR, f"{clase}.json")
+        prev_path = os.path.join(pesos_dir, f"{clase}.json")
         if os.path.exists(prev_path):
             try:
                 with open(prev_path, "r", encoding="utf-8") as f:
@@ -348,6 +547,31 @@ def train_class(args_tuple):
                 pg["lr"] = lr
 
             train_eps = sample_train_episodes(py_rng, clase, batch_eps, seed * 100000 + it * 1000, extra_az=extra_az)
+
+            # ── Joint Co-Training: fase 1 = Domain Randomization (40%),
+            #    fase 2 = 70% Softmax Bandit + 30% exploración uniforme (60%).
+            bandit_idxs = None
+            if cotrain and cotrain_arms:
+                fase1_end = max(1, int(math.ceil(0.40 * iters)))
+                dimensiones = [
+                    cotrain_arms["equipos"], cotrain_arms["arquetipos"],
+                    cotrain_arms["statSpreads"], cotrain_arms["abilityOrders"],
+                ]
+                bandit_idxs = []
+                for b, arms in zip(bandits, dimensiones):
+                    if it <= fase1_end or py_rng.random() >= 0.70:
+                        bandit_idxs.append(py_rng.randrange(len(arms)))
+                    else:
+                        bandit_idxs.append(b.sample(py_rng))
+                _aplicar_build(
+                    train_eps,
+                    cotrain_arms["equipos"][bandit_idxs[0]],
+                    cotrain_arms["arquetipos"][bandit_idxs[1]],
+                    cotrain_arms["statSpreads"][bandit_idxs[2]],
+                    cotrain_arms["abilityOrders"][bandit_idxs[3]],
+                    habs_mode,
+                )
+
             w_payload = net.export_actor_b64()
             roll = worker.call({
                 "cmd": "rollout",
@@ -359,6 +583,12 @@ def train_class(args_tuple):
                 "gamma": gamma,
                 "rng_seed": seed * 997 + it * 31,
             })
+
+            # EMA update con el score del episodio (0 / 0.5 / 1.0 en cadenas).
+            if cotrain and bandit_idxs is not None:
+                ep_score = roll["wins"] / max(1, roll["n"])
+                for b, idx in zip(bandits, bandit_idxs):
+                    b.update(idx, ep_score)
 
             n_steps = len(roll["acts"])
             if n_steps < 16:
@@ -436,11 +666,32 @@ def train_class(args_tuple):
                         key=lambda x: -x[1],
                     )[:6]
 
+        # ── Final Joint Build Extraction (solo --cotrain): evalúa con CRN los
+        # top-8 tuples bajo la política final 66-dim y guarda el ganador.
+        joint_build = None
+        if cotrain and cotrain_arms and bandits is not None:
+            # Wave 4: 2-stage CRN Successive Halving + Coordinate-Descent Polish.
+            # batch pequeño (p.ej. 16) → 16/16; batch >= 128 → 40/120.
+            eval_eps_s1 = sample_train_episodes(
+                random.Random(seed * 31337 + 7), clase,
+                max(12, min(40, batch_eps)), seed * 100000 + 999999, extra_az=extra_az,
+            )
+            eval_eps_s2 = sample_train_episodes(
+                random.Random(seed * 31337 + 11), clase,
+                max(16, min(120, batch_eps)), seed * 100000 + 1500000, extra_az=extra_az,
+            )
+            joint_build = _extraer_build_conjunto(
+                worker, clase, best_weights, eval_eps_s1, eval_eps_s2,
+                cotrain_arms["equipos"], cotrain_arms["arquetipos"],
+                cotrain_arms["statSpreads"], cotrain_arms["abilityOrders"],
+                bandits, habs_mode,
+            )
+
         # Guardar pesos compactos en ml/pesos/<clase>.json
         # Guard de no-regresión: sin --force-overwrite solo se sobrescribe si
         # el modelo nuevo supera al que ya está en disco (mismo val_eps).
-        os.makedirs(PESOS_DIR, exist_ok=True)
-        out_path = os.path.join(PESOS_DIR, f"{clase}.json")
+        os.makedirs(pesos_dir, exist_ok=True)
+        out_path = os.path.join(pesos_dir, f"{clase}.json")
         write_ok = bool(force_overwrite or prev_wr is None or best_wr > prev_wr)
         artifact = {
             "version": 1,
@@ -465,6 +716,7 @@ def train_class(args_tuple):
                 "reac_used": best_reac[0],
                 "reac_total": best_reac[1],
                 "top_actions": best_top_acts,
+                "cotrain": joint_build,
                 "per_bucket": {
                     k: {
                         "heur": round(base_res["per_tag"][k]["w"] / max(1, base_res["per_tag"][k]["n"]), 4),
@@ -490,6 +742,7 @@ def train_class(args_tuple):
             "delta_pp": (best_wr - base_wr) * 100, "best_iter": best_iter,
             "kb": kb, "sec": elapsed, "top_actions": best_top_acts,
             "per_bucket": artifact["metrics"]["per_bucket"],
+            "cotrain": joint_build,
         }
     finally:
         worker.close()
@@ -506,10 +759,25 @@ def main():
     ap.add_argument("--bc-epochs", type=int, default=0)
     ap.add_argument("--force-overwrite", action="store_true", default=False,
                     help="Sobrescribe ml/pesos/<clase>.json aunque el modelo previo sea mejor.")
+    ap.add_argument("--cotrain", action="store_true", default=False,
+                    help="Joint Co-Training: PPO 72-dim + 4 Softmax Bandits "
+                         "(Equipo libre Carga-legal / Arquetipo / StatSpread / "
+                         "AbilityOrder progresivo).")
+    ap.add_argument("--save-builds", default=None,
+                    help="Ruta JSON donde guardar los builds conjuntos ganadores (solo --cotrain).")
+    ap.add_argument("--habs-mode", choices=["all", "progressive"], default=None,
+                    help="Modo de desbloqueo de habilidades en --cotrain (default: progressive).")
+    ap.add_argument("--pesos-dir", default=None,
+                    help="Directorio de pesos/summary alternativo (default: ml/pesos).")
     args = ap.parse_args()
 
+    classes_mode = "progressive" if args.cotrain else "all"
+    habs_mode = args.habs_mode or classes_mode
+    pesos_dir = os.path.abspath(args.pesos_dir) if args.pesos_dir else PESOS_DIR
+
     clases = [c.strip() for c in args.clases.split(",") if c.strip()]
-    tasks = [(cl, args.iters, args.batch, 4200 + i * 131, args.h1, args.h2, args.bc_epochs, args.force_overwrite)
+    tasks = [(cl, args.iters, args.batch, 4200 + i * 131, args.h1, args.h2,
+              args.bc_epochs, args.force_overwrite, args.cotrain, habs_mode, pesos_dir)
              for i, cl in enumerate(clases)]
 
     t_all = time.time()
@@ -530,7 +798,7 @@ def main():
                 flush=True,
             )
 
-    summary_path = os.path.join(PESOS_DIR, "_resumen_entrenamiento.json")
+    summary_path = os.path.join(pesos_dir, "_resumen_entrenamiento.json")
     merged = {}
     if os.path.exists(summary_path) and len(clases) < len(ALL_CLASES):
         try:
@@ -544,6 +812,30 @@ def main():
     ordered = [merged[c] for c in ALL_CLASES if c in merged]
     with open(summary_path, "w", encoding="utf-8") as f:
         json.dump(ordered, f, indent=2)
+
+    if args.cotrain and args.save_builds:
+        sb_path = os.path.abspath(args.save_builds)
+        os.makedirs(os.path.dirname(sb_path) or ".", exist_ok=True)
+        builds = {}
+        if os.path.exists(sb_path):
+            try:
+                prev = json.load(open(sb_path, "r", encoding="utf-8"))
+                if isinstance(prev, dict):
+                    builds.update(prev.get("clases", prev) or {})
+            except Exception:
+                pass
+        for item in results:
+            if item.get("cotrain"):
+                builds[item["clase"]] = item["cotrain"]
+        with open(sb_path, "w", encoding="utf-8") as f:
+            json.dump({
+                "version": 1,
+                "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "habs_mode": habs_mode,
+                "clases": builds,
+            }, f, indent=2)
+        print(f"Builds conjuntos guardados en {sb_path}", flush=True)
+
     avg_h = sum(r["heur_wr"] for r in results) / len(results) * 100
     avg_m = sum(r["ml_wr"] for r in results) / len(results) * 100
     tot_kb = sum(r["kb"] for r in results)

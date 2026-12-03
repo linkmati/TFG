@@ -46,6 +46,11 @@ const CLASE_SINGLE = flag("clase");
 const OUT_PATH = flag("out");
 const WORKERS_RAW = Number(flag("workers"));
 const WORKERS = Math.max(1, Math.min(16, Number.isFinite(WORKERS_RAW) && WORKERS_RAW > 0 ? Math.floor(WORKERS_RAW) : 10));
+// Wave 3: `--clases15` corre las 15 clases (10 base + 5 nuevas); sin flag
+// se conserva el estudio canónico de 10 clases. `--habs=ml` activa el
+// desbloqueo progresivo de habilidades de Ánima en crearPJCarbon.
+const CLASES15 = args.includes("--clases15");
+const HABS = flag("habs");
 
 // ── Flags opt-in (sin flags el comportamiento es idéntico al baseline) ────────
 // `--porPunto=30,15,10,1` → { ps: 30, rs: 15, ag: 10, rc: 1 } (orden ps,rs,ag,rc).
@@ -80,6 +85,22 @@ function kitDeClase(claseId) {
   return KIT_GLOBAL || null;
 }
 
+// Wave 4: equipo libre Carga-legal aprendido en ml/anima_builds.json cuando
+// el kit seleccionado para la clase es "ml" (co-training con equipo real).
+function equipoLibreDeClase(clase) {
+  let kit = null;
+  try { kit = kitDeClase(clase); } catch (_) { kit = null; }
+  if (kit !== "ml") return null;
+  try {
+    const b = buildsML()[clase];
+    return (b && b.equipoLibre && typeof b.equipoLibre === "object")
+      ? b.equipoLibre
+      : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 // `--builds=<json>`: builds de Ánima alternativos para `animaInv="ml"` sin
 // sobrescribir ml/anima_builds.json (A/B de builds).
 const BUILDS_FILE = flag("builds");
@@ -99,6 +120,8 @@ function argsHeredables() {
   if (KIT_GLOBAL) extra.push(`--kit=${KIT_GLOBAL}`);
   if (KITS_FILE) extra.push(`--kits=${KITS_FILE}`);
   if (BUILDS_FILE) extra.push(`--builds=${path.resolve(process.cwd(), BUILDS_FILE)}`);
+  if (CLASES15) extra.push("--clases15");
+  if (HABS) extra.push(`--habs=${HABS}`);
   return extra;
 }
 
@@ -106,6 +129,10 @@ const CLASES_10 = [
   "cazador", "destructor", "guardian", "cronomante", "futurista",
   "chaman", "segador", "aberrante", "velocista", "tormenta",
 ];
+const CLASES_15 = CLASES_10.concat([
+  "fenix", "arquitecto", "tejedor", "multiple", "psionico",
+]);
+const CLASES_SEL = CLASES15 ? CLASES_15 : CLASES_10;
 
 const ANIMAS = [1, 5, 9];
 const ARQUETIPOS = ["Vanguardia", "Duelista", "Estratega"];
@@ -129,7 +156,7 @@ const FORMATOS = [
 
 const T_INICIO = Date.now();
 const TRIPLES_POR_CLASE = FORMATOS.length * ANIMAS.length * N;
-const TOTAL_TRIPLES = CLASES_10.length * TRIPLES_POR_CLASE;
+const TOTAL_TRIPLES = CLASES_SEL.length * TRIPLES_POR_CLASE;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Utilidades estadísticas puras (no dependen del runtime del simulador)
@@ -289,7 +316,7 @@ function calcularTablas(triples) {
     };
   });
 
-  const clases = CLASES_10.map(clase => {
+  const clases = CLASES_SEL.map(clase => {
     const sub = triples.filter(t => t.clase === clase);
     const global = aggAllArms(sub);
     const porAnima = ANIMAS.map((anima, aIdx) => Object.assign(
@@ -380,7 +407,7 @@ function imprimirTablas(tablas, triples) {
 
   // ── D) Clases ──────────────────────────────────────────────────────────
   console.log("");
-  console.log(`=== D) CLASES — ${miles(nTriples / CLASES_10.length)} triples / ${miles(nCadenas / CLASES_10.length)} encuentros por clase · orden por Sc ===`);
+  console.log(`=== D) CLASES — ${miles(nTriples / CLASES_SEL.length)} triples / ${miles(nCadenas / CLASES_SEL.length)} encuentros por clase · orden por Sc ===`);
   console.log("Clase         Sc (%) ± IC95      Sing (%)   2-Ol (%)    Á1     Á5     Á9     Vang   Duel   Estr   Mejor        Vivo1 (%)   daño/c   habs/c   reac/c   +RC arq/c   RC gast/c");
   for (const c of tablas.clases) {
     console.log(
@@ -408,13 +435,14 @@ function guardarJSON(triples, tablas) {
   fs.mkdirSync(dir, { recursive: true });
   const payload = {
     meta: {
-      titulo: "Estudio pareado CRN · 10 clases × 10 formatos mixtos 3/4/5 PJ × Ánima {1,5,9} × 3 arquetipos",
+      titulo: `Estudio pareado CRN · ${CLASES_SEL.length} clases × 10 formatos mixtos 3/4/5 PJ × Ánima {1,5,9} × 3 arquetipos`,
       fecha: new Date().toISOString(),
       N,
       IA,
       INV,
+      habs: HABS,
       workers: WORKERS,
-      clases: CLASES_10,
+      clases: CLASES_SEL,
       formatos: FORMATOS.map(f => f.id),
       animas: ANIMAS,
       arquetipos: ARQUETIPOS,
@@ -444,7 +472,7 @@ function imprimirYGuardar(triples, tablas) {
 
 if (!CLASE_SINGLE && WORKERS > 1) {
   console.log("=== ESTUDIO PAREADO (CRN) · maestro paralelo ===");
-  console.log(`Config: N=${N}, IA=${IA}, inv=${INV}, workers=${WORKERS} · ${CLASES_10.length} clases · ${miles(TOTAL_TRIPLES)} triples · ${miles(TOTAL_TRIPLES * 3)} encuentros`);
+  console.log(`Config: N=${N}, IA=${IA}, inv=${INV}, habs=${HABS || "default"}, workers=${WORKERS} · ${CLASES_SEL.length} clases · ${miles(TOTAL_TRIPLES)} triples · ${miles(TOTAL_TRIPLES * 3)} encuentros`);
 
   const resultados = {};
   let nextIdx = 0;
@@ -453,14 +481,14 @@ if (!CLASE_SINGLE && WORKERS > 1) {
 
   const terminar = () => {
     const todos = [];
-    for (const cl of CLASES_10) {
+    for (const cl of CLASES_SEL) {
       if (!resultados[cl]) {
         console.error(`Faltan resultados para ${cl}`);
         process.exit(1);
       }
       for (const t of resultados[cl]) todos.push(Object.assign({ clase: cl }, t));
     }
-    const ordenClase = new Map(CLASES_10.map((c, i) => [c, i]));
+    const ordenClase = new Map(CLASES_SEL.map((c, i) => [c, i]));
     todos.sort((a, b) =>
       (ordenClase.get(a.clase) - ordenClase.get(b.clase))
       || (a.f - b.f) || (a.a - b.a) || (a.r - b.r)
@@ -470,8 +498,8 @@ if (!CLASE_SINGLE && WORKERS > 1) {
   };
 
   const runNext = () => {
-    while (!failed && active < WORKERS && nextIdx < CLASES_10.length) {
-      const cl = CLASES_10[nextIdx++];
+    while (!failed && active < WORKERS && nextIdx < CLASES_SEL.length) {
+      const cl = CLASES_SEL[nextIdx++];
       active++;
       const child = spawn(process.execPath, [
         __filename, String(N), IA,
@@ -515,7 +543,7 @@ if (!CLASE_SINGLE && WORKERS > 1) {
         const scMedia = media(parsed.triples.map(t => (t.V.s + t.D.s + t.E.s) / 3));
         console.log(`  ${cl.padEnd(11)} ${String(parsed.triples.length).padStart(3)} triples · Sc media ${pct1(scMedia)}% · ${((Date.now() - T_INICIO) / 1000).toFixed(1)}s`);
 
-        if (nextIdx >= CLASES_10.length && active === 0) {
+        if (nextIdx >= CLASES_SEL.length && active === 0) {
           terminar();
         } else {
           runNext();
@@ -555,30 +583,59 @@ const motor = {
   grupoEquipo: GE, grupoBatalla: GB,
 };
 
-// ── Sanity check: animaInv "ml" exige builds reales para las 10 clases ─────
-function verificarBuildsAnimaML() {
-  if (INV !== "ml") return;
+// ── Builds ML disponibles (cache) y fallbacks por clase ────────────────────
+let _buildsMLCache = null;
+function buildsML() {
+  if (_buildsMLCache !== null) return _buildsMLCache;
   const fn = (typeof globalThis._cargarAnimaBuildsML === "function")
     ? globalThis._cargarAnimaBuildsML
     : (typeof _cargarAnimaBuildsML === "function" ? _cargarAnimaBuildsML : null);
   if (typeof fn !== "function") {
     throw new Error('estudio_pareado: animaInv="ml" pero _cargarAnimaBuildsML() no está disponible en el runtime');
   }
-  const builds = fn();
+  _buildsMLCache = fn() || {};
+  return _buildsMLCache;
+}
+
+function tieneBuildML(cl) {
+  const b = buildsML()[cl];
+  if (!b || typeof b !== "object" || Object.keys(b).length === 0) return false;
+  if (Array.isArray(b.orden) && b.orden.length === 0) return false;
+  return true;
+}
+
+// Fallback seguro: las 5 clases nuevas pueden no tener aún entrada en
+// ml/anima_builds.json → inversión "proporcional" y habilidades "random".
+function invDeClase(cl) {
+  if (INV !== "ml") return INV;
+  return tieneBuildML(cl) ? "ml" : "proporcional";
+}
+function habsDeClase(cl) {
+  if (!HABS) return undefined;
+  if (HABS !== "ml") return HABS;
+  return tieneBuildML(cl) ? "ml" : "random";
+}
+
+// Sanity check: animaInv "ml" exige builds reales para las clases base (10).
+function verificarBuildsAnimaML() {
+  if (INV !== "ml") return;
+  const builds = buildsML();
   const faltan = [];
-  for (const cl of CLASES_10) {
-    const b = builds && builds[cl];
-    if (!b || typeof b !== "object" || Object.keys(b).length === 0) {
-      faltan.push(cl);
-    } else if (Array.isArray(b.orden) && b.orden.length === 0) {
-      faltan.push(cl);
-    }
+  for (const cl of CLASES_SEL) {
+    if (!tieneBuildML(cl)) faltan.push(cl);
   }
   if (faltan.length) {
-    throw new Error(
-      `estudio_pareado: animaInv="ml" sin builds no vacíos para ${faltan.length} clase(s): `
-      + `${faltan.join(", ")}. Revisa ${path.join(SIM, "ml/anima_builds.json")}`
-    );
+    const base = faltan.filter(cl => CLASES_10.indexOf(cl) >= 0);
+    const nuevas = faltan.filter(cl => CLASES_10.indexOf(cl) < 0);
+    if (nuevas.length) {
+      console.warn(`estudio_pareado: sin build ML para ${nuevas.join(", ")}; se usa "proporcional"/"random".`);
+    }
+    if (base.length) {
+      throw new Error(
+        `estudio_pareado: animaInv="ml" sin builds no vacíos para ${base.length} clase(s): `
+        + `${base.join(", ")}. Revisa ${path.join(SIM, "ml/anima_builds.json")}`
+      );
+    }
   }
 }
 
@@ -599,7 +656,7 @@ function sortearEquipoClases(claseTarget, nPJ, seed) {
     s = (Math.imul(1664525, s) + 1013904223) >>> 0;
     return s / 4294967296;
   };
-  const pool = CLASES_10.filter(c => c !== claseTarget);
+  const pool = CLASES_SEL.filter(c => c !== claseTarget);
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));
     const tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
@@ -615,12 +672,15 @@ function sortearEquipoClases(claseTarget, nPJ, seed) {
 
 function crearAlineacion(miembros, arqTarget, anima, reglas) {
   return miembros.map((m, idx) => {
+    const eqLibre = equipoLibreDeClase(m.clase);
     const u = crearPJCarbon({
       clase: m.clase,
       anima,
-      animaInv: INV,
+      animaInv: invDeClase(m.clase),
+      habilidadesAnima: habsDeClase(m.clase),
       arquetipoRC: m.esTarget ? arqTarget : m.arqAliado,
-      kitEquipo: kitDeClase(m.clase) || undefined,
+      kitEquipo: eqLibre ? undefined : (kitDeClase(m.clase) || undefined),
+      equipoLibre: eqLibre || undefined,
       nombre: `${m.clase}#${idx + 1}`,
     }, reglas);
     uniformarRSJugadorCarbon(u);
@@ -745,7 +805,7 @@ function ejecutarTriple(clase, claseIdx, fmt, fmtIdx, anima, aIdx, rep) {
   const seedBase = 500000 + claseIdx * 100000 + aIdx * 30000 + fmtIdx * 4000 + rep * 97;
   const miembros = sortearEquipoClases(clase, fmt.pj, seedBase * 7919 + 17);
   const targetIdx = miembros.findIndex(m => m.esTarget);
-  const azBase = Math.max(2, Math.min(20, anima));
+  const azBase = Math.max(1, Math.min(20, anima));
   const azLvl = fmt.lvl(azBase);
   const seedC1 = seedBase * 2 + 1;
   const seedC2 = seedBase * 2 + 2;
@@ -759,7 +819,7 @@ function ejecutarTriple(clase, claseIdx, fmt, fmtIdx, anima, aIdx, rep) {
 }
 
 function ejecutarClase(clase) {
-  const claseIdx = CLASES_10.indexOf(clase);
+  const claseIdx = CLASES_SEL.indexOf(clase);
   if (claseIdx < 0) throw new Error(`Clase desconocida: ${clase}`);
   const triples = [];
   for (let fIdx = 0; fIdx < FORMATOS.length; fIdx++) {
@@ -787,14 +847,14 @@ if (CLASE_SINGLE) {
   console.log("=== ESTUDIO PAREADO (CRN) · modo secuencial ===");
   console.log(`Config: N=${N}, IA=${IA}, inv=${INV} · ${miles(TOTAL_TRIPLES)} triples · ${miles(TOTAL_TRIPLES * 3)} encuentros`);
   const todos = [];
-  for (const cl of CLASES_10) {
+  for (const cl of CLASES_SEL) {
     const t0cl = Date.now();
     const triples = ejecutarClase(cl);
     for (const t of triples) todos.push(Object.assign({ clase: cl }, t));
     const scMedia = media(triples.map(t => (t.V.s + t.D.s + t.E.s) / 3));
     console.log(`  ${cl.padEnd(11)} ${String(triples.length).padStart(3)} triples · Sc media ${pct1(scMedia)}% · ${((Date.now() - t0cl) / 1000).toFixed(1)}s`);
   }
-  const ordenClase = new Map(CLASES_10.map((c, i) => [c, i]));
+  const ordenClase = new Map(CLASES_SEL.map((c, i) => [c, i]));
   todos.sort((a, b) =>
     (ordenClase.get(a.clase) - ordenClase.get(b.clase))
     || (a.f - b.f) || (a.a - b.a) || (a.r - b.r)

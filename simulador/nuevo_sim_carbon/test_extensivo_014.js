@@ -1005,7 +1005,7 @@ function idsDe(u) {
   const velT = mk("velocista", 9);
   velT.est.rc = 30;
   velT.est.acciones = { ap: true, as: true, apExtra: false };
-  velT.est.comboCount = 3;
+  velT.est.comboCount = 2;
   const aliado = mk("guardian", 5);
   aliado.est.ag = 500;
   const foeT = enemigo({ ps: 5000, ag: 0, rs: 0, tec: 0 });

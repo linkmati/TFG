@@ -211,14 +211,14 @@ check("tuplaDeUnidad coincide con la ficha creada", () => {
 check("crearAmenazaNativa AZ1/AZ20 usan la tabla canónica", () => {
   const a1 = A.crearAmenazaNativa(1);
   const a20 = A.crearAmenazaNativa(20);
-  assert.deepStrictEqual([a1.d.psMax, a1.d.agMax, a1.d.rsTotal], [200, 125, 160]);
-  assert.strictEqual(a1.pj.dano, 100);
-  assert.deepStrictEqual([a20.d.psMax, a20.d.agMax, a20.d.rsTotal], [580, 277, 350]);
-  assert.strictEqual(a20.pj.dano, 480);
+  assert.deepStrictEqual([a1.d.psMax, a1.d.agMax, a1.d.rsTotal], [300, 175, 200]);
+  assert.strictEqual(a1.pj.dano, 220);
+  assert.deepStrictEqual([a20.d.psMax, a20.d.agMax, a20.d.rsTotal], [600, 325, 380]);
+  assert.strictEqual(a20.pj.dano, 520);
   assert.strictEqual(a20.ttrpg.nivel, 20);
   assert.strictEqual(a20.ttrpg.az, 20);
   assert.strictEqual(a20.ttrpg.tupla[0], 20);
-  assert.strictEqual(a1.ttrpg.tupla[7], 22);
+  assert.strictEqual(a1.ttrpg.tupla[7], 49);
 });
 
 check("crearAmenazaNativa acepta {az}, overrides y no muta AZ20", () => {

@@ -13,7 +13,18 @@
 "use strict";
 
 (function (root) {
-  const OBS_DIM = 56;
+  const OBS_DIM = 72;
+  // Wave 3: catálogo completo de clases jugables SOTS 0.14 (10 base + 5 nuevas).
+  const CLASES_TODAS = [
+    "cazador", "destructor", "guardian", "cronomante", "futurista",
+    "chaman", "segador", "aberrante", "velocista", "tormenta",
+    "fenix", "arquitecto", "tejedor", "multiple", "psionico",
+  ];
+  // Habilidades puramente reactivas / de disparo: nunca son acción de turno.
+  const HABS_SOLO_REACCION = new Set([
+    "resurgir_de_la_ceniza", "sacrificio", "retribucion", "gaslight_bueno",
+    "muneco_de_trapo", "rechazo_enredado", "interferencia_neural",
+  ]);
   const FIXED_ACTIONS = [
     "PASS",        // 0: fin turno / no defender / no contraatacar
     "ATK_NORMAL",  // 1: ataque normal (AP o AS)
@@ -91,7 +102,7 @@
           };
       const modelo = {
         clase: raw.clase,
-        obsDim: raw.obs_dim,
+        obsDim: raw.obs_dim || OBS_DIM,
         h1: raw.h1,
         h2: raw.h2,
         nAct: raw.n_act,
@@ -121,7 +132,9 @@
     for (let i = 0; i < h1; i++) {
       let s = b1[i];
       const off = i * obsDim;
-      for (let j = 0; j < obsDim; j++) s += w1[off + j] * obs[j];
+      // Pesos antiguos (56-dim) leen s\u00f3lo las primeras dimensiones de OBS_DIM.
+      const dim = Math.min(obsDim, obs.length);
+      for (let j = 0; j < dim; j++) s += w1[off + j] * obs[j];
       _z1[i] = Math.tanh(s);
     }
     for (let i = 0; i < h2; i++) {
@@ -144,6 +157,8 @@
   }
 
   // Catálogo determinista de acciones para una clase (Ánima 0..9 completo).
+  // Funciona para las 15 clases de Wave 3: crea el PJ a Ánima 9 y toma sus
+  // habilidades conocidas (gates T1/T2/T3 ya resueltos por el motor).
   function esHabilidadControlable(h) {
     if (!h || h.trigger) return false;
     return Boolean(
@@ -154,7 +169,8 @@
 
   function obtenerCatalogoClase(claseId, deps, reglas) {
     if (_catalogCache.has(claseId)) return _catalogCache.get(claseId);
-    const uMax = deps.crearPJCarbon({ clase: claseId, anima: 9, nombre: "_cat_" + claseId }, reglas);
+    const rCat = reglas ? Object.assign({}, reglas, { habilidadesAnima: null }) : reglas;
+    const uMax = deps.crearPJCarbon({ clase: claseId, anima: 9, habilidadesAnima: null, nombre: "_cat_" + claseId }, rCat);
     const habs = deps.habilidadesConocidas(uMax).filter(esHabilidadControlable);
     const seen = new Set();
     const skillIds = [];
@@ -212,7 +228,7 @@
     return c;
   }
 
-  // Vector de observación normalizado de longitud fija OBS_DIM = 48.
+  // Vector de observación normalizado de longitud fija OBS_DIM = 72.
   function extractObs(u, foe, reglas, deps, meta) {
     const m = meta || {};
     const orden = reglas && reglas._ordenActual ? reglas._ordenActual : null;
@@ -333,6 +349,46 @@
     obs[k++] = Math.min(2.0, (u.est.contadorIniciativa || 0) / 3);
     obs[k++] = (foe && foe.pj && foe.pj.esBoss) ? Math.min(1.5, (foe.pj.turnosPorCiclo || 1) / 3) : 0;
 
+    // 56..65: acondicionamiento de build (SOTS 1-12, OBS_DIM = 72).
+    const dimClamp = (v, d, max) => Math.max(0, Math.min(max, (Number(v) || d) / max));
+    let rsTot = 0, blindTot = 0;
+    if (u.d && u.d.rsSplit) for (const t in u.d.rsSplit) rsTot += Number(u.d.rsSplit[t]) || 0;
+    if (u.d && u.d.blindaje) for (const t in u.d.blindaje) blindTot += Number(u.d.blindaje[t]) || 0;
+    let arma = null, armaVals = [0, 0, 0];
+    try {
+      arma = deps.armaDePJ ? deps.armaDePJ(u.pj) : null;
+      const vv = (arma && deps.valoresArma) ? deps.valoresArma(u.pj, reglas) : null;
+      armaVals = (vv && vv.valores)
+        || (arma && (arma.valores || (arma.bas != null ? [arma.bas, arma.agr || 0, arma.crit || 0] : null)))
+        || [0, 0, 0];
+    } catch (e) { armaVals = [0, 0, 0]; }
+    const arq = (u.pj && (u.pj.arquetipoRC || u.pj.arquetipo
+      || (u.pj.clase && u.pj.clase.arquetipo))) || "";
+    obs[k++] = Math.max(0, Math.min(2, ((u.d && u.d.psMax) || 200) / 600));
+    obs[k++] = Math.max(0, Math.min(2, ((u.d && u.d.agMax) || 120) / 300));
+    obs[k++] = Math.max(0, Math.min(2, (rsTot + blindTot) / 500));
+    obs[k++] = Math.max(0, Math.min(2, (Number(armaVals[0]) || 0) / 60));
+    obs[k++] = Math.max(0, Math.min(2, (Number(armaVals[1]) || 0) / 75));
+    obs[k++] = Math.max(0, Math.min(2, (Number(armaVals[2]) || 0) / 120));
+    obs[k++] = (arma && arma.tipo === "contundente") ? 1 : 0;
+    obs[k++] = arq === "Vanguardia" ? 1 : 0;
+    obs[k++] = arq === "Duelista" ? 1 : 0;
+    obs[k++] = arq === "Estratega" ? 1 : 0;
+
+    // 66..71: Carga-legal free-choice equipment (SOTS Wave 4, OBS_DIM = 72).
+    let escudoPeso = 0;
+    try {
+      const esc = deps.escudoDePJ ? deps.escudoDePJ(u.pj) : null;
+      escudoPeso = (esc && Number(esc.peso)) || 0;
+    } catch (e) { escudoPeso = 0; }
+    const tipoArma = (arma && arma.tipoArma) || "";
+    obs[k++] = Math.max(0, Math.min(2, escudoPeso / 9));
+    obs[k++] = (arma && arma.esRango) ? 1 : 0;
+    obs[k++] = ["dispersion", "detonacion", "curva", "repeticion"].includes(tipoArma) ? 1 : 0;
+    obs[k++] = ["guardia", "duelo", "doble"].includes(tipoArma) ? 1 : 0;
+    obs[k++] = (u.est && u.est.armaNecesitaRecarga) ? 1 : 0;
+    obs[k++] = ((u.pj && u.pj.atrs && u.pj.atrs.FUE) ? u.pj.atrs.FUE : 3) / 9;
+
     for (let i = 0; i < OBS_DIM; i++) if (!Number.isFinite(obs[i])) obs[i] = 0;
     return obs;
   }
@@ -382,8 +438,10 @@
     // compras de AA y las defensas siguen disponibles.
     if (reglas && reglas.modoCarbon && deps.tieneEE && deps.tieneEE(u, "rabia")) return false;
     if (usadasTurno && usadasTurno.has(h.id)) return false;
-    const costeRaw = deps.rcDeCoste(h);
-    const coste = deps._rcEfectivoCarbon ? deps._rcEfectivoCarbon(u, costeRaw) : costeRaw;
+    let costeRaw = deps.rcDeCoste(h);
+    if (h.sim && h.sim.posesion && deps.tieneEE && deps.tieneEE(foe, "rabia")) costeRaw = 1;
+    let coste = deps._rcEfectivoCarbon ? deps._rcEfectivoCarbon(u, costeRaw) : costeRaw;
+    if (u.est.buffs && u.est.buffs.trance) coste = Math.max(0, coste - 1);
     // Guardián: El Sándwich está retirado; su slot queda permanentemente
     // enmascarado (no se reindexan las logits de dies_irae/santuario).
     if (h.id === "el_sandwich_de_la_doble_muerte_de_historias_corrientes") return false;
@@ -411,6 +469,48 @@
     if (h.id === "deus_ex_machina" && u.est.buffs && u.est.buffs.deusExMachina
       && u.est.ps >= u.d.psMax * 0.65) return false;
     if (h.id === "fronteras_del_eden" && (u.est.aliados || 0) <= 0) return false;
+
+    // ── Wave 3 (SOTS 0.14): gating data-driven de las 5 clases nuevas ──────
+    // Reactivas/de disparo + pasivas disfrazadas de activa: fuera del turno.
+    if (HABS_SOLO_REACCION.has(h.id)) return false;
+    if (h.id === "ascuas") return false;
+    const _maxPresencias = () => (typeof deps.maxPresenciasDe === "function"
+      ? deps.maxPresenciasDe(u) : 3);
+    // Múltiple: Reintegración exige presencias caídas; Armada/Multiplicación
+    // respetan el techo real (3 + Extrapolación); Acto Reflejo exige 2 copias;
+    // Retratos Imperfectos exige PS > 120 y menos de 3 retratos activos.
+    if (h.id === "reintegracion" && (u.est.presenciasMuertas || 0) <= 0) return false;
+    if (h.id === "armada" && (u.est.presencias || 1) > _maxPresencias()) return false;
+    if (h.id === "multiplicacion" && (u.est.presencias || 1) >= _maxPresencias()) return false;
+    if (h.id === "retratos_imperfectos"
+      && !(u.est.ps > 120 && (u.est.retratos || 0) < 3)) return false;
+    if (h.id === "acto_reflejo" && (u.est.presencias || 1) < 2) return false;
+    // Psiónico: Catalización 1 vez por encuentro con RC fuera de tope;
+    // Trance no re-casteable; Gaslight Malo exige daño previo; Control Mental
+    // no sobreescribe Rabia ya activa; Posesión de Chill exige aliado vivo.
+    if (h.id === "catalizacion"
+      && !(!u.est.catalizacionUsada && u.est.rc < u.d.rcMax && (u.d.psMax > 140 || u.d.agMax > 80 || u.d.rcMax > 6))) return false;
+    if (h.id === "trance" && u.est.buffs && u.est.buffs.trance) return false;
+    if (h.id === "gaslight_malo" && !((foe.est.ultimoDanoRecibido || 0) > 0)) return false;
+    if (h.id === "control_mental" && deps.tieneEE && deps.tieneEE(foe, "rabia")) return false;
+    if (h.id === "posesion_de_chill" && (u.est.aliados || 0) <= 0) return false;
+    // Arquitecto: Tuneladora única, Escultura solo sin inmunidades vivas,
+    // Remodelación solo con muros propios.
+    if (h.id === "tuneladora_de_metro" && u.est.tuneladoraActiva) return false;
+    if (h.id === "escultura" && u.est.escultura
+      && (u.est.escultura.inmunidades || 0) > 0) return false;
+    if (h.id === "remodelacion" && (u.est.murosArquitecto || 0) <= 0) return false;
+    // Tejedor: Jardín de Seda no se re-castea mientras el suelo siga cubierto.
+    if (h.id === "jardin_de_seda" && foe.est.jardinSeda) return false;
+    // Fénix: Combustión solo si hay cargas/EE que limpiar; Combustión Pura no
+    // se repite mientras su buff Rojo/Azul siga activo.
+    if (h.id === "combustion") {
+      const cargasComb = Object.keys(u.est.eeContadores || {}).reduce(
+        (sComb, kComb) => sComb + Math.max(0, Number(u.est.eeContadores[kComb]) || 0), 0);
+      if (cargasComb <= 0 && Object.keys(u.est.eeActivos || {}).length === 0) return false;
+    }
+    if (h.id === "combustion_pura" && u.est.buffs
+      && (u.est.buffs.combustionPuraRojo || u.est.buffs.combustionPuraAzul)) return false;
 
     // 1. Recuperación de AG (Sobrecarga de Tormenta)
     if (h.sim && h.sim.recuperaAGPorRC) {
@@ -451,7 +551,7 @@
     if (h.sim && h.sim.bonoEEPot && u.est.buffs && (u.est.buffs.bonoEEPot || 0) >= 2) return false;
     if (h.sim && h.sim.inmunidadInicioTurno && (u.est.inmunidades || 0) > 0) return false;
     if (h.sim && h.sim.rompeEscudoPropio && !((u.est.escudoTemp || 0) > 0 || (u.est.inmunidades || 0) > 0)) return false;
-    if (h.sim && h.sim.imbuir && u.est.buffs && u.est.buffs.imbuir) return false;
+    if (h.sim && h.sim.imbuir && (!h.sim.imbuidoAliado || (u.est.aliados || 0) <= 0) && u.est.buffs && u.est.buffs.imbuir) return false;
     if (h.danoVerdadero != null && (h.limpiaEE || h.limpiaEEPropia)) {
       const req = deps.normalizarEE(h.limpiaEE || h.limpiaEEPropia);
       if (req && req !== "todas" && req !== "todas_salvo_fractura" && !deps.tieneEE(foe, req)) return false;
@@ -476,7 +576,13 @@
     if (!foe.est.caido && hayAtaqueAcc) {
       const arma = deps.armaDePJ(u.pj);
       const pos = deps.opcionesAtaqueCarbon(u, foe, reglas, arma);
-      if (pos.alcanza || acc.ap) mask[1] = 1;
+      if (u.est && u.est.armaNecesitaRecarga) {
+        // Wave 4 (detonación): recargar cuesta 1 AS y nunca consume AP.
+        // Sin AS la máscara deja comprar AA AS (o pasar), evitando atascos.
+        if (acc.as) mask[1] = 1;
+      } else if (pos.alcanza || acc.ap) {
+        mask[1] = 1;
+      }
     }
 
     // 2: BUY_AA_AS (-20 AG, 0 AG con aguanteGratis, o Fundición Temporal 1 RC) y 3: BUY_AA_AP (-60 AG)
@@ -540,8 +646,17 @@
     if (actionIdx === 0) return { done: true, attacked: false };
     const acc = u.est.acciones;
     if (actionIdx === 1) {
-      const target = deps.objetivoAtaqueDe ? deps.objetivoAtaqueDe(u, foe, reglas) : foe;
       const arma = deps.armaDePJ(u.pj);
+      // Wave 4 (detonación): recarga seamless con 1 AS (no gasta AP). El turno
+      // continúa para disparar con la AP restante en el siguiente paso.
+      if (u.est && u.est.armaNecesitaRecarga) {
+        if (!acc.as) return { done: true, attacked: false };
+        acc.as = false;
+        u.est.armaNecesitaRecarga = false;
+        log.push(`${u.pj.nombre}: recarga ${(arma && arma.tipoArma) || "arma"} (AS)`);
+        return { done: false, attacked: false };
+      }
+      const target = deps.objetivoAtaqueDe ? deps.objetivoAtaqueDe(u, foe, reglas) : foe;
       const pos = deps.opcionesAtaqueCarbon(u, target, reglas, arma);
       if (!pos.alcanza && acc.ap && deps.accionCargaCarbon) {
         const carga = deps.accionCargaCarbon(u, target, reglas, log);
@@ -875,15 +990,28 @@
   // solo cuando el piloto resolvió el turno. Si devuelve `null`, el motor cae
   // a su ruta heurística y será ella quien cierre el turno.
   function ejecutarTurno(u, foe, reglas, log, deps) {
+    // Prisión: el forcejeo ocurre justo después de inicioTurno (que ya resolvió
+    // el motor) y antes de cualquier acción ML. Si no rompe la prisión, pierde
+    // el turno y se cierra con finTurno como cualquier turno resuelto.
+    if (deps && typeof deps.resolverPrisionAlInicioTurno === "function"
+      && deps.resolverPrisionAlInicioTurno(u, reglas, log)) {
+      if (typeof deps.finTurno === "function") deps.finTurno(u, reglas, log);
+      return false;
+    }
     const res = _ejecutarTurnoInterno(u, foe, reglas, log, deps);
-    if (res !== null && deps && typeof deps.finTurno === "function") {
-      deps.finTurno(u, reglas, log);
+    if (res !== null) {
+      // Movimiento de Colmena: las presencias extra atacan al cerrar el turno.
+      if (deps && typeof deps.ejecutarAtaquesPresenciasCarbon === "function") {
+        deps.ejecutarAtaquesPresenciasCarbon(u, foe, reglas, log, "ml", "ml");
+      }
+      if (deps && typeof deps.finTurno === "function") deps.finTurno(u, reglas, log);
     }
     return res;
   }
 
   const API = {
     OBS_DIM,
+    CLASES_TODAS,
     FIXED_ACTIONS,
     FIXED_COUNT,
     cargarModelo,
