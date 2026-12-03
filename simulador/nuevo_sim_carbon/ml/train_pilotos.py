@@ -10,6 +10,7 @@ Uso:
 import argparse
 import base64
 import concurrent.futures
+import copy
 import itertools
 import json
 import math
@@ -170,34 +171,59 @@ def sample_train_episodes(rng, clase, batch_eps, seed_start, extra_az=0):
 # ─────────────────────────────────────────────────────────────────────────────
 
 class SoftmaxBandit:
-    """EMA Softmax Bandit ligero (tau=0.08, alpha=0.08) sobre un factor de build."""
+    """EMA Softmax Bandit ligero (tau=0.08, alpha=0.08) sobre un factor atómico.
+
+    `mask` permite enmascarar brazos ilegales (p. ej. pesos que exceden la
+    Carga disponible) sin cambiar el tamaño del vector EMA.
+    """
 
     def __init__(self, n_arms, tau=0.08, alpha=0.08, init=0.5):
         self.ema = [float(init)] * max(1, int(n_arms))
         self.tau = float(tau)
         self.alpha = float(alpha)
 
-    def probs(self):
-        m = max(self.ema)
-        ex = [math.exp((v - m) / max(1e-6, self.tau)) for v in self.ema]
-        s = sum(ex)
-        return [e / s for e in ex]
+    def probs(self, mask=None):
+        idxs = [i for i in range(len(self.ema)) if mask is None or mask[i]]
+        if not idxs:
+            return [1.0 / len(self.ema)] * len(self.ema)
+        m = max(self.ema[i] for i in idxs)
+        probs = [0.0] * len(self.ema)
+        s = 0.0
+        for i in idxs:
+            probs[i] = math.exp((self.ema[i] - m) / max(1e-6, self.tau))
+            s += probs[i]
+        if s <= 0:
+            return [1.0 / len(self.ema)] * len(self.ema)
+        return [p / s for p in probs]
 
-    def sample(self, rng):
-        p = self.probs()
+    def sample(self, rng, mask=None):
+        p = self.probs(mask)
         u = rng.random()
         acc = 0.0
+        last = None
         for i, pi in enumerate(p):
+            if pi <= 0:
+                continue
             acc += pi
+            last = i
             if u <= acc:
                 return i
-        return len(p) - 1
+        return last if last is not None else 0
 
     def update(self, idx, score):
+        if idx is None:
+            return
         self.ema[idx] = (1.0 - self.alpha) * self.ema[idx] + self.alpha * float(score)
 
-    def top(self, k=2):
-        return sorted(range(len(self.ema)), key=lambda i: -self.ema[i])[:max(1, k)]
+    def top(self, k=2, mask=None):
+        idxs = [i for i in range(len(self.ema)) if mask is None or mask[i]]
+        return sorted(idxs, key=lambda i: -self.ema[i])[:max(1, k)]
+
+    def argmax(self, mask=None):
+        idxs = [i for i in range(len(self.ema)) if mask is None or mask[i]]
+        if not idxs:
+            return 0
+        return max(idxs, key=lambda i: (self.ema[i], -i))
 
 
 def _spread_obj(stat_order, anima):
@@ -210,32 +236,226 @@ def _spread_obj(stat_order, anima):
     return out
 
 
-def _aplicar_build(eps, kit, arq, stat_order, ability_order, habs_mode):
-    """Inyecta el build factorizado en todos los episodios del lote.
+# ─────────────────────────────────────────────────────────────────────────────
+# Wave 5 — Espacio de diseño ATÓMICO + decodificadores 100% SOTS-legales
+#   Sin presets: cualquier build se compone de arquetipo, atributo secundario,
+#   pesos libres de Armadura/Escudo/Arma (Carga), 14 tipos de arma, grados
+#   (gBas, gAgr, gCrit), tipo de daño, 9 puntos de Ánima y habilidades.
+# ─────────────────────────────────────────────────────────────────────────────
 
-    Wave 4: `kit` puede ser (a) el id de un kit clásico o (b) un objeto
-    `equipoLibre` Carga-legal de `class_candidates["equipos"]`. En (b) se
-    envía el objeto completo y se fija `kitEquipo = equipo["id"]`.
+FOCO_ARMS = ["bas", "agr", "crit", "bal", "bas_agr", "bas_crit", "agr_crit"]
+PESOS_VALIDOS = [0, 1, 3, 6, 9]
+ANIMA_STATS = ["ps", "ag", "rs", "rc"]
+HABS_ALPHA = 0.08
+
+
+def _grados_por_peso(design, peso):
+    gp = design.get("gradosPorPeso") or {}
+    v = gp.get(str(int(peso)), gp.get(int(peso)))
+    if v is not None:
+        return int(v)
+    return {0: 0, 1: 6, 3: 7, 6: 9, 9: 12}.get(int(peso), 0)
+
+
+def _grados_aleatorios(peso, design, rng):
+    """Composición entera de (gBas, gAgr, gCrit) para un peso de arma."""
+    peso = int(peso)
+    if peso <= 0:
+        return None
+    total = _grados_por_peso(design, peso)
+    g = [1, 1, 1]
+    rem = max(0, total - 3)
+    while rem > 0:
+        cand = [i for i in range(3) if g[i] < 6]
+        if not cand:
+            break
+        i = rng.choice(cand)
+        g[i] += 1
+        rem -= 1
+    return g
+
+
+def _decodificar_grados(foco, peso, design, rng=None, perturb=False, base=None):
+    """Decodifica un foco simplex a un triple legal y, opcionalmente, perturba."""
+    peso = int(peso)
+    if peso <= 0:
+        return None
+    total = _grados_por_peso(design, peso)
+    if (base is not None and len(base) == 3 and sum(int(x) for x in base) == total
+            and all(1 <= int(x) <= 6 for x in base)):
+        g = [int(x) for x in base]
+    else:
+        target = {
+            "bas": (3, 0, 0), "agr": (0, 3, 0), "crit": (0, 0, 3),
+            "bal": (1, 1, 1), "bas_agr": (2, 1, 0),
+            "bas_crit": (2, 0, 1), "agr_crit": (0, 2, 1),
+        }.get(foco, (1, 1, 1))
+        g = [1, 1, 1]
+        rem = max(0, total - 3)
+        while rem > 0:
+            cand = [i for i in range(3) if g[i] < 6]
+            if not cand:
+                break
+            i = max(cand, key=lambda k: (target[k] / float(g[k]) if target[k] > 0 else 0.0, -k))
+            g[i] += 1
+            rem -= 1
+    if perturb and rng is not None:
+        for _ in range(1 + int(rng.random() * 3)):
+            i, j = rng.randrange(3), rng.randrange(3)
+            if i == j or g[i] >= 6 or g[j] <= 1:
+                continue
+            g[i] += 1
+            g[j] -= 1
+    return [int(x) for x in g]
+
+
+def _validar_progresivo(order, habs_meta):
+    """Espejo del resolver del motor: el orden debe ser legal en Ánima 1..9."""
+    meta = {h["id"]: h for h in habs_meta}
+    for a in range(1, 10):
+        cuenta = {}
+        coste = pts1 = pts2 = 0
+        for hid in order:
+            h = meta.get(hid)
+            if not h:
+                return False
+            cat = int(h.get("cat", 1) or 1)
+            prev = cuenta.get(hid, 0)
+            if prev > 0 and not h.get("repetible"):
+                return False
+            c = 1 if prev > 0 else int(h.get("coste", 1) or 1)
+            if coste + c > a:
+                break
+            if cat == 2 and (a < 4 or pts1 < 3):
+                return False
+            if cat == 3 and not (a >= 9 and (pts1 + pts2) >= 8):
+                return False
+            cuenta[hid] = prev + 1
+            coste += c
+            if cat == 1:
+                pts1 += c
+            elif cat == 2:
+                pts2 += c
+    return True
+
+
+def _decodificar_habilidades(scores_by_id, habs_meta):
+    """Compra determinista y 100% legal (gates T1/T2/T3, 9 pts, repetible).
+
+    Construye una secuencia progresiva: cualquier prefijo comprado en Ánima
+    `a` respeta los gates del manual y el presupuesto de esa Ánima.
     """
-    es_equipo = isinstance(kit, dict)
-    kit_id = kit.get("id") if es_equipo else kit
+    meta = {h["id"]: h for h in habs_meta}
+    ids = list(meta.keys())
+    purchased, cuenta = [], {}
+    coste_total = pts_t1 = pts_t2 = 0
+    while coste_total < 9:
+        cands = []
+        for hid in ids:
+            h = meta[hid]
+            cat = int(h.get("cat", 1) or 1)
+            prev = cuenta.get(hid, 0)
+            if prev > 0 and not h.get("repetible"):
+                continue
+            if cat == 2 and pts_t1 < 3:
+                continue
+            if cat == 3 and (pts_t1 + pts_t2) < 8:
+                continue
+            c = 1 if prev > 0 else int(h.get("coste", 1) or 1)
+            if coste_total + c > 9:
+                continue
+            cands.append((float(scores_by_id.get(hid, 0.0)), hid, c, cat))
+        if not cands:
+            break
+        cands.sort(key=lambda x: (-x[0], x[1]))
+        _, hid, c, cat = cands[0]
+        cuenta[hid] = cuenta.get(hid, 0) + 1
+        coste_total += c
+        if cat == 1:
+            pts_t1 += c
+        elif cat == 2:
+            pts_t2 += c
+        purchased.append(hid)
+    if _validar_progresivo(purchased, habs_meta):
+        return purchased
+    # Fallback determinista: T1 baratas primero; nunca debería ejecutarse.
+    order = []
+    for h in sorted(habs_meta, key=lambda x: (int(x.get("cat", 1) or 1), int(x.get("coste", 1) or 1), x["id"])):
+        order.append(h["id"])
+        if len(order) >= 9:
+            break
+    return order
+
+
+def _actualizar_equipo_genoma(gen):
+    """Recompone `equipoLibre`/`kitEquipo` desde las coordenadas atómicas."""
+    w = int(gen.get("armaPeso") or 0)
+    grados = gen.get("grados")
+    if w <= 0:
+        grados = None
+        tipo_arma, tipo_dano = "marcial", "contundente"
+    else:
+        grados = [int(x) for x in (grados or [])]
+        tipo_arma = gen.get("tipoArma") or "precisa_cac"
+        tipo_dano = gen.get("tipoDano") or "contundente"
+    gen["grados"] = grados
+    gen["tipoArma"] = tipo_arma
+    gen["tipoDano"] = tipo_dano
+    gtxt = "".join(str(x) for x in (grados or [])) or "0"
+    eq_id = "libre_ff_a%de%dw%d_%s_%s" % (
+        int(gen.get("armaduraPeso") or 0), int(gen.get("escudoPeso") or 0),
+        w, tipo_arma, gtxt,
+    )
+    gen["kitEquipo"] = eq_id
+    gen["equipoLibre"] = {
+        "id": eq_id,
+        "armaduraPeso": int(gen.get("armaduraPeso") or 0),
+        "escudoPeso": int(gen.get("escudoPeso") or 0),
+        "arma": {
+            "peso": w,
+            "grados": grados,
+            "tipoArma": tipo_arma,
+            "tipoDano": tipo_dano,
+        },
+    }
+    return gen
+
+
+def _genoma_a_build(gen):
+    inv = {"ps": 0, "ag": 0, "rs": 0, "rc": 0}
+    for s in list(gen.get("statOrder") or [])[:9]:
+        if s in inv:
+            inv[s] += 1
+    return {
+        "score": 0.0,
+        "kitEquipo": gen["kitEquipo"],
+        "equipoLibre": copy.deepcopy(gen["equipoLibre"]),
+        "arquetipo": gen["arquetipo"],
+        "atrSecundario": gen["atrSecundario"],
+        "animaInv": inv,
+        "statOrder": list(gen["statOrder"])[:9],
+        "abilityOrder": list(gen["abilityOrder"]),
+        "freeform": True,
+        "halving_s1_n": 16,
+        "halving_s2_n": 6,
+    }
+
+
+def _aplicar_genoma(eps, gen):
+    """Inyecta un genoma libre (CRN: sólo cambia el build, no las semillas)."""
+    eq = gen["equipoLibre"]
     for ep in eps:
-        if es_equipo:
-            ep["equipoLibre"] = kit
-        else:
-            ep.pop("equipoLibre", None)
-        ep["kitEquipo"] = kit_id
-        ep["arq"] = arq
-        ep["animaInv"] = _spread_obj(stat_order, ep.get("anima", 0))
-        # "progressive": array explícito de ids ⇒ gates 1 pt/Ánima, ★=2 por nivel.
-        # "all": null ⇒ todas las habilidades que pasen el gate de tier.
-        ep["habilidadesAnima"] = list(ability_order) if habs_mode == "progressive" else None
+        ep["equipoLibre"] = eq
+        ep["kitEquipo"] = gen["kitEquipo"]
+        ep["arq"] = gen["arquetipo"]
+        ep["atrSecundario"] = gen["atrSecundario"]
+        ep["animaInv"] = _spread_obj(gen["statOrder"], ep.get("anima", 0))
+        ep["habilidadesAnima"] = list(gen["abilityOrder"])
 
 
-def _evaluar_build(worker, clase, weights, eps_base, kit, arq, stat_order, ability_order, habs_mode):
-    # CRN: copia profunda del mismo lote de episodios (semillas idénticas).
+def _evaluar_genoma(worker, clase, weights, eps_base, gen):
     eps = [dict(ep) for ep in eps_base]
-    _aplicar_build(eps, kit, arq, stat_order, ability_order, habs_mode)
+    _aplicar_genoma(eps, gen)
     ev = worker.call({
         "cmd": "rollout", "clase": clase, "weights": weights,
         "episodes": eps, "greedy": True, "collect": False,
@@ -243,81 +463,388 @@ def _evaluar_build(worker, clase, weights, eps_base, kit, arq, stat_order, abili
     return ev["wins"] / max(1, ev["n"])
 
 
-def _extraer_build_conjunto(worker, clase, weights, eps_base_s1, eps_base_s2, equipos,
-                            arqs, spreads, ability_orders, bandits, habs_mode):
-    """2-stage CRN Successive Halving + 1-round Coordinate-Descent Polish.
-
-    Stage 1: top-16 tuples (top-3 por factor) sobre `eps_base_s1` (CRN compartido).
-    Stage 2: top-6 tuples sobre `eps_base_s2` (CRN fresco compartido).
-    Stage 3: pulido por coordenadas (equipo → arquetipo → statSpread → abilityOrder)
-             sobre `eps_base_s2`; sólo se acepta una mejora estricta.
-    """
-    def eval_combo(eps_base, coords):
-        return _evaluar_build(
-            worker, clase, weights, eps_base,
-            equipos[coords[0]], arqs[coords[1]], spreads[coords[2]],
-            ability_orders[coords[3]], habs_mode,
-        )
-
-    # ── Stage 1: Successive Halving (top-3 por factor → 16 tuples) ────────
-    topk = [b.top(3) for b in bandits]
-    combos = list(itertools.product(*topk))
-    combos.sort(key=lambda c: -sum(bandits[d].ema[c[d]] for d in range(4)))
-    combos = combos[:16]
-    if not combos:
-        combos = [(0, 0, 0, 0)]
-    stage1 = []
-    for c in combos:
-        stage1.append((eval_combo(eps_base_s1, c), list(c)))
-    stage1.sort(key=lambda x: -x[0])
-    finalistas = stage1[:6]
-
-    # ── Stage 2: top-6 sobre episodios CRN frescos ─────────────────────────
-    stage2 = []
-    for _, c in finalistas:
-        stage2.append((eval_combo(eps_base_s2, c), list(c)))
-    stage2.sort(key=lambda x: -x[0])
-    best_sc, best_c = stage2[0]
-    best = list(best_c)
-
-    # ── Stage 3: 1 ronda de Coordinate-Descent Polish sobre eps_base_s2 ────
-    def probar(coords):
-        nonlocal best_sc, best
-        coords = list(coords)
-        if coords == best:
-            return
-        sc = eval_combo(eps_base_s2, coords)
-        if sc > best_sc:
-            best_sc = sc
-            best = coords
-
-    # Factor 0 — equipo Carga-legal (top-6 bandit arms, sin repetir el actual).
-    for i in bandits[0].top(6):
-        probar([i, best[1], best[2], best[3]])
-    # Factor 1 — TODOS los arquetipos restantes.
-    for i in range(len(arqs)):
-        if i != best[1]:
-            probar([best[0], i, best[2], best[3]])
-    # Factor 2 — top-6 statSpreads.
-    for i in bandits[2].top(6):
-        probar([best[0], best[1], i, best[3]])
-    # Factor 3 — top-5 abilityOrders.
-    for i in bandits[3].top(5):
-        probar([best[0], best[1], best[2], i])
-
-    eq = equipos[best[0]]
-    eq_id = eq.get("id") if isinstance(eq, dict) else eq
+def _crear_bandits(design):
     return {
-        "score": round(best_sc, 4),
-        "kitEquipo": eq_id,
-        "equipoLibre": eq if isinstance(eq, dict) else None,
-        "arquetipo": arqs[best[1]],
-        "animaInv": _spread_obj(spreads[best[2]], 9),
-        "statOrder": list(spreads[best[2]]),
-        "abilityOrder": list(ability_orders[best[3]]),
-        "halving_s1_n": len(combos),
-        "halving_s2_n": len(finalistas),
+        "arq": SoftmaxBandit(3),
+        "atr": SoftmaxBandit(6),
+        "w_peso": SoftmaxBandit(5),
+        "a_peso": SoftmaxBandit(5),
+        "e_peso": SoftmaxBandit(5),
+        "w_tipo": SoftmaxBandit(max(1, len(design.get("tiposArma") or []))),
+        "w_foco": SoftmaxBandit(7),
+        "w_dano": SoftmaxBandit(3),
+        "anima": [SoftmaxBandit(4) for _ in range(9)],
+        "habs_ema": {h["id"]: 0.5 for h in (design.get("habilidadesComprables") or [])},
     }
+
+
+def _mask_pesos(design, usado=0):
+    maxc = int(design.get("maxCargaA1") or 8)
+    return [p + usado <= maxc for p in PESOS_VALIDOS]
+
+
+def _muestrear_genoma(rng, design, bandits, modo="bandit", perturb=False):
+    """Muestrea un genoma atómico (uniforme o Softmax) con máscaras de Carga."""
+    pesos = [int(x) for x in (design.get("pesosValidos") or PESOS_VALIDOS)]
+    arqs = list(design.get("arquetipos") or ARQS)
+    atrs_all = list(design.get("atrsSecundarios") or ["FUE", "AGI", "CON", "VOL", "MEN", "CAR"])
+    tipos = list(design.get("tiposArma") or [])
+    danos = list(design.get("tiposDano") or ["cortante", "contundente", "perforante"])
+    habs = list(design.get("habilidadesComprables") or [])
+    cel = design.get("statCelestial")
+    atr_mask = [a != cel for a in atrs_all]
+
+    if modo == "bandit":
+        arq_i = bandits["arq"].sample(rng)
+        atr_i = bandits["atr"].sample(rng, atr_mask)
+        w_i = bandits["w_peso"].sample(rng, _mask_pesos(design, 0))
+        w = pesos[w_i]
+        a_i = bandits["a_peso"].sample(rng, _mask_pesos(design, w))
+        a = pesos[a_i]
+        e_i = bandits["e_peso"].sample(rng, _mask_pesos(design, w + a))
+        e = pesos[e_i]
+        tipo_i = bandits["w_tipo"].sample(rng)
+        foco_i = bandits["w_foco"].sample(rng)
+        dano_i = bandits["w_dano"].sample(rng)
+        anima_idx = [b.sample(rng) for b in bandits["anima"]]
+        habs_scores = dict(bandits["habs_ema"])
+        for hid in habs_scores:
+            habs_scores[hid] += rng.random() * 1e-6
+    else:
+        arq_i = rng.randrange(len(arqs))
+        valid_atr = [i for i, m in enumerate(atr_mask) if m] or list(range(len(atrs_all)))
+        atr_i = rng.choice(valid_atr)
+        valid_w = [i for i, m in enumerate(_mask_pesos(design, 0)) if m]
+        w_i = rng.choice(valid_w)
+        w = pesos[w_i]
+        valid_a = [i for i, m in enumerate(_mask_pesos(design, w)) if m]
+        a_i = rng.choice(valid_a)
+        a = pesos[a_i]
+        valid_e = [i for i, m in enumerate(_mask_pesos(design, w + a)) if m]
+        e_i = rng.choice(valid_e)
+        e = pesos[e_i]
+        tipo_i = rng.randrange(max(1, len(tipos)))
+        foco_i = rng.randrange(len(FOCO_ARMS))
+        dano_i = rng.randrange(len(danos))
+        anima_idx = [rng.randrange(4) for _ in range(9)]
+        habs_scores = {h["id"]: rng.random() for h in habs}
+
+    tipo = tipos[tipo_i] if tipos else "precisa_cac"
+    foco = FOCO_ARMS[foco_i]
+    if w <= 0:
+        grados = None
+        tipo = "marcial"
+        dano = "contundente"
+    else:
+        grados = (_decodificar_grados(foco, w, design, rng=rng, perturb=perturb)
+                  if modo == "bandit" else _grados_aleatorios(w, design, rng))
+        dano = danos[dano_i] if danos else "contundente"
+    gen = {
+        "armaduraPeso": a,
+        "escudoPeso": e,
+        "armaPeso": w,
+        "grados": grados,
+        "tipoArma": tipo,
+        "tipoDano": dano,
+        "arquetipo": arqs[arq_i],
+        "atrSecundario": atrs_all[atr_i],
+        "statOrder": [ANIMA_STATS[i] for i in anima_idx],
+        "abilityOrder": _decodificar_habilidades(habs_scores, habs),
+        "foco": foco,
+    }
+    _actualizar_equipo_genoma(gen)
+    sel = {
+        "arq": arq_i, "atr": atr_i, "w_peso": w_i, "a_peso": a_i,
+        "e_peso": e_i, "w_tipo": tipo_i, "w_foco": foco_i,
+        "w_dano": dano_i, "anima": anima_idx,
+    }
+    return gen, sel
+
+
+def _actualizar_bandits(bandits, sel, score, ability_order):
+    for k in ("arq", "atr", "w_peso", "a_peso", "e_peso", "w_tipo", "w_foco", "w_dano"):
+        bandits[k].update(sel.get(k), score)
+    for i, idx in enumerate(sel.get("anima") or []):
+        bandits["anima"][i].update(idx, score)
+    ema = bandits["habs_ema"]
+    for hid in dict.fromkeys(ability_order or []):
+        if hid in ema:
+            ema[hid] = (1.0 - HABS_ALPHA) * ema[hid] + HABS_ALPHA * float(score)
+
+
+def _genoma_greedy(design, bandits):
+    pesos = [int(x) for x in (design.get("pesosValidos") or PESOS_VALIDOS)]
+    arqs = list(design.get("arquetipos") or ARQS)
+    atrs_all = list(design.get("atrsSecundarios") or ["FUE", "AGI", "CON", "VOL", "MEN", "CAR"])
+    tipos = list(design.get("tiposArma") or [])
+    danos = list(design.get("tiposDano") or ["cortante", "contundente", "perforante"])
+    habs = list(design.get("habilidadesComprables") or [])
+    cel = design.get("statCelestial")
+    atr_mask = [a != cel for a in atrs_all]
+    arq_i = bandits["arq"].argmax()
+    atr_i = bandits["atr"].argmax(atr_mask)
+    w_i = bandits["w_peso"].argmax(_mask_pesos(design, 0))
+    w = pesos[w_i]
+    a_i = bandits["a_peso"].argmax(_mask_pesos(design, w))
+    a = pesos[a_i]
+    e_i = bandits["e_peso"].argmax(_mask_pesos(design, w + a))
+    e = pesos[e_i]
+    tipo_i = bandits["w_tipo"].argmax()
+    foco_i = bandits["w_foco"].argmax()
+    dano_i = bandits["w_dano"].argmax()
+    anima_idx = [b.argmax() for b in bandits["anima"]]
+    scores = dict(bandits["habs_ema"])
+    gen = {
+        "armaduraPeso": a, "escudoPeso": e, "armaPeso": w,
+        "grados": _decodificar_grados(FOCO_ARMS[foco_i], w, design) if w > 0 else None,
+        "tipoArma": (tipos[tipo_i] if tipos else "precisa_cac") if w > 0 else "marcial",
+        "tipoDano": (danos[dano_i] if danos else "contundente") if w > 0 else "contundente",
+        "arquetipo": arqs[arq_i],
+        "atrSecundario": atrs_all[atr_i],
+        "statOrder": [ANIMA_STATS[i] for i in anima_idx],
+        "abilityOrder": _decodificar_habilidades(scores, habs),
+        "foco": FOCO_ARMS[foco_i],
+    }
+    return _actualizar_equipo_genoma(gen)
+
+
+def _genoma_clave(gen):
+    return (
+        int(gen["armaduraPeso"]), int(gen["escudoPeso"]), int(gen["armaPeso"]),
+        tuple(gen.get("grados") or []), gen["tipoArma"], gen["tipoDano"],
+        gen["arquetipo"], gen["atrSecundario"],
+        tuple(gen["statOrder"]), tuple(gen["abilityOrder"]),
+    )
+
+
+def _mutar_genoma(rng, gen, design, k):
+    """Muta coordenadas atómicas para cubrir TODO el espacio (Stage 1)."""
+    pesos = [int(x) for x in (design.get("pesosValidos") or PESOS_VALIDOS)]
+    maxc = int(design.get("maxCargaA1") or 8)
+    arqs = list(design.get("arquetipos") or ARQS)
+    atrs_all = list(design.get("atrsSecundarios") or ["FUE", "AGI", "CON", "VOL", "MEN", "CAR"])
+    tipos = list(design.get("tiposArma") or [])
+    habs = list(design.get("habilidadesComprables") or [])
+    cel = design.get("statCelestial")
+    valid_atrs = [a for a in atrs_all if a != cel] or atrs_all
+
+    if k % 3 == 0:
+        valid_w = [p for p in pesos if p <= maxc]
+        gen["armaPeso"] = valid_w[k % len(valid_w)]
+        rest = maxc - gen["armaPeso"]
+        valid_a = [p for p in pesos if p <= rest]
+        gen["armaduraPeso"] = valid_a[k % len(valid_a)]
+        rest2 = rest - gen["armaduraPeso"]
+        valid_e = [p for p in pesos if p <= rest2]
+        gen["escudoPeso"] = valid_e[(k // 2) % len(valid_e)]
+        gen["grados"] = _grados_aleatorios(gen["armaPeso"], design, rng)
+    elif k % 3 == 1:
+        for dim in ("armaduraPeso", "escudoPeso"):
+            for p in reversed(pesos):
+                cand = int(gen["armaduraPeso"]) + int(gen["escudoPeso"]) + int(gen["armaPeso"]) \
+                    - int(gen[dim]) + p
+                if p != int(gen[dim]) and cand <= maxc:
+                    gen[dim] = p
+                    break
+    else:
+        gen["armaPeso"] = rng.choice([p for p in pesos if p <= maxc])
+        if int(gen["armaduraPeso"]) + int(gen["escudoPeso"]) + int(gen["armaPeso"]) > maxc:
+            gen["armaduraPeso"] = 0
+            gen["escudoPeso"] = 0
+        gen["grados"] = _grados_aleatorios(gen["armaPeso"], design, rng)
+
+    if int(gen["armaPeso"]) <= 0:
+        gen["grados"] = None
+        gen["tipoArma"] = "marcial"
+        gen["tipoDano"] = "contundente"
+    else:
+        if k % 2 == 0 and tipos:
+            gen["tipoArma"] = tipos[k % len(tipos)]
+        if k % 4 == 3:
+            gen["tipoDano"] = rng.choice(["cortante", "contundente", "perforante"])
+    gen["arquetipo"] = arqs[k % len(arqs)]
+    gen["atrSecundario"] = valid_atrs[k % len(valid_atrs)]
+    if k % 2 == 0:
+        gen["statOrder"] = [ANIMA_STATS[(k + i) % 4] for i in range(9)]
+    else:
+        gen["statOrder"] = [rng.choice(ANIMA_STATS) for _ in range(9)]
+    if k % 2 == 1:
+        gen["abilityOrder"] = _decodificar_habilidades(
+            {h["id"]: rng.random() for h in habs}, habs)
+    return _actualizar_equipo_genoma(gen)
+
+
+def _genomas_diversos(design, bandits, n, seed):
+    rng = random.Random(seed)
+    out = [_genoma_greedy(design, bandits)]
+    vistos = {_genoma_clave(out[0])}
+    intentos = 0
+    while len(out) < n and intentos < 400:
+        k = len(out)
+        intentos += 1
+        if k <= 1 or rng.random() < 0.5:
+            gen = copy.deepcopy(out[0])
+        else:
+            gen = copy.deepcopy(rng.choice(out))
+        gen = _mutar_genoma(rng, gen, design, k + intentos)
+        key = _genoma_clave(gen)
+        if key in vistos:
+            continue
+        if (int(gen["armaduraPeso"]) + int(gen["escudoPeso"]) + int(gen["armaPeso"])
+                > int(design.get("maxCargaA1") or 8)):
+            continue
+        vistos.add(key)
+        out.append(gen)
+    return out
+
+
+def _genomas_validacion(design, bandits, n, seed=0xBEEF):
+    return _genomas_diversos(design, bandits, n, seed)
+
+
+def _vecinos_pesos(gen, design):
+    pesos = [int(x) for x in (design.get("pesosValidos") or PESOS_VALIDOS)]
+    maxc = int(design.get("maxCargaA1") or 8)
+    base = (int(gen["armaduraPeso"]), int(gen["escudoPeso"]), int(gen["armaPeso"]))
+    out, seen = [], set()
+    for dim in range(3):
+        for p in pesos:
+            t = list(base)
+            if p == t[dim]:
+                continue
+            t[dim] = p
+            key = tuple(t)
+            if key in seen or sum(t) > maxc:
+                continue
+            seen.add(key)
+            out.append(key)
+    return out
+
+
+def _extraer_build_conjunto_freeform(worker, clase, weights, eps_base_s1, eps_base_s2,
+                                     design, bandits):
+    """2-Stage CRN Successive Halving + Full Atomic Coordinate-Descent Polish."""
+    cands = _genomas_diversos(design, bandits, 16, seed=0x5EED)
+    stage1 = []
+    for idx, gen in enumerate(cands):
+        sc = _evaluar_genoma(worker, clase, weights, eps_base_s1, gen)
+        stage1.append((sc, idx, gen))
+    stage1.sort(key=lambda x: (-x[0], x[1]))
+    finalistas = stage1[:6]
+    stage2 = []
+    for _, idx, gen in finalistas:
+        sc = _evaluar_genoma(worker, clase, weights, eps_base_s2, gen)
+        stage2.append((sc, idx, gen))
+    stage2.sort(key=lambda x: (-x[0], x[1]))
+    best_sc, _, best = stage2[0]
+    best = copy.deepcopy(best)
+
+    def probar(gen):
+        nonlocal best_sc, best
+        sc = _evaluar_genoma(worker, clase, weights, eps_base_s2, gen)
+        if sc > best_sc:
+            best_sc, best = sc, copy.deepcopy(gen)
+        return sc
+
+    # 1) Arquetipo (3).
+    for arq in design.get("arquetipos") or ARQS:
+        if arq == best["arquetipo"]:
+            continue
+        cand = copy.deepcopy(best)
+        cand["arquetipo"] = arq
+        probar(cand)
+    # 2) Pesos de equipo (Armadura/Escudo/Arma) dentro de maxCargaA1.
+    for a, e, w in _vecinos_pesos(best, design):
+        cand = copy.deepcopy(best)
+        cand["armaduraPeso"], cand["escudoPeso"], cand["armaPeso"] = a, e, w
+        if w != best["armaPeso"]:
+            cand["grados"] = _decodificar_grados(cand["foco"], w, design)
+        _actualizar_equipo_genoma(cand)
+        probar(cand)
+    # 3) Tipo de arma (14 de Armas.md) si el arma pesa > 0.
+    if best["armaPeso"] > 0:
+        for tipo in design.get("tiposArma") or []:
+            if tipo == best["tipoArma"]:
+                continue
+            cand = copy.deepcopy(best)
+            cand["tipoArma"] = tipo
+            _actualizar_equipo_genoma(cand)
+            probar(cand)
+    # 4) Grados: hill-climb de transferencias (+1, -1) en los 6 pares ordenados.
+    if best["armaPeso"] > 0:
+        for _pasada in range(3):
+            mejorado = False
+            for i in range(3):
+                for j in range(3):
+                    if i == j:
+                        continue
+                    g = [int(x) for x in best["grados"]]
+                    if g[i] >= 6 or g[j] <= 1:
+                        continue
+                    g[i] += 1
+                    g[j] -= 1
+                    cand = copy.deepcopy(best)
+                    cand["grados"] = g
+                    _actualizar_equipo_genoma(cand)
+                    antes = best_sc
+                    if probar(cand) > antes:
+                        mejorado = True
+            if not mejorado:
+                break
+    # 5) Tipo de daño (3).
+    for dano in design.get("tiposDano") or ["cortante", "contundente", "perforante"]:
+        if dano == best["tipoDano"]:
+            continue
+        cand = copy.deepcopy(best)
+        cand["tipoDano"] = dano
+        _actualizar_equipo_genoma(cand)
+        probar(cand)
+    # 6) Puntos de Ánima individuales: 9 slots × 4 stats.
+    for i in range(9):
+        for st in ANIMA_STATS:
+            if st == best["statOrder"][i]:
+                continue
+            cand = copy.deepcopy(best)
+            cand["statOrder"][i] = st
+            probar(cand)
+    # 7) Atributo secundario (6) con ligero desempate (-0.002) sobre MEN/CAR
+    #    no celestiales para evitar empates de ruido sin prohibirlos si ganan.
+    cel_atr = design.get("statCelestial")
+    def _penal_atr(a):
+        if a == "CAR" and cel_atr != "CAR":
+            return 0.002
+        if a == "MEN" and cel_atr != "MEN":
+            return 0.002
+        return 0.0
+    best_eff = best_sc - _penal_atr(best["atrSecundario"])
+    for atr in design.get("atrsSecundarios") or []:
+        if atr == best["atrSecundario"]:
+            continue
+        cand = copy.deepcopy(best)
+        cand["atrSecundario"] = atr
+        sc = _evaluar_genoma(worker, clase, weights, eps_base_s2, cand)
+        eff = sc - _penal_atr(atr)
+        if eff > best_eff:
+            best, best_sc, best_eff = cand, sc, eff
+    # 8) Habilidades: promueve los top-5 runner-up y re-decodifica legalmente.
+    habs = list(design.get("habilidadesComprables") or [])
+    ema = bandits["habs_ema"]
+    actuales = set(best["abilityOrder"])
+    runner = sorted([h["id"] for h in habs if h["id"] not in actuales],
+                    key=lambda hid: -float(ema.get(hid, 0.0)))[:5]
+    for hid in runner:
+        scores = dict(ema)
+        mx = max(scores.values()) if scores else 0.0
+        scores[hid] = mx + 1.0
+        cand = copy.deepcopy(best)
+        cand["abilityOrder"] = _decodificar_habilidades(scores, habs)
+        probar(cand)
+
+    out = _genoma_a_build(best)
+    out["score"] = round(best_sc, 4)
+    out["halving_s1_n"] = 16
+    out["halving_s2_n"] = 6
+    return out
 
 
 class ActorCritic(nn.Module):
@@ -409,42 +936,26 @@ def train_class(args_tuple):
         n_act = info["n_act"]
         actions = info["actions"]
 
-        # ── Joint Co-Training: candidatos + 4 bandits factorizados ──────────
-        cotrain_arms = None
+        # ── Joint Co-Training: espacio atómico + bandits libres ─────────────
+        design = None
         bandits = None
         if cotrain:
-            cand = worker.call({"cmd": "class_candidates", "clase": clase})
-            # Wave 4: dimensión 0 = equipos libres Carga-legales (fallback a kits).
-            equipos = cand.get("equipos") or cand.get("kits") or ["ml"]
-            cotrain_arms = {
-                "equipos": equipos,
-                "arquetipos": cand["arquetipos"],
-                "statSpreads": cand["statSpreads"],
-                "abilityOrders": cand["abilityOrders"],
-            }
-            bandits = [
-                SoftmaxBandit(len(cotrain_arms["equipos"])),
-                SoftmaxBandit(len(cotrain_arms["arquetipos"])),
-                SoftmaxBandit(len(cotrain_arms["statSpreads"])),
-                SoftmaxBandit(len(cotrain_arms["abilityOrders"])),
-            ]
+            design = worker.call({"cmd": "design_space", "clase": clase})
+            if not design.get("habilidadesComprables"):
+                raise RuntimeError(f"{clase}: design_space sin habilidadesComprables")
+            bandits = _crear_bandits(design)
+        gen_ep = None
+        sel_ep = None
 
         val_eps = build_val_episodes(clase, 700000)
-        # En --cotrain, val_eps se decora de forma determinista con builds del
-        # espacio de candidatos (progressive unlock + diversidad). Así base_wr,
-        # prev_wr y best_wr miden sobre la MISMA distribución que el training.
+        # En --cotrain, val_eps se decora de forma determinista con builds
+        # libres del espacio atómico (progressive unlock + diversidad). Así
+        # base_wr, prev_wr y best_wr miden sobre la MISMA distribución free-form.
         # Sin --cotrain, val_eps queda 100% intacto.
-        if cotrain and cotrain_arms:
-            equipos = cotrain_arms["equipos"]
-            arqs = cotrain_arms["arquetipos"]
-            spreads = cotrain_arms["statSpreads"]
-            abilityOrders = cotrain_arms["abilityOrders"]
+        if cotrain and design:
+            gens_val = _genomas_validacion(design, bandits, 24)
             for i, ep in enumerate(val_eps):
-                kit = equipos[i % len(equipos)]
-                arq = arqs[(i // len(equipos)) % len(arqs)]
-                spread = spreads[(i // 3) % len(spreads)]
-                order = abilityOrders[i % len(abilityOrders)]
-                _aplicar_build([ep], kit, arq, spread, order, habs_mode)
+                _aplicar_genoma([ep], gens_val[i % len(gens_val)])
         base_res = worker.call({"cmd": "eval_baseline", "clase": clase, "episodes": val_eps})
         base_wr = base_res["wins"] / max(1, base_res["n"])
 
@@ -548,29 +1059,21 @@ def train_class(args_tuple):
 
             train_eps = sample_train_episodes(py_rng, clase, batch_eps, seed * 100000 + it * 1000, extra_az=extra_az)
 
-            # ── Joint Co-Training: fase 1 = Domain Randomization (40%),
-            #    fase 2 = 70% Softmax Bandit + 30% exploración uniforme (60%).
-            bandit_idxs = None
-            if cotrain and cotrain_arms:
-                fase1_end = max(1, int(math.ceil(0.40 * iters)))
-                dimensiones = [
-                    cotrain_arms["equipos"], cotrain_arms["arquetipos"],
-                    cotrain_arms["statSpreads"], cotrain_arms["abilityOrders"],
-                ]
-                bandit_idxs = []
-                for b, arms in zip(bandits, dimensiones):
-                    if it <= fase1_end or py_rng.random() >= 0.70:
-                        bandit_idxs.append(py_rng.randrange(len(arms)))
-                    else:
-                        bandit_idxs.append(b.sample(py_rng))
-                _aplicar_build(
-                    train_eps,
-                    cotrain_arms["equipos"][bandit_idxs[0]],
-                    cotrain_arms["arquetipos"][bandit_idxs[1]],
-                    cotrain_arms["statSpreads"][bandit_idxs[2]],
-                    cotrain_arms["abilityOrders"][bandit_idxs[3]],
-                    habs_mode,
-                )
+            # ── Joint Co-Training: fase 1 = Domain Randomization uniforme
+            #    (35% de las iters); fase 2 = 70% Softmax Bandit atómico +
+            #    30% exploración uniforme (65% restante).
+            gen_ep = None
+            sel_ep = None
+            if cotrain and design:
+                fase1_end = max(1, int(math.ceil(0.35 * iters)))
+                if it <= fase1_end:
+                    gen_ep, sel_ep = _muestrear_genoma(py_rng, design, bandits, "uniform")
+                elif py_rng.random() < 0.70:
+                    gen_ep, sel_ep = _muestrear_genoma(py_rng, design, bandits, "bandit",
+                                                       perturb=True)
+                else:
+                    gen_ep, sel_ep = _muestrear_genoma(py_rng, design, bandits, "uniform")
+                _aplicar_genoma(train_eps, gen_ep)
 
             w_payload = net.export_actor_b64()
             roll = worker.call({
@@ -584,11 +1087,11 @@ def train_class(args_tuple):
                 "rng_seed": seed * 997 + it * 31,
             })
 
-            # EMA update con el score del episodio (0 / 0.5 / 1.0 en cadenas).
-            if cotrain and bandit_idxs is not None:
+            # EMA update de TODOS los bandits atómicos + habilidades presentes
+            # en el abilityOrder decodificado (0 / 0.5 / 1.0 en cadenas).
+            if cotrain and gen_ep is not None:
                 ep_score = roll["wins"] / max(1, roll["n"])
-                for b, idx in zip(bandits, bandit_idxs):
-                    b.update(idx, ep_score)
+                _actualizar_bandits(bandits, sel_ep, ep_score, gen_ep["abilityOrder"])
 
             n_steps = len(roll["acts"])
             if n_steps < 16:
@@ -669,8 +1172,8 @@ def train_class(args_tuple):
         # ── Final Joint Build Extraction (solo --cotrain): evalúa con CRN los
         # top-8 tuples bajo la política final 66-dim y guarda el ganador.
         joint_build = None
-        if cotrain and cotrain_arms and bandits is not None:
-            # Wave 4: 2-stage CRN Successive Halving + Coordinate-Descent Polish.
+        if cotrain and design and bandits is not None:
+            # Wave 5: 2-stage CRN Successive Halving + Full Atomic Polish.
             # batch pequeño (p.ej. 16) → 16/16; batch >= 128 → 40/120.
             eval_eps_s1 = sample_train_episodes(
                 random.Random(seed * 31337 + 7), clase,
@@ -680,11 +1183,9 @@ def train_class(args_tuple):
                 random.Random(seed * 31337 + 11), clase,
                 max(16, min(120, batch_eps)), seed * 100000 + 1500000, extra_az=extra_az,
             )
-            joint_build = _extraer_build_conjunto(
+            joint_build = _extraer_build_conjunto_freeform(
                 worker, clase, best_weights, eval_eps_s1, eval_eps_s2,
-                cotrain_arms["equipos"], cotrain_arms["arquetipos"],
-                cotrain_arms["statSpreads"], cotrain_arms["abilityOrders"],
-                bandits, habs_mode,
+                design, bandits,
             )
 
         # Guardar pesos compactos en ml/pesos/<clase>.json

@@ -1785,11 +1785,10 @@
     "clase": "aberrante",
     "id": "tentaculos",
     "mergeSim": {
-      "desarmadoQuimicoCON": true,
-      "usaCONenTEC": true
+      "desarmadoQuimicoCON": true
     },
     "fuenteLinea": 1462,
-    "motivo": "Fix 12: Tentáculos usa CON como TEC para ataques y defensas, además del desarmado químico."
+    "motivo": "Tentáculos usa CON solo para el daño desarmado químico; las tiradas de TEC usan TEC."
   },
   {
     "clase": "aberrante",

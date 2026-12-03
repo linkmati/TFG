@@ -970,6 +970,87 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   - `BITACORA.md`
 - **Veredicto:** **9/9 suites en verde** (`test_sots_system` 18/18, `test_carbon` 219/219, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 57/57, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **658/658**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 20` **111/111** [`Heur 42.2% → ML 61.4%`]; 0 archivos congelados mutados).
 
+---
+
+## 2026-12-03 (Parte 2) — Checkpoint `42d5f9e`, reversión de Vanguardia a on-targeting, fixes `<1 habs/c` (Aberrante/Destructor/Segador), Co-Training 100% Free-Form sin presets (450 iters × 15 clases) y calibración `AZ20_70B` (~70–75%)
+
+- **Hallazgo y cambios:**
+  1. **Commit + push checkpoint (`42d5f9e`):** subido el bloque anterior a `origin/main` (`40` archivos).
+  2. **Reversión de Vanguardia a on-targeting:** restaurada la llamada a `acumularRCVanguardia(def, reglas)` antes de resolver la defensa (gana `+1 RC` al ser objetivo enemigo, impacte o no), con tests actualizados en `test_carbon.js` y `test_nuevos_fixes.js`.
+  3. **Auditoría y fixes de las clases con `<1 habs/c` (`Aberrante`, `Destructor`, `Tejedor`, `Segador`):**
+     - `tieneEfectoBuffOUtilidad` (`core/motor_runtime.js`) ocultaba `pozo_afligidor`, `rabia_descontrolada`, `hambre_espectral` y `psicopompo` por no aceptar `sim.terror`, `sim.erosion`, `sim.curacion === true` booleano ni `h.utilidad === true`. Corregido + wired ejecución real + desbloqueado `pozo_protector` en `piloto_runtime.js`.
+     - Propagación de `curva` (`+1` objetivo) y `dispersion` (`+2` objetivos) extendida a habilidades con `perfilArma: true` para que nunca sean inferiores a `ATK_NORMAL`.
+  4. **Co-Training 100% Free-Form tipo Jugador (CERO presets) en `ml/rl_worker.js` + `ml/train_pilotos.py` + `core/motor_runtime.js`:**
+     - **9 bandits independientes por nivel de Ánima (`a1..a9 ∈ {ps, ag, rs, rc}`)** (`4^9 = 262.144` combinaciones).
+     - **Creación atómica de equipo respetando Carga (`3+FUE` / `3+2×FUE`):** pesos libres `armaduraPeso/escudoPeso/armaPeso ∈ {0,1,3,6,9}`, los **14 tipos de `Armas.md`**, grados `(gBas, gAgr, gCrit)` con hill-climbing entero grado a grado (`1..6`), tipo de daño (`cortante/contundente/perforante`) y `atrSecundario` libre (con auto-asignación de `FUE` para Carga dentro de `27+anima`).
+     - **Habilidades progresivas sin listas prefijadas:** 1 score EMA por habilidad comprable decodificado legalmente a través de los gates T1/T2/T3 (`1 pt`, `★=2`, `⟳`).
+     - **Extracción:** Successive Halving CRN en 2 etapas (`16×40 → 6×120`) + **Full Atomic Coordinate-Descent Polish** (arquetipo, pesos de equipo, 14 tipos de arma, hill-climb de grados, tipo de daño, los 9 slots de Ánima uno a uno, atributo secundario y swaps de habilidades).
+     - **Entrenamiento:** **`450 iters × batch 256`** (~**1,73M episodios** totales en las 15 clases).
+     - **Diversidad emergente sin precedentes (`ml/anima_builds.json`):**
+       - **Ánima (135 pts):** **`RC 31.9% (43) · AG 24.4% (33) · RS 24.4% (33) · PS 19.3% (26)`** *(todos los stats entre 19% y 32%)*.
+       - **Arquetipos elegidos en Co-Training:** **`7 Estratega · 5 Vanguardia · 3 Duelista`**.
+       - **10 tipos de arma distintos elegidos de `Armas.md`:** `desarmado (4)`, `curva (2)`, `guardia (2)`, `precision_rango (1)`, `repeticion (1)`, `dispersion (1)`, `precisa_cac (1)`, `marcial (1)`, `asta (1)`, `alcance_manual (1)`.
+  5. **Calibración `AZ20_70B` (curva suave con `DANO_USUAL_MAX_CARBON = 270` y todas las celdas fijas del autor intactas):**
+     - `AZ1: 315/185/200 (130/220)` · `AZ5: 395/225/245 (160/295)` · `AZ9: 470/260/290 (190/370)` · `AZ20: 665/360/410 (270/560)`.
+     - **Estudio Pareado CRN 15 clases (`32.400` enc., `--clases15 --inv=ml --kit=ml --habs=ml`):**
+       - **Global:** **`75.3%`** (`Sing 80.2% / 2-Ol 70.4%`); **`3v3` `80.3 / 81.9 / 79.8%`**, **`4v4` `85.8 / 86.5 / 88.4%`** (curva completamente plana Á1→Á5→Á9, cero valle!).
+       - **Arquetipos RC (`1.32 pp` de punta a punta):** `Vanguardia 75.8%` · `Duelista 75.6% (p=0.47, empate)` · `Estratega 74.5%`; ganadores por clase `7 Duelista · 7 Vanguardia · 1 Estratega`.
+       - **12/15 clases en banda de `7.7 pp` (`70.0%`–`77.7%`)**; arriba `futurista 81.3%`, `chaman 84.4%`, `arquitecto 88.5%` (combo emergente `Armadura 9 +120 RS` + `Tuneladora`).
+       - **Uso de habilidades tras los fixes:** `Aberrante 0.46→1.28 habs/c`, `Segador 0.88→1.53 habs/c`, `Arquitecto-F 0.40→0.99 habs/c`, `Destructor 0.61→0.81 habs/c` (con arma de `repeticion` dando AS extra gratis), `Velocista 1.00 habs/c`.
+- **Archivos:**
+  - `simulador/nuevo_sim_carbon/systems/sots/datos/amenazas.js`, `core/motor_runtime.js`, `grupo/equipo.js`
+  - `simulador/nuevo_sim_carbon/ml/piloto_runtime.js`, `ml/rl_worker.js`, `ml/train_pilotos.py`, `ml/estudio_pareado.js`, `ml/anima_builds.json`, `ml/pesos/*.json` (15 clases + `_resumen_entrenamiento.json`)
+  - `simulador/nuevo_sim_carbon/test_az.js`, `test_carbon.js`, `test_sots_system.js`, `test_ttrpg_metricas.js`, `test_nuevos_fixes.js` (Sección 42 → **671/671**)
+  - `BITACORA.md`
+- **Veredicto:** **9/9 suites en verde** (`test_sots_system` 18/18, `test_carbon` **220/220**, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 57/57, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **671/671**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 20` **111/111** [`Heur 31.8% → ML 60.7%, +28.9 pp`]; 0 archivos congelados mutados).
+
+---
+
+## 2026-12-03 (Parte 3) — Corrección de reglas exactas: Armadura RS (`×2` no físicos), Proficiencia/Penalización sin modificar dados, Desarmado `≤12`, Segador `AGI+`, Armas (`Dispersión 20%` / `Asta` / prioridad por vida efectiva), y `maxAATurno` por Carga
+
+- **Hallazgo y cambios:**
+  1. **Armadura libre (`core/motor_runtime.js:crearPJCarbon`):** corregido bug `×9` que sumaba el pool de armadura a cada tipo de daño; ahora reparte su RS entre los 9 tipos exactamente igual que la RS del Ánima (`repartirRSCarbon`, `1:1` físicos / `×2` no físicos). Esto explica por qué `Arquitecto-F` (`A9`) marcaba `88.5%`: tras el fix baja a `53.1%` (en línea con el resto).
+  2. **Daño desarmado (`danoDesarmadoPorStatCarbon`):** tope estricto en `12 FUE` (`[50, 60, 60]`, sin extrapolación >12).
+  3. **Segador:** `STAT_CELESTIAL_CARBON.segador` corregido de `CAR` → **`AGI`** (y prioridad de atributos alineada a `AGI`).
+  4. **Proficiencia y Penalización (`tirar`):** Proficiencia otorga **`+1` éxito asegurado sin modificar dados** (ya no convierte 3s en éxitos); Penalización resta **`−1` éxito sin quitar dados**. También corregido un bug en `defensaParcialResta` (`<=` + `Math.max(1, ...)`) cuando el atacante ganaba un empate de éxitos por seises.
+  5. **Armas y Prioridad de Targetting:**
+     - `Dispersión`: propagación reducida de `45%` → **`20%`** por enemigo extra.
+     - `Asta`: `+10%` flanqueo base + `+5%` flanqueo adicional tras atacar.
+     - Prioridad de ser impactado (`vidaEfectivaTargetCarbon` + `ordenarPrioridadImpactoCarbon`): cuenta **PS + RS** (vida efectiva) y **todas las armas de rango, `asta` y `látigo` bajan 1 tier** la prioridad de ser impactado independientemente de la vida (tanto en `elegirRivalGeometrico` como en `desventajasTargettingCarbon`).
+  6. **Máximo de Acciones Adicionales (AA) por Carga (`maxAATurnoDe`):** peso equipado `0–1 → 3 AA`, `≤ 50% Carga → 2 AA`, `> 50% Carga → 1 AA` (+ Hiperactividad/bonos).
+  7. **`ml/train_pilotos.py`:** añadido desempate ligero (`−0.002`) en polish para `MEN`/`CAR` no celestiales.
+  8. **Diagnóstico inmediato (`estudio_pareado 12`, `16.200` enc. con pesos viejos entrenados bajo el bug `×9`):** global `43.4%` (`Vang 43.8% · Duel 43.5% · Estr 42.9%`, empate `p=0.16`; `4v4 Á1 23.3% / Á5 51.1% / Á9 74.8%`); `ml/test_pilotos_ml 20` marca **`Heur 33.7% → ML 69.3% (+35.6 pp)`**.
+- **Archivos:**
+  - `simulador/nuevo_sim_carbon/core/motor_runtime.js`, `ml/train_pilotos.py`
+  - `simulador/nuevo_sim_carbon/test_nuevos_fixes.js` (Sección 43 → **680/680**), `test_carbon.js`
+  - `BITACORA.md`
+- **Veredicto:** **9/9 suites en verde** (`test_sots_system` 18/18, `test_carbon` **220/220**, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 57/57, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **680/680**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 20` **111/111**; 0 archivos congelados mutados).
+
+---
+
+## 2026-12-03 (Parte 4) — Fixes Futurista/Aberrante/Vuelo, calibración `FLAT_E` `AZ20` y Co-Training Free-Form v5 (`400 iters × 15 clases`)
+
+- **Hallazgo y cambios:**
+  1. **Futurista (`tienePiezaMenEnTECCarbon`):** `MEN` solo sustituye a `TEC` cuando la pieza `telemetria_avanzada` está desbloqueada y equipada/activa (o bajo `buffs.menEnTEC`/`trance`); sin ella el Futurista usa su `TEC` normal.
+  2. **Aberrante:** eliminado `usaCONenTEC` de `tentaculos`, `motor_runtime.js` y `grupo/equipo.js`; ahora ataca con `TEC` y conserva `desarmadoQuimicoCON` (CON solo para el daño desarmado de Tentáculos).
+  3. **Vuelo / Levitación (`unidadVuelaCarbon`):** inmunidad total a **Terreno Difícil** (ignora escrituras de `Creación de Terreno`/`Ring`/`Rotonda`/`Jardín de Seda`, anula penalización `−25%` flanqueo / `Cinta Transportadora` / foco de Terreno Difícil, y despegar limpia `enTerrenoDificil`).
+  4. **Calibración `FLAT_E` `AZ20` (`DANO_USUAL_MAX_CARBON = 270`, celdas fijas del autor intactas):** tras corregir el bug `×9` de armadura, se ajustó `AZ1` a `185/110/200 (130/220)` con rampa suave (`pow=0.90`) hasta `AZ20` `740/390/430 (270/600)` (`AZ5: 320/180/255 [165/315]`, `AZ9: 440/240/305 [195/395]`, fraccionales `60/40`, `105/65`, `145/90`).
+  5. **Co-Training 100% Free-Form v5 (`400 iters × batch 256`, `OBS_DIM=72`, Successive Halving CRN + Full Atomic Polish):**
+     - **15/15 clases superaron tanto a la heurística como a los pesos anteriores** en `Val(300)` progresivo (`+3.2 pp` a **`+17.5 pp`**: `segador +17.5 pp`, `velocista +14.7 pp`, `cronomante +12.2 pp`, `chaman +11.9 pp`, `tejedor +10.8 pp`, `destructor +10.6 pp`).
+     - **Equilibrio áureo de los 4 stats de Ánima (135 pts, 0 presets):** **`PS 29.6% (40) · RC 27.4% (37) · AG 21.5% (29) · RS 21.5% (29)`**.
+     - **Fin de la monocultura de armadura (tradeoff real con `maxAA` por Carga):** `A0 (8) · A1 (4) · A3 (1) · A6 (2) · A9 (0)`, con combinaciones tácticas variadas (`Arquitecto-F` eligió **`E9` Escudo peso 9**, `Destructor` `E3 + W9 guardia`, `Tejedor` `E3 + W9 curva`, `Fénix` `A1/W1 peso 2 → 2 AA/t`).
+  6. **Estudio Pareado CRN 15 clases (`32.400` enc., `--clases15 --inv=ml --kit=ml --habs=ml`):**
+     - **Global:** **`74.1%`** (`1 Combate 78.7%` / **`2 Oleadas 69.5%`**); `4v4` `98.4 / 85.3 / 84.9%`, `3v3` `96.2 / 84.2 / 79.1%`, `5v5` `96.3 / 87.4 / 89.2%`.
+     - **Arquetipos RC (`1.72 pp` de punta a punta):** `Vanguardia 74.8%` · `Duelista 74.4% (p=0.257, empate)` · `Estratega 73.1%` (`7 Vanguardia · 6 Duelista · 2 Estratega` por clase).
+     - **14 de 15 clases en banda de solo `8.1 pp` (`69.6%`–`77.7%`):** `Fénix 77.7%`, `Futurista 77.1%`, `Segador 77.1%`, `Arquitecto-F 76.2%`, `Cronomante 75.7%`, `Velocista 75.6%`, `Tejedor 72.8%`, `Aberrante 72.3%`, `Destructor 71.4% (1.56 habs/c!)`, `Chamán 71.1%`, `Tormenta 71.0%`, `Psiónico 71.0%`, `Guardián 70.8%`, `Cazador 69.6%`; arriba `Múltiple 81.9% (Á9 93.1%)`.
+- **Archivos:**
+  - `simulador/nuevo_sim_carbon/systems/sots/datos/amenazas.js`, `systems/sots/habilidades/carbon_ops.js`
+  - `simulador/nuevo_sim_carbon/core/motor_runtime.js`, `grupo/equipo.js`
+  - `simulador/nuevo_sim_carbon/ml/train_pilotos.py`, `ml/anima_builds.json`, `ml/pesos/*.json` (15 clases + `_resumen_entrenamiento.json`)
+  - `simulador/nuevo_sim_carbon/test_nuevos_fixes.js` (Sección 44 → **691/691**), `test_carbon.js`, `test_az.js`, `test_sots_system.js`, `test_ttrpg_metricas.js`
+  - `BITACORA.md`
+- **Veredicto:** **9/9 suites en verde** (`test_sots_system` 18/18, `test_carbon` **220/220**, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 57/57, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **691/691**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 20` **111/111** [`Heur 51.5% → ML 86.4%, +34.9 pp`]; 0 archivos congelados mutados).
+
 
 ---
 

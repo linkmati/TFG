@@ -37,9 +37,9 @@
 
   // Tabla canónica de AZ fraccionales (< 1): PS/AG/RS/DES + Daño §10.6 y RC 0.
   const AZ_FRACCIONALES = [
-    { az: 0.25, ps: 90,  ag: 60,  rs: 60,  des: 2, dano: 70,  danoUsual: 45,  at: 14, rc: 0 },
-    { az: 0.5,  ps: 160, ag: 100, rs: 110, des: 3, dano: 120, danoUsual: 75,  at: 18, rc: 0 },
-    { az: 0.75, ps: 230, ag: 140, rs: 155, des: 3, dano: 170, danoUsual: 105, at: 22, rc: 0 },
+    { az: 0.25, ps: 60,  ag: 40,  rs: 60,  des: 2, dano: 70,  danoUsual: 45,  danoMax: 70,  at: 14, rc: 0 },
+    { az: 0.5,  ps: 105, ag: 65,  rs: 110, des: 3, dano: 120, danoUsual: 75,  danoMax: 120, at: 18, rc: 0 },
+    { az: 0.75, ps: 145, ag: 90,  rs: 155, des: 3, dano: 170, danoUsual: 105, danoMax: 170, at: 22, rc: 0 },
   ];
 
   const AZ_DISCRETOS = AZ_FRACCIONALES.map((f) => f.az).concat(AZ20.map((f) => f.az));
@@ -253,6 +253,29 @@
     return false;
   }
 
+  // Fix 44: MEN-como-TEC solo con `telemetria_avanzada` activa (o buffs MEN).
+  // Sin la pieza, el Futurista conserva TEC normal.
+  function _tienePiezaMenEnTEC(u, d) {
+    if (d && typeof d.tienePiezaMenEnTECCarbon === "function") {
+      return !!d.tienePiezaMenEnTECCarbon(u);
+    }
+    if (u && u.est && u.est.buffs && (u.est.buffs.menEnTEC || u.est.buffs.trance)) return true;
+    const cl = u && u.pj && u.pj.clase;
+    if (!cl) return false;
+    const lista = (cl.pasivas || []).concat(cl.habilidades || []);
+    const h = lista.find(x => x && x.id === "telemetria_avanzada");
+    if (!h) return false;
+    const anima = u.pj.anima != null ? u.pj.anima : 9;
+    if (h.reqAnima != null && anima < h.reqAnima) return false;
+    const conocidas = u.pj.habilidadesAnima;
+    if (Array.isArray(conocidas) && (h.cat || "nativa") !== "nativa"
+      && conocidas.indexOf("telemetria_avanzada") < 0) return false;
+    const eq = u.est && Array.isArray(u.est.piezasActivas) ? u.est.piezasActivas
+      : (u.est && Array.isArray(u.est.piezasEquipadas) ? u.est.piezasEquipadas : null);
+    if (eq) return eq.indexOf("telemetria_avanzada") >= 0;
+    return true;
+  }
+
   function tecDeAZ(az) {
     const fila = filaAZ(az, AZ20);
     return (fila && fila.des != null) ? fila.des : 4;
@@ -300,8 +323,7 @@
         : Math.max(1, Math.floor(Number(u.pj.nivel) || 1));
       const tecPJ = tecDeAZ(azPJ);
       u.pj.atrs.TEC = tecPJ;
-      if (_tieneHookClase(u, "usaCONenTEC", d.hookConocidoDe)) u.pj.atrs.CON = tecPJ;
-      if ((u.est && u.est.buffs && u.est.buffs.menEnTEC) || _tieneHookClase(u, "usaMENenTEC", d.hookConocidoDe)) {
+      if (_tienePiezaMenEnTEC(u, d)) {
         u.pj.atrs.MEN = tecPJ;
       }
       aplicarStatsTEC(u, u.pj._atrsExplicitos);

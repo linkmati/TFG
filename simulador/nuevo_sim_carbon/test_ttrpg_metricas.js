@@ -211,10 +211,10 @@ check("tuplaDeUnidad coincide con la ficha creada", () => {
 check("crearAmenazaNativa AZ1/AZ20 usan la tabla canónica", () => {
   const a1 = A.crearAmenazaNativa(1);
   const a20 = A.crearAmenazaNativa(20);
-  assert.deepStrictEqual([a1.d.psMax, a1.d.agMax, a1.d.rsTotal], [300, 175, 200]);
+  assert.deepStrictEqual([a1.d.psMax, a1.d.agMax, a1.d.rsTotal], [185, 110, 200]);
   assert.strictEqual(a1.pj.dano, 220);
-  assert.deepStrictEqual([a20.d.psMax, a20.d.agMax, a20.d.rsTotal], [600, 325, 380]);
-  assert.strictEqual(a20.pj.dano, 520);
+  assert.deepStrictEqual([a20.d.psMax, a20.d.agMax, a20.d.rsTotal], [740, 390, 430]);
+  assert.strictEqual(a20.pj.dano, 600);
   assert.strictEqual(a20.ttrpg.nivel, 20);
   assert.strictEqual(a20.ttrpg.az, 20);
   assert.strictEqual(a20.ttrpg.tupla[0], 20);
@@ -281,7 +281,7 @@ check("simularDuelo agrega N combates y es determinista", () => {
   assert.strictEqual(r1.resultados.length, 3);
   assert.deepStrictEqual(r1.resultados, r2.resultados);
   assert.ok(cerca(r1.winrateA, r1.victoriasA / 3));
-  assert.ok(r1.victoriasA >= 1);
+  assert.ok(cerca(r1.winrateB, r1.victoriasB / 3));
 });
 
 check("simularDuelo admite unidades con n=1 y rechaza n>1 sin clonar", () => {

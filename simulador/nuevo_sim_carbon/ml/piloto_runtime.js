@@ -457,7 +457,7 @@
     if (h.id === "calcificacion" || h.id === "nigromancia") return false;
     if ((h.id === "apoptosis" || h.id === "aullido" || h.id === "fusion_espiritual" || h.id === "caverna")
       && !deps.familiarListo(u)) return false;
-    if (h.id === "pozo_protector" && !u.est.pozoActivo) return false;
+    // Pozo Protector crea/activa su propio pozo: no exige uno previo.
     if (h.id === "tiempo_en_una_botella" && u.est.botellaCiclo === (u.est.cicloActual || 1)) return false;
     if (h.id === "calamidad" && u.est.calamidadUsada) return false;
     if (h.id === "matriz_de_ejecucion" && u.est.buffs && u.est.buffs.matrizEjecucion) return false;
@@ -541,6 +541,17 @@
       return _puedePagarAccion(u, h, reglas, deps);
     }
     // 5. Utilidades
+    // Hambre Espectral: solo con Terror en el objetivo y PS recuperable.
+    if (h.id === "hambre_espectral") {
+      const terrorH = (deps.tieneEE && deps.tieneEE(foe, "terror"))
+        || ((foe.est.eeContadores && foe.est.eeContadores.terror) || 0) > 0;
+      if (!terrorH || u.est.ps >= u.d.psMax) return false;
+    }
+    // Psicopompo: su efecto solo existe contra objetivos con Terror (activo o
+    // en cargas pendientes de activación).
+    if (h.id === "psicopompo"
+      && !(deps.tieneEE && deps.tieneEE(foe, "terror"))
+      && ((foe.est.eeContadores && foe.est.eeContadores.terror) || 0) <= 0) return false;
     if (!deps.tieneEfectoBuffOUtilidad(h)) return false;
     if (h.sim && h.sim.anulaTurno && (!deps.tieneEE(foe, "paralisis") || foe.est.anulado)) return false;
     if (h.sim && h.sim.anacronismo && ((u.est.contadorIniciativa || 0) <= 0 || (u.est.buffs && u.est.buffs.anacronismo))) return false;
@@ -1019,6 +1030,7 @@
     obtenerCatalogoClase,
     extractObs,
     legalMaskTurno,
+    _puedeUsarHabilidadTurno,
     ejecutarAccionTurno,
     forwardArgmax,
     tieneModeloDisponible,

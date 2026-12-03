@@ -86,7 +86,7 @@ function apiDe(ctx) {
     probFlanqueoDe, resolverMovimientoForzado, aplicarPrision,
     resolverPrisionAlInicioTurno, validarBuildHabilidadesAnima,
     resolverHabilidadesAnimaCarbon,
-    acumularRCPorDano,
+    acumularRCPorDano, rcDeCoste, _rcEfectivoCarbon,
     posturaFenixDe, ptsInicialesCarbonDe, CLASES_PTS_ANIMA_CARBON,
     HABILIDADES_CARBON_EXTRA, movimientoBaseCarbon,
     ejecutarAtaquesPresenciasCarbon, maxPresenciasDe, areaSpecHabilidad,
@@ -99,7 +99,8 @@ function apiDe(ctx) {
     construirArmaLibreCarbon, crearArmaduraLibreCarbon, crearEscudoLibreCarbon,
     pesoTotalEquipoLibre, esEquipoLegalCarga, escudoDePJ,
     desventajasTargettingCarbon, interceptaProtegerAliadoCarbon,
-    aplicarVarianteEnemigoCarbon
+    aplicarVarianteEnemigoCarbon,
+    vidaEfectivaTargetCarbon, bajaPrioridadTargetDe, ordenarPrioridadImpactoCarbon, pesoActualUnidadCarbon
   })`, ctx);
 }
 
@@ -518,17 +519,18 @@ seccion("Cronomante: hooks");
 }
 
 // ── 12. Aberrante: CON se usa como TEC ─────────────────────────────────
-seccion("Aberrante: CON = TEC");
+seccion("Aberrante: CON solo para desarmado");
 {
   const ab = mk("aberrante", 1, {
     habilidadesAnima: ["tentaculos"],
     atrs: { FUE: 3, TEC: 2, AGI: 3, CON: 7, VOL: 3, MEN: 3, CAR: 3, POD: 3 },
   });
-  probar("statTECDe usa CON (7) en vez de TEC (2)", api.statTECDe(ab) === 7,
-    api.statTECDe(ab));
+  probar("statTECDe usa TEC (2), no CON (7)", api.statTECDe(ab) === 2,
+    `TEC=${ab.pj.atrs.TEC} CON=${ab.pj.atrs.CON} statTEC=${api.statTECDe(ab)}`);
   const tent = hDe("aberrante", "tentaculos");
   probar("Tentáculos declara usaCONenTEC",
-    !!(tent && tent.sim && tent.sim.usaCONenTEC));
+    !!(tent && tent.sim && tent.sim.desarmadoQuimicoCON)
+    && !(tent && tent.sim && tent.sim.usaCONenTEC));
 }
 
 // ── 13. RS: reparto exacto, sin +10, suma = pool ───────────────────────
@@ -806,13 +808,13 @@ seccion("20. Utilidades fantasma + EV ignoraRS / Marca / ahorro RC Cazador");
 }
 
 // ── Fix 21: Aberrante CON-en-TEC en igualarTEC + Pozo Afligidor + Sobrecarga Carbono ──
-seccion("21. Aberrante igualarTEC(CON) + Pozo Afligidor + Tormenta Sobrecarga Carbono");
+seccion("21. Aberrante igualarTEC(TEC) + Pozo Afligidor + Tormenta Sobrecarga Carbono");
 {
   const ab = mk("aberrante", 4, { atrs: { FUE: 3, TEC: 3, AGI: 3, CON: 3, VOL: 3, MEN: 3, CAR: 3, POD: 3 } });
   const foe = enemigo({ ps: 400, ag: 200, rs: 90, tec: 7 });
   api.igualarTECDueloCarbon(ab, foe);
-  probar("igualarTECDueloCarbon asigna CON (statTECDe) de tabla AZ en Aberrante (Á4→5, enemigo=7)",
-    api.statTECDe(ab) === 5 && ab.pj.atrs.CON === 5 && ab.pj.atrs.TEC === 5 && foe.pj.atrs.TEC === 7,
+  probar("igualarTECDueloCarbon asigna TEC (statTECDe) de tabla AZ en Aberrante (Á4→5, CON intacto)",
+    api.statTECDe(ab) === 5 && ab.pj.atrs.CON === 3 && ab.pj.atrs.TEC === 5 && foe.pj.atrs.TEC === 7,
     `statTEC=${api.statTECDe(ab)} CON=${ab.pj.atrs.CON} TEC=${ab.pj.atrs.TEC} foe=${foe.pj.atrs.TEC}`);
 
   // Pozo Afligidor no quema la AP del Aberrante para autoparalizarse
@@ -833,8 +835,9 @@ seccion("21. Aberrante igualarTEC(CON) + Pozo Afligidor + Tormenta Sobrecarga Ca
     tor.est.stats.sobrecargas >= 1 && log.some(l => /Sobrecarga/.test(l)),
     `sobrecargas=${tor.est.stats.sobrecargas}`);
 
-  // igualarTECDueloCarbon iguala MEN (statTECDe) en Futurista (usaMENenTEC)
+  // igualarTECDueloCarbon iguala MEN (statTECDe) en Futurista con telemetría activa
   const futTec = mk("futurista", 4, { atrs: { FUE: 3, TEC: 3, AGI: 3, CON: 3, VOL: 3, MEN: 3, CAR: 3, POD: 3 } });
+  futTec.est.piezasEquipadas = ["telemetria_avanzada"];
   api.igualarTECDueloCarbon(futTec, foe);
   probar("igualarTECDueloCarbon asigna MEN (statTECDe) de tabla AZ en Futurista (Á4→5, enemigo=7)",
     api.statTECDe(futTec) === 5 && futTec.pj.atrs.MEN === 5 && futTec.pj.atrs.TEC === 5 && foe.pj.atrs.TEC === 7,
@@ -871,15 +874,15 @@ seccion("22. AZ Fraccionales, Presupuesto SUM(PJs)=SUM(Enemigos), Bosses y Futur
   const motor22 = ctx;
   const f025 = EQ.filaAZ(0.25), f05 = EQ.filaAZ(0.5), f075 = EQ.filaAZ(0.75);
   probar("Tabla AZ fraccional 0.25/0.5/0.75 exacta (PS/AG/RS/DES)",
-    f025.ps === 90 && f025.ag === 60 && f025.rs === 60 && f025.des === 2
-    && f05.ps === 160 && f05.ag === 100 && f05.rs === 110 && f05.des === 3
-    && f075.ps === 230 && f075.ag === 140 && f075.rs === 155 && f075.des === 3,
+    f025.ps === 60 && f025.ag === 40 && f025.rs === 60 && f025.des === 2
+    && f05.ps === 105 && f05.ag === 65 && f05.rs === 110 && f05.des === 3
+    && f075.ps === 145 && f075.ag === 90 && f075.rs === 155 && f075.des === 3,
     JSON.stringify([f025, f05, f075]));
 
   const e05 = motor22.crearUnidad(EQ.crearAmenazaAZ(0.5, 0, { crearEnemigoMixto: motor22.crearEnemigoMixto }), R);
   motor22.aplicarTECAZCarbon(e05);
-  probar("Enemigo AZ 0.5 hereda PS=160 AG=100 RS=110 TEC=2",
-    e05.d.psMax === 160 && e05.d.agMax === 100 && e05.d.rsTotal === 110 && e05.pj.atrs.TEC === 2,
+  probar("Enemigo AZ 0.5 hereda PS=105 AG=65 RS=110 TEC=2",
+    e05.d.psMax === 105 && e05.d.agMax === 65 && e05.d.rsTotal === 110 && e05.pj.atrs.TEC === 2,
     JSON.stringify({ ps: e05.d.psMax, ag: e05.d.agMax, rs: e05.d.rsTotal, tec: e05.pj.atrs.TEC }));
 
   const rep4v8_a1 = EQ.repartirAZPresupuesto(4, 8);
@@ -2118,7 +2121,8 @@ seccion("28. Fixes de habilidades de las 9 clases (Classes 0.14)");
 
     probar("28.8 Garras Extensibles usa quimico con Tentaculos",
       srcMotor.indexOf('h.id === "garras_extensibles"') >= 0
-      && srcMotor.indexOf('"usaCONenTEC"') >= 0);
+      && srcMotor.indexOf('"desarmadoQuimicoCON"') >= 0
+      && srcMotor.indexOf('"usaCONenTEC"') < 0);
 
     const ab2 = mk("aberrante", 9);
     const foeII = enemigo({ ps: 4000 });
@@ -2781,9 +2785,9 @@ seccion("29. Regresiones globales: areas, Futurista 0.14, Cazador, Velocista, To
       if (api.TABLA_DESARMADO_CARBON[s].join(",") !== ESPERADO_DES[s].join(",")) tablaDesOk = false;
     }
     probar("31.3 tabla desarmado STAT 3..12 exacta", tablaDesOk);
-    probar("31.3 STAT<=3 y extrapolación >12",
+    probar("31.3 STAT<=3 y tope estricto en 12 FUE",
       api.danoDesarmadoPorStatCarbon(1).join(",") === "10,15,20"
-      && api.danoDesarmadoPorStatCarbon(13).join(",") === "60,60,60",
+      && api.danoDesarmadoPorStatCarbon(13).join(",") === "50,60,60",
       JSON.stringify(api.danoDesarmadoPorStatCarbon(13)));
     const uDesC = api.crearPJCarbon({ clase: "destructor", atrs: { TEC: 5, FUE: 5 }, armaId: "desarmado" }, R);
     probar("31.3 Celestial FUE desarmado: STAT 5 + 3 = tabla 8 (30/45/40)",
@@ -3168,8 +3172,9 @@ seccion("29. Regresiones globales: areas, Futurista 0.14, Cazador, Velocista, To
         `ef=${rTec.tiroAtacante.efectivos} buff=${d.est.buffs.fuerzaColosal}`);
       forzar(0.99);
       const rFue = api.resolverAtaque(d, foe, { defensa: "sin", atr: "FUE" }, R, "32.9f");
+      // 3 éxitos de dados + 1 proficiencia FUE+ + 3 Fuerza Colosal = 7 éxitos.
       probar("32.9 Fuerza Colosal SÍ potencia tiradas FUE y se consume",
-        rFue.tiroAtacante.efectivos === 6 && !d.est.buffs.fuerzaColosal,
+        rFue.tiroAtacante.efectivos === 7 && !d.est.buffs.fuerzaColosal,
         `ef=${rFue.tiroAtacante.efectivos} buff=${!!d.est.buffs.fuerzaColosal}`);
 
       const defB = mk("destructor", 4, { atrs: { FUE: 3 } });
@@ -3807,8 +3812,8 @@ seccion("34. Fixes canónicos 0.14: Tormenta, Guardián, Destructor, Cazador, Ch
       defensa: "esquivar",
       tiroAtacante: { n: 2, dados: [6, 6], exitos: 2, seises: 2 },
     }, R, "34cf");
-    probar("34.7 Cuerpo Fluido: 30 × margen de defensa (4 vs 2 → +60 PS)",
-      cf.est.ps === 160 && (rCF.log || []).some(l => /Cuerpo Fluido/.test(l)),
+    probar("34.7 Cuerpo Fluido: 30 × margen de defensa (5 vs 2 → +90 PS con proficiencia +1)",
+      cf.est.ps === 190 && (rCF.log || []).some(l => /Cuerpo Fluido/.test(l)),
       `ps=${cf.est.ps} log=${(rCF.log || []).join(" | ")}`);
   }
 
@@ -4628,12 +4633,12 @@ seccion("37. Wave 2B: Tejedor, Multiple y Psionico");
     && !!rFl && !!rBase,
     `pas=${api.pasivaSimDe(mFl, "flanqueoCopias")} copias=${api.copiasExtraMultiple(mFl)}`);
 
-  // Peso de objetivo: +10% por copia hasta +50%.
+  // Peso de objetivo: +10% por copia hasta +50%. El otro objetivo tiene mayor vida efectiva.
   const mTgt = full("multiple", 9);
   mTgt.est.presencias = 6;
   const foeTgt = enemigo({ ps: 5000, ag: 0, rs: 0, nombre: "TargetFoe" });
   const pickBoost = api.elegirRivalGeometrico([mTgt, foeTgt], () => 0.10, null);
-  const pickNoBoost = api.elegirRivalGeometrico([mTgt, foeTgt], () => 0.90, null);
+  const pickNoBoost = api.elegirRivalGeometrico([mTgt, foeTgt], () => 0.55, null);
   probar("37.2 Peso de target: boost de copias hasta 50%",
     pickBoost === mTgt && pickNoBoost === foeTgt,
     `boost=${pickBoost && pickBoost.pj.nombre} normal=${pickNoBoost && pickNoBoost.pj.nombre}`);
@@ -5239,9 +5244,9 @@ seccion("39. Wave 1: presupuestos de atributos, celestial, carga y AZ20");
     probar("39.6 AZ20 y AZ20_CARBON sincronizadas, 20 filas y monótonas",
       sync && mono(SYS_AZ) && monoDano,
       `sync=${sync} len=${SYS_AZ.length}/${AZC.length}`);
-    probar("39.6 AZ5 = 365/205/240/155/285",
-      AZC[4].ps === 365 && AZC[4].ag === 205 && AZC[4].rs === 240
-      && AZC[4].danoUsual === 155 && AZC[4].danoMax === 285,
+    probar("39.6 AZ5 = 320/180/255/165/315",
+      AZC[4].ps === 320 && AZC[4].ag === 180 && AZC[4].rs === 255
+      && AZC[4].danoUsual === 165 && AZC[4].danoMax === 315,
       JSON.stringify(AZC[4]));
   }
 }
@@ -5270,11 +5275,13 @@ seccion("40. Wave 2: equipo libre, targeting por PS y variantes de enemigo");
     const sinArm = pjLibre("guardian", { armaduraPeso: 0, escudoPeso: 0, arma: { peso: 0 } });
     const conArm = pjLibre("guardian", { armaduraPeso: 6, escudoPeso: 0, arma: { peso: 0 } });
     const dif = t => (conArm.d.rsSplit[t] || 0) - (sinArm.d.rsSplit[t] || 0);
-    probar("40.1 Armadura 6 aporta +80 RS uniforme en los 9 tipos",
-      ["cortante", "perforante", "contundente", "fuego", "hielo", "electrico", "quimico", "arcano", "psiquico"]
-        .every(t => dif(t) === 80)
-      && conArm.d.rsTotal - sinArm.d.rsTotal === 80 * 9,
-      JSON.stringify({ cortante: dif("cortante"), psiquico: dif("psiquico") }));
+    const difFis = dif("cortante") + dif("perforante") + dif("contundente");
+    const difNoFis = dif("fuego") + dif("hielo") + dif("electrico") + dif("quimico") + dif("arcano") + dif("psiquico");
+    // 80 pts repartidos igual que RS del Anima (2/3 fisicos 1:1 = 53, 1/3 no fisicos x2 = 54 → 107).
+    probar("40.1 Armadura 6 reparte 80 pts entre los 9 tipos (1:1 fisicos, x2 no fisicos)",
+      difFis >= 50 && difFis <= 56 && difNoFis >= 50 && difNoFis <= 58
+      && conArm.d.rsTotal - sinArm.d.rsTotal === difFis + difNoFis,
+      JSON.stringify({ difFis, difNoFis, cortante: dif("cortante"), psiquico: dif("psiquico") }));
   }
 
   // 40.2 Escudos: proyectiles (>=1), areas (>=3), proteger aliado (6), RS (9).
@@ -5620,8 +5627,8 @@ seccion("40. Wave 2: equipo libre, targeting por PS y variantes de enemigo");
       && foeArm.est.ps < 9000,
       `ok=${okArm} pres=${mArm.est.presencias} n=${nArm} ps=${foeArm.est.ps} log=${lineasColmena.join(" | ")}`);
 
-    // 41.3 Vanguardia RC: solo al bloquear o recibir dano; esquivar/desviar
-    // limpios no generan RC.
+    // 41.3 Vanguardia RC: se acumula al ser OBJETIVO del ataque enemigo,
+    // antes de la defensa (esquivar, desviar, bloquear o recibir daño dan +1).
     const definirVang = () => {
       const d = full("destructor", 9, { atrs: atrs41({ FUE: 12, TEC: 12, AGI: 12, CON: 12, MEN: 12 }) });
       d.est.ag = 200;
@@ -5639,9 +5646,9 @@ seccion("40. Wave 2: equipo libre, targeting por PS y variantes de enemigo");
       defensa: "esquivar", tipoDano: "contundente", perfil: [10, 0, 0],
     }, R, "41esq");
     api.inicioTurno(dEsq, R, [], 2);
-    probar("41.3 Vanguardia: esquivar limpio no da RC",
+    probar("41.3 Vanguardia: esquivar limpio SÍ da +1 RC (on-targeting)",
       rEsq.defendido === true && (rEsq.aAG + rEsq.aPS) === 0
-      && (dEsq.est.stats.rcGanadoArquetipo || 0) === 0,
+      && (dEsq.est.stats.rcGanadoArquetipo || 0) === 1,
       `def=${rEsq.defendido} dano=${rEsq.aAG + rEsq.aPS} rcArq=${dEsq.est.stats.rcGanadoArquetipo}`);
 
     const dDes = definirVang();
@@ -5650,9 +5657,9 @@ seccion("40. Wave 2: equipo libre, targeting por PS y variantes de enemigo");
       defensa: "desviar", tipoDano: "contundente", perfil: [10, 0, 0],
     }, R, "41des");
     api.inicioTurno(dDes, R, [], 2);
-    probar("41.3 Vanguardia: desviar limpio no da RC",
+    probar("41.3 Vanguardia: desviar limpio SÍ da +1 RC (on-targeting)",
       rDes.defendido === true && (rDes.aAG + rDes.aPS) === 0
-      && (dDes.est.stats.rcGanadoArquetipo || 0) === 0,
+      && (dDes.est.stats.rcGanadoArquetipo || 0) === 1,
       `def=${rDes.defendido} dano=${rDes.aAG + rDes.aPS} rcArq=${dDes.est.stats.rcGanadoArquetipo}`);
 
     const dBlo = definirVang();
@@ -5675,6 +5682,354 @@ seccion("40. Wave 2: equipo libre, targeting por PS y variantes de enemigo");
       (rDan.aAG + rDan.aPS) > 0 && (dDan.est.stats.rcGanadoArquetipo || 0) === 1,
       `dano=${rDan.aAG + rDan.aPS} rcArq=${dDan.est.stats.rcGanadoArquetipo}`);
   }
+}
+
+// ═══ 42. Regresiones Wave 3: Vanguardia on-targeting, utilidades Aberrante/
+// Destructor/Segador y propagación de rasgos de arma en habilidades perfilArma.
+seccion("42. Vanguardia on-targeting + utilidades unmasked + curva en perfilArma");
+{
+  // 42.1 Vanguardia: ser objetivo de un ataque enemigo da +1 RC incluso si la
+  // defensa esquiva limpiamente (sin daño).
+  const vang42 = mk("destructor", 9, { atrs: {
+    FUE: 12, TEC: 12, AGI: 12, CON: 12, VOL: 12, MEN: 12, CAR: 12, POD: 12,
+  } });
+  vang42.est.ag = 200;
+  vang42.est.rc = 0;
+  vang42.est.rcPorDano = { acum: 0, ganado: 0 };
+  vang42.est.stats.rcGanadoArquetipo = 0;
+  const atk42 = enemigo({ ps: 5000, ag: 0, rs: 0, dano: 0, tec: 0, nombre: "Vang42Atk" });
+  forzar(0.99);
+  const rVang42 = api.resolverAtaque(atk42, vang42, {
+    defensa: "esquivar", tipoDano: "contundente", perfil: [10, 0, 0],
+  }, R, "42vang");
+  api.inicioTurno(vang42, R, [], 2);
+  probar("42.1 Vanguardia gana +1 RC al ser objetivo aunque esquive limpio",
+    rVang42.defendido === true && (rVang42.aAG + rVang42.aPS) === 0
+    && (vang42.est.stats.rcGanadoArquetipo || 0) === 1,
+    `def=${rVang42.defendido} dano=${rVang42.aAG + rVang42.aPS} rcArq=${vang42.est.stats.rcGanadoArquetipo}`);
+
+  // 42.2 tieneEfectoBuffOUtilidad reconoce las 5 utilidades clave.
+  const util42 = {
+    pozo_afligidor: hDe("aberrante", "pozo_afligidor"),
+    pozo_protector: hDe("aberrante", "pozo_protector"),
+    rabia_descontrolada: hDe("destructor", "rabia_descontrolada"),
+    hambre_espectral: hDe("segador", "hambre_espectral"),
+    psicopompo: hDe("segador", "psicopompo"),
+  };
+  for (const [id42, h42] of Object.entries(util42)) {
+    probar(`42.2 tieneEfectoBuffOUtilidad reconoce ${id42}`,
+      !!h42 && api.tieneEfectoBuffOUtilidad(h42) === true,
+      h42 ? JSON.stringify({ utilidad: h42.utilidad, sim: h42.sim }) : "sin habilidad");
+  }
+
+  // 42.3 Legalidad en el piloto ML bajo estado de combate válido.
+  const ML42 = require("./ml/piloto_runtime.js");
+  const deps42 = {
+    tieneEE: api.tieneEE,
+    rcDeCoste: api.rcDeCoste,
+    _rcEfectivoCarbon: api._rcEfectivoCarbon,
+    puedeUsarPieza: api.puedeUsarPieza,
+    tieneEfectoBuffOUtilidad: api.tieneEfectoBuffOUtilidad,
+    costeAACarbon: api.costeAACarbon,
+    maxAATurnoDe: api.maxAATurnoDe,
+    esAtaqueArmaCanonico: () => false,
+  };
+  const orden42 = ["pozo_afligidor", "pozo_protector", "rabia_descontrolada", "hambre_espectral", "psicopompo"];
+  const uML42 = mk("aberrante", 9);
+  uML42.est.rc = 9;
+  uML42.est.acciones = { ap: true, as: true, apExtra: false };
+  uML42.est.expuesto = false;
+  uML42.est.ps = 100; // Hambre Espectral exige PS recuperable
+  const foeML42 = enemigo({ ps: 5000, ag: 500, rs: 0, nombre: "ML42Foe" });
+  api.aplicarEE(foeML42, "terror", 3, R, [], { ignoraInmunidad: true });
+  const legales42 = orden42.filter(id42 =>
+    ML42._puedeUsarHabilidadTurno(uML42, foeML42, util42[id42], R, deps42, new Set()) === true);
+  probar("42.3 _puedeUsarHabilidadTurno acepta las 5 utilidades con RC/acciones/Terror",
+    legales42.length === orden42.length,
+    `legales=${legales42.join(",")} / ${orden42.join(",")}`);
+
+  // 42.4 Pozo Afligidor: aplica Erosión/Parálisis/Terror y suma habilidadesUsadas.
+  const abPA = mk("aberrante", 9);
+  abPA.est.rc = 9;
+  abPA.est.acciones = { ap: true, as: true, apExtra: false };
+  const foePA = enemigo({ ps: 5000, ag: 500, rs: 0, nombre: "FoePozoAfl" });
+  const usadasPA = abPA.est.stats.habilidadesUsadas || 0;
+  const logPA = [];
+  const okPA = api.usarUtilidadHabilidad(abPA, foePA, util42.pozo_afligidor, R, logPA);
+  const cntPA = foePA.est.eeContadores || {};
+  probar("42.4 pozo_afligidor aplica Erosión/Parálisis/Terror y +1 habilidad usada",
+    okPA === true && (cntPA.erosion || 0) > 0 && (cntPA.paralisis || 0) > 0
+    && (cntPA.terror || 0) > 0
+    && (abPA.est.stats.habilidadesUsadas || 0) === usadasPA + 1,
+    `ok=${okPA} cnt=${JSON.stringify(cntPA)} usadas=${abPA.est.stats.habilidadesUsadas}`);
+
+  // 42.5 Pozo Protector: castable SIN pozo previo y lo activa.
+  const abPP = mk("aberrante", 9);
+  abPP.est.rc = 9;
+  abPP.est.acciones = { ap: true, as: true, apExtra: false };
+  abPP.est.pozoActivo = false;
+  abPP.est.pozoProtector = null;
+  const foePP = enemigo({ ps: 5000, ag: 500, rs: 0, nombre: "FoePozoProt" });
+  const usadasPP = abPP.est.stats.habilidadesUsadas || 0;
+  const okPP = api.usarUtilidadHabilidad(abPP, foePP, util42.pozo_protector, R, []);
+  probar("42.5 pozo_protector castable sin pozo previo, activa pozo + protección y +1 usada",
+    okPP === true && !!abPP.est.pozoProtector && abPP.est.pozoActivo === true
+    && (abPP.est.stats.habilidadesUsadas || 0) === usadasPP + 1,
+    `ok=${okPP} pozo=${abPP.est.pozoActivo} prot=${JSON.stringify(abPP.est.pozoProtector)} usadas=${abPP.est.stats.habilidadesUsadas}`);
+
+  // 42.6 Rabia Descontrolada: ejecuta un ataque real (no no-op) y +1 usada.
+  const desR = mk("destructor", 9);
+  desR.est.rc = 9;
+  desR.est.acciones = { ap: true, as: true, apExtra: false };
+  const foeR = enemigo({ ps: 5000, ag: 0, rs: 0, tec: 0, nombre: "FoeRabia" });
+  const usadasR = desR.est.stats.habilidadesUsadas || 0;
+  const logR = [];
+  forzar(0.99);
+  const okR = api.usarUtilidadHabilidad(desR, foeR, util42.rabia_descontrolada, R, logR);
+  probar("42.6 rabia_descontrolada ejecuta ataque real y +1 habilidad usada",
+    okR === true && foeR.est.ps < 5000
+    && (desR.est.stats.habilidadesUsadas || 0) === usadasR + 1,
+    `ok=${okR} ps=${foeR.est.ps} usadas=${desR.est.stats.habilidadesUsadas}`);
+
+  // 42.7 Hambre Espectral: cura 10 PS × Terror (gratis) y +1 usada.
+  const segHE = mk("segador", 9);
+  segHE.est.ps = 100;
+  segHE.d.psMax = 500;
+  segHE.est.rc = 9;
+  segHE.est.acciones = { ap: true, as: true, apExtra: false };
+  const foeHE = enemigo({ ps: 5000, ag: 500, rs: 0, nombre: "FoeHambre" });
+  api.aplicarEE(foeHE, "terror", 3, R, [], { ignoraInmunidad: true });
+  const usadasHE = segHE.est.stats.habilidadesUsadas || 0;
+  const okHE = api.usarUtilidadHabilidad(segHE, foeHE, util42.hambre_espectral, R, []);
+  probar("42.7 hambre_espectral cura 10 PS × 3 Terror y +1 habilidad usada",
+    okHE === true && segHE.est.ps === 130 && segHE.est.rc === 9
+    && (segHE.est.stats.habilidadesUsadas || 0) === usadasHE + 1,
+    `ok=${okHE} ps=${segHE.est.ps} rc=${segHE.est.rc} usadas=${segHE.est.stats.habilidadesUsadas}`);
+
+  // 42.8 Psicopompo: aplica Debilidad contra Terror y +1 usada.
+  const segPS = mk("segador", 9);
+  segPS.est.rc = 9;
+  segPS.est.acciones = { ap: true, as: true, apExtra: false };
+  const foePS = enemigo({ ps: 5000, ag: 500, rs: 0, nombre: "FoePsicopompo" });
+  api.aplicarEE(foePS, "terror", 6, R, [], { ignoraInmunidad: true });
+  const usadasPS = segPS.est.stats.habilidadesUsadas || 0;
+  const okPS = api.usarUtilidadHabilidad(segPS, foePS, util42.psicopompo, R, []);
+  probar("42.8 psicopompo aplica Debilidad contra Terror y +1 habilidad usada",
+    okPS === true && ((foePS.est.eeContadores && foePS.est.eeContadores.debilidad) || 0) > 0
+    && (segPS.est.stats.habilidadesUsadas || 0) === usadasPS + 1,
+    `ok=${okPS} cnt=${JSON.stringify(foePS.est.eeContadores)} usadas=${segPS.est.stats.habilidadesUsadas}`);
+
+  // 42.9 Curva propaga en ataques con perfil de arma (perfilArma), igual que
+  // ATK_NORMAL: +1 objetivo extra con 45% de probabilidad.
+  const uCur42 = mk("aberrante", 9);
+  uCur42.pj.armaLibre = api.construirArmaLibreCarbon({
+    peso: 1, grados: [2, 2, 2], tipoArma: "curva",
+  });
+  uCur42.est.rc = 9;
+  uCur42.est.acciones = { ap: true, as: true, apExtra: false };
+  const foeC1 = enemigo({ ps: 5000, ag: 0, rs: 0, nombre: "CurvaMain" });
+  const foeC2 = enemigo({ ps: 5000, ag: 0, rs: 0, nombre: "CurvaExtra" });
+  const RCUR = Object.assign({}, R, {
+    _aliadosGrupo: [uCur42], _rivalesGrupo: [foeC1, foeC2],
+  });
+  forzar(0.1);
+  const rCur42 = api.resolverAtaque(uCur42, foeC1, {
+    defensa: "sin", tipoDano: "contundente", perfil: [30, 45, 60],
+    tiroAtacante: { n: 3, dados: [6, 6, 6], exitos: 3, seises: 3 },
+    habilidadId: "garras_terribles", esHabilidad: true,
+  }, RCUR, "42curva");
+  probar("42.9 arma curva propaga +1 objetivo en ataque perfilArma",
+    Array.isArray(rCur42.propagacion) && rCur42.propagacion.length === 1
+    && foeC2.est.ps < 5000,
+    `prop=${JSON.stringify(rCur42.propagacion)} psExtra=${foeC2.est.ps}`);
+}
+
+// == 43. Reglas exactas de Proficiencia/Penalización, Armadura RS x2, Desarmado <=12, Segador AGI+, Armas, Prioridad y AA por Carga ==
+{
+  // 43.1 Proficiencia = +1 éxito asegurado sin modificar dados; Penalización = -1 éxito sin modificar dados.
+  forzar(0.4); // dado = 3 (fallo normal 4+)
+  const tProf = api.tirar(3, { statPlus: true }, R);
+  const tBase = api.tirar(3, { statPlus: false }, R);
+  probar("43.1 Proficiencia da exactamente +1 éxito asegurado sin convertir 3s en éxitos",
+    tBase.exitos === 0 && tProf.exitos === 1 && tProf.proficiencia === 1,
+    `base=${tBase.exitos} prof=${tProf.exitos} dados=${JSON.stringify(tProf.dados)}`);
+
+  forzar(0.99); // dados = 6,6,6 (3 éxitos)
+  const tPen = api.tirar(3, { penalizacion: 1 }, R);
+  probar("43.2 Penalización resta 1 éxito sin quitar dados",
+    tPen.n === 3 && tPen.dados.length === 3 && tPen.exitos === 2 && tPen.penalizacion === 1,
+    `n=${tPen.n} ex=${tPen.exitos}`);
+
+  // 43.3 Desarmado tope estricto en 12 FUE.
+  probar("43.3 Daño desarmado no sube por encima de 12 FUE",
+    api.danoDesarmadoPorStatCarbon(12).join(",") === "50,60,60"
+    && api.danoDesarmadoPorStatCarbon(15).join(",") === "50,60,60",
+    JSON.stringify(api.danoDesarmadoPorStatCarbon(15)));
+
+  // 43.4 Segador tiene AGI+ celestial.
+  const seg43 = mk("segador", 9);
+  probar("43.4 Segador tiene AGI como stat celestial",
+    api.STAT_CELESTIAL_CARBON.segador === "AGI" && api.esStatCelestial(seg43, "AGI") === true,
+    `cel=${seg43.pj.statCelestial}`);
+
+  // 43.5 Dispersión 20% por enemigo; Asta +10% flanqueo y +5% tras atacar.
+  probar("43.5 Dispersión propaga al 20% y Asta da +10% flanqueo + 5% tras ataque",
+    api.TIPOS_ARMA_CARBON.dispersion.propaga.prob === 0.20
+    && api.TIPOS_ARMA_CARBON.asta.bonusFlanqueo === 0.10
+    && api.TIPOS_ARMA_CARBON.asta.bonusFlanqueoTrasAtaque === 0.05,
+    JSON.stringify({ disp: api.TIPOS_ARMA_CARBON.dispersion, asta: api.TIPOS_ARMA_CARBON.asta }));
+
+  const uAsta = api.crearPJCarbon({
+    clase: "tejedor", anima: 5,
+    equipoLibre: { armaduraPeso: 0, escudoPeso: 0, arma: { peso: 1, grados: [2, 2, 2], tipoArma: "asta" } },
+  }, R);
+  const pAntes = api.probFlanqueoDe(uAsta, null, "as");
+  forzar(0.99);
+  api.resolverAtaque(uAsta, enemigo({ ps: 5000, ag: 0, rs: 0 }), { defensa: "sin" }, R, "43asta");
+  const pDesp = api.probFlanqueoDe(uAsta, null, "as");
+  probar("43.6 Asta sube flanqueo AS de 33%→43% y tras ataque a 48%",
+    Math.abs(pAntes - 0.43) < 0.001 && Math.abs(pDesp - 0.48) < 0.001,
+    `antes=${pAntes} desp=${pDesp}`);
+
+  // 43.7 Prioridad de ser impactado: vida efectiva (PS + RS) + rango/asta/látigo bajan 1 tier.
+  const uHigh = api.crearPJCarbon({
+    clase: "guardian", anima: 5,
+    equipoLibre: { armaduraPeso: 0, escudoPeso: 0, arma: { peso: 1, grados: [2, 2, 2], tipoArma: "asta" } },
+  }, R);
+  const uMid = api.crearPJCarbon({
+    clase: "guardian", anima: 5,
+    equipoLibre: { armaduraPeso: 0, escudoPeso: 0, arma: { peso: 1, grados: [2, 2, 2], tipoArma: "curva" } },
+  }, R);
+  uHigh.est.ps = 400; uHigh.d.rsTotal = 0;
+  uMid.est.ps = 350; uMid.d.rsTotal = 0;
+  const ordAsta = api.ordenarPrioridadImpactoCarbon([uHigh, uMid]);
+  probar("43.7 Asta baja 1 tier en prioridad de ser impactado aunque tenga más vida",
+    ordAsta[0] === uMid && ordAsta[1] === uHigh,
+    ordAsta.map(x => x.pj.armaLibre.tipoArma).join(" > "));
+
+  const uTankRS = mk("guardian", 5); uTankRS.est.ps = 300; uTankRS.d.rsTotal = 450; // eff = 450
+  const uNoRS = mk("guardian", 5); uNoRS.est.ps = 360; uNoRS.d.rsTotal = 0; // eff = 360
+  const ordRS = api.ordenarPrioridadImpactoCarbon([uNoRS, uTankRS]);
+  probar("43.8 Vida efectiva cuenta RS (300 PS + 450 RS > 360 PS sin RS)",
+    ordRS[0] === uTankRS && api.vidaEfectivaTargetCarbon(uTankRS) > api.vidaEfectivaTargetCarbon(uNoRS),
+    `${api.vidaEfectivaTargetCarbon(uTankRS)} vs ${api.vidaEfectivaTargetCarbon(uNoRS)}`);
+
+  // 43.9 Máximo de acciones adicionales (AA) por Carga: 0-1 → 3, ≤50% → 2, >50% → 1.
+  const uAA0 = api.crearPJCarbon({
+    clase: "guardian", anima: 5, atrs: { FUE: 5, TEC: 6 }, // Carga = 8
+    equipoLibre: { armaduraPeso: 0, escudoPeso: 0, arma: { peso: 1, grados: [2, 2, 2], tipoArma: "curva" } }, // peso 1
+  }, R);
+  const uAA50 = api.crearPJCarbon({
+    clase: "guardian", anima: 5, atrs: { FUE: 5, TEC: 6 }, // Carga = 8
+    equipoLibre: { armaduraPeso: 3, escudoPeso: 0, arma: { peso: 1, grados: [2, 2, 2], tipoArma: "curva" } }, // peso 4 = 50%
+  }, R);
+  const uAAHeavy = api.crearPJCarbon({
+    clase: "guardian", anima: 5, atrs: { FUE: 5, TEC: 6 }, // Carga = 8
+    equipoLibre: { armaduraPeso: 6, escudoPeso: 1, arma: { peso: 1, grados: [2, 2, 2], tipoArma: "curva" } }, // peso 8 > 50%
+  }, R);
+  probar("43.9 maxAATurnoDe por Carga: peso 0-1 → 3 AA, ≤50% → 2 AA, >50% → 1 AA",
+    api.maxAATurnoDe(uAA0, R) === 3 && api.maxAATurnoDe(uAA50, R) === 2 && api.maxAATurnoDe(uAAHeavy, R) === 1,
+    `w1=${api.maxAATurnoDe(uAA0, R)} w4=${api.maxAATurnoDe(uAA50, R)} w8=${api.maxAATurnoDe(uAAHeavy, R)}`);
+}
+
+// ══ 44. Regresiones: telemetría MEN/TEC, Aberrante CON y vuelo vs terreno difícil ══
+seccion("44. Regresiones: telemetría avanzada, Aberrante TEC y vuelo vs terreno difícil");
+{
+  // 44.1 Futurista: MEN como TEC SOLO con telemetria_avanzada equipada/activa.
+  const futSin = mk("futurista", 5, {
+    habilidadesAnima: ["piezas_de_armadura"],
+    atrs: { FUE: 3, TEC: 4, AGI: 3, CON: 3, VOL: 3, MEN: 7, CAR: 3, POD: 3 },
+  });
+  probar("44.1 Futurista sin telemetria_avanzada usa TEC (4), no MEN (7)",
+    api.statTECDe(futSin) === 4,
+    `statTEC=${api.statTECDe(futSin)} TEC=${futSin.pj.atrs.TEC} MEN=${futSin.pj.atrs.MEN}`);
+
+  const futTel = mk("futurista", 5, {
+    habilidadesAnima: ["telemetria_avanzada"],
+    atrs: { FUE: 3, TEC: 4, AGI: 3, CON: 3, VOL: 3, MEN: 7, CAR: 3, POD: 3 },
+  });
+  probar("44.1 Futurista con telemetria_avanzada desbloqueada pero sin equipar usa TEC",
+    api.statTECDe(futTel) === 4,
+    `statTEC=${api.statTECDe(futTel)} eq=${JSON.stringify(futTel.est.piezasEquipadas)}`);
+  futTel.est.piezasEquipadas = ["telemetria_avanzada"];
+  probar("44.1 Futurista con telemetria_avanzada equipada usa MEN como TEC (7)",
+    api.statTECDe(futTel) === 7,
+    `statTEC=${api.statTECDe(futTel)} MEN=${futTel.pj.atrs.MEN}`);
+
+  // 44.2 Aberrante: TEC para tiradas; CON solo para daño desarmado.
+  const ab44 = mk("aberrante", 5, {
+    habilidadesAnima: ["tentaculos"],
+    atrs: { FUE: 3, TEC: 4, AGI: 3, CON: 7, VOL: 3, MEN: 3, CAR: 3, POD: 3 },
+    armaId: "desarmado",
+  });
+  const vaAb44 = api.valoresArma(ab44.pj, R);
+  probar("44.2 Aberrante usa TEC (4) para tiradas de TEC, no CON (7)",
+    api.statTECDe(ab44) === 4,
+    `statTEC=${api.statTECDe(ab44)} TEC=${ab44.pj.atrs.TEC} CON=${ab44.pj.atrs.CON}`);
+  probar("44.2 Tentáculos mantiene daño desarmado CON+3=10 (40/60/40)",
+    vaAb44.valores[0] === 40 && vaAb44.valores[1] === 60 && vaAb44.valores[2] === 40,
+    JSON.stringify(vaAb44.valores));
+
+  // 44.3 Vuelo/levitación: inmunidad a terreno difícil.
+  const flyCT = mk("tormenta", 5);
+  flyCT.est.vuelo = true;
+  const arqCT = mk("arquitecto", 9);
+  arqCT.est.rc = 30;
+  arqCT.est.acciones = { ap: true, as: true, apExtra: false };
+  const hCT = api.habilidadesConocidas(arqCT, R).find(h => h.id === "creacion_de_terreno");
+  const okCT44 = api.usarUtilidadHabilidad(arqCT, flyCT, hCT, R, []);
+  probar("44.3 Creación de Terreno no marca terreno difícil a una unidad voladora",
+    okCT44 === true && flyCT.est.enTerrenoDificil === false,
+    `ok=${okCT44} dif=${flyCT.est.enTerrenoDificil}`);
+
+  const flyRing = mk("tormenta", 5);
+  flyRing.est.vuelo = true;
+  const arqRing = mk("arquitecto", 9);
+  arqRing.est.rc = 30;
+  arqRing.est.acciones = { ap: true, as: true, apExtra: false };
+  const hRing = api.habilidadesConocidas(arqRing, R).find(h => h.id === "ring");
+  const okRing44 = api.usarUtilidadHabilidad(arqRing, flyRing, hRing, R, []);
+  probar("44.3 Ring no marca terreno difícil a una unidad voladora",
+    okRing44 === true && flyRing.est.enTerrenoDificil === false,
+    `ok=${okRing44} dif=${flyRing.est.enTerrenoDificil}`);
+
+  const flyRot = mk("tormenta", 5);
+  flyRot.est.vuelo = true;
+  flyRot.est.ps = 5000;
+  const atkRot = mk("guardian", 9);
+  forzar(0.99);
+  api.resolverAtaque(atkRot, flyRot, { habilidadId: "rotonda", defensa: "sin" }, R, "44rot");
+  probar("44.3 Arenas/Rotonda no inmoviliza ni marca terreno difícil a una unidad voladora",
+    flyRot.est.enTerrenoDificil === false && flyRot.est.inmovilizado !== true,
+    `dif=${flyRot.est.enTerrenoDificil} inm=${flyRot.est.inmovilizado}`);
+
+  const flyPen = mk("tormenta", 5);
+  flyPen.est.vuelo = true;
+  flyPen.est.enTerrenoDificil = true;
+  const pVuelo = api.probFlanqueoDe(flyPen, null, "as");
+  probar("44.3 Unidad voladora no sufre el -25% de flanqueo por terreno difícil",
+    Math.abs(pVuelo - 0.33) < 1e-9, pVuelo);
+
+  const groundPen = mk("tormenta", 5);
+  groundPen.est.enTerrenoDificil = true;
+  const pSuelo = api.probFlanqueoDe(groundPen, null, "as");
+  probar("44.3 Control: unidad en tierra sí sufre el -25% (0.33 → 0.08)",
+    Math.abs(pSuelo - 0.08) < 1e-9, pSuelo);
+
+  const tormLev = mk("tormenta", 5);
+  tormLev.est.enTerrenoDificil = true;
+  tormLev.est.rc = 10;
+  tormLev.est.acciones = { ap: true, as: true, apExtra: false };
+  // `levitacion` es la habilidad de vuelo de Tormenta en el stack legacy; en
+  // Carbono se ejercita el mismo camino declarativo (`sim.vuelo`).
+  const hLev = {
+    id: "levitacion", nombre: "Levitación", activa: true, condiciones: [], estados: [],
+    coste: { ap: 1, as: 1, alternativa: true }, sim: { vuelo: true },
+  };
+  const okLev44 = api.usarUtilidadHabilidad(tormLev, enemigo({}), hLev, R, []);
+  probar("44.3 Activar Levitación limpia enTerrenoDificil",
+    okLev44 === true && tormLev.est.vuelo === true && tormLev.est.enTerrenoDificil === false,
+    `ok=${okLev44} vuelo=${tormLev.est.vuelo} dif=${tormLev.est.enTerrenoDificil}`);
 }
 
 console.log(`\n${ok} ok, ${fallos} fallas`);

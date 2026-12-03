@@ -101,6 +101,18 @@ function equipoLibreDeClase(clase) {
   }
 }
 
+// Atributo secundario canonico del build ML (Wave 5): se reenvia a
+// crearPJCarbon para reproducir exactamente el PJ entrenado.
+function atrSecundarioDeClase(clase) {
+  try {
+    const b = buildsML()[clase];
+    const v = b && (b.atrSecundario != null ? b.atrSecundario : b.statSecundaria);
+    return (typeof v === "string" && v) ? v : undefined;
+  } catch (_) {
+    return undefined;
+  }
+}
+
 // `--builds=<json>`: builds de Ánima alternativos para `animaInv="ml"` sin
 // sobrescribir ml/anima_builds.json (A/B de builds).
 const BUILDS_FILE = flag("builds");
@@ -679,6 +691,7 @@ function crearAlineacion(miembros, arqTarget, anima, reglas) {
       animaInv: invDeClase(m.clase),
       habilidadesAnima: habsDeClase(m.clase),
       arquetipoRC: m.esTarget ? arqTarget : m.arqAliado,
+      atrSecundario: atrSecundarioDeClase(m.clase),
       kitEquipo: eqLibre ? undefined : (kitDeClase(m.clase) || undefined),
       equipoLibre: eqLibre || undefined,
       nombre: `${m.clase}#${idx + 1}`,

@@ -890,8 +890,21 @@ seccion("Regresiones RCA Carbono 0.14");
     tiroAtacante: { n: 1, dados: [6], exitos: 5, seises: 1 },
   }, reglas, "v1");
   api.inicioTurno(uv, reglas, [], 2);
-  probar("arquetipo Vanguardia acredita +1 RC al recibir dano/bloquear (no al esquivar)",
+  probar("arquetipo Vanguardia acredita +1 RC al recibir dano/bloquear",
     (uv.est.stats.rcGanadoArquetipo || 0) === 1, uv.est.stats.rcGanadoArquetipo);
+  // Restaurado: el RC de Vanguardia se acumula al SER OBJETIVO del ataque
+  // enemigo, antes de resolver la defensa; esquivar limpio también da +1 RC.
+  const uvEsq = unidad("destructor"); // Vanguardia
+  uvEsq.est.rc = 0;
+  const foeVE = enemigo({ ps: 1000 });
+  forzar(0.99);
+  const rVE = api.resolverAtaque(foeVE, uvEsq, {
+    defensa: "esquivar", tipoDano: "contundente", perfil: [10, 0, 0],
+  }, reglas, "v2");
+  api.inicioTurno(uvEsq, reglas, [], 2);
+  probar("arquetipo Vanguardia acredita +1 RC al ser objetivo aunque esquive",
+    rVE.defendido === true && (uvEsq.est.stats.rcGanadoArquetipo || 0) === 1,
+    `def=${rVE.defendido} rcArq=${uvEsq.est.stats.rcGanadoArquetipo}`);
   const ue = unidad("cronomante", { anima: 5 }); // Especialista/Estratega
   ue.est.rc = 0;
   api.inicioTurno(ue, reglas, [], 2);
@@ -1021,8 +1034,8 @@ seccion("Fixes 0.14 solicitados");
     `ps=${foeJ.est.ps} prov=${foeJ.est.provocado} vuelo=${j.est.vuelo}`);
   const j2 = unidad("guardian", { anima: 4 });
   j2.est.rc = 10; j2.est.ag = 100; j2.est.acciones.as = false; j2.est.vuelo = true;
-  const foeJ2 = enemigo({ ps: 1000, ag: 500, tec: 0 });
-  forzarSecuencia([0, 0, 0, 0.9, 0.9, 0.9]);
+  const foeJ2 = enemigo({ ps: 1000, ag: 500, tec: 3 });
+  forzarSecuencia([0, 0, 0, 0, 0, 0.9, 0.9, 0.9]);
   api.usarUtilidadHabilidad(j2, foeJ2, hJ, reglas, []);
   probar("fix4 justicia: resistir VOL evita daño",
     foeJ2.est.ps === 1000 && !foeJ2.est.provocado);
@@ -1135,21 +1148,21 @@ seccion("Fixes 0.14 solicitados");
     fC2.est.ps === 940 && (fC2.est.eeContadores.paralisis || 0) === 3,
     `ps=${fC2.est.ps} par=${fC2.est.eeContadores.paralisis}`);
 
-  // 12. Aberrante: CON como TEC en ataque y defensa.
-  const ab = unidad("aberrante", { anima: 1, habilidadesAnima: ["tentaculos"], atrs: { CON: 6, TEC: 3 } });
-  probar("fix12 aberrante: statTEC = CON", api.statTECDe(ab) === 6, api.statTECDe(ab));
+  // 12. Aberrante: TEC para ataque/defensa; CON solo para daño desarmado.
+  const ab = unidad("aberrante", { anima: 1, habilidadesAnima: ["tentaculos"], atrs: { CON: 3, TEC: 6 } });
+  probar("fix12 aberrante: statTEC = TEC (no CON)", api.statTECDe(ab) === 6, api.statTECDe(ab));
   forzar(0.9);
   const rAb = atacar(ab, enemigo(), {});
-  probar("fix12 aberrante: ataca con pool CON",
+  probar("fix12 aberrante: ataca con pool TEC",
     rAb.tiroAtacante.n === 6, rAb.tiroAtacante.n);
   const abD = unidad("aberrante", {
-    anima: 1, habilidadesAnima: ["tentaculos"], atrs: { CON: 6, TEC: 3, AGI: 1, FUE: 1 },
+    anima: 1, habilidadesAnima: ["tentaculos"], atrs: { CON: 3, TEC: 6, AGI: 1, FUE: 1 },
   });
   abD.est.ag = 100;
   forzar(0.9);
   const rAbD = api.resolverAtaque(unidad("guardian", { atrs: { TEC: 0 } }), abD,
     { defensa: "auto", tipoDano: "cortante" }, reglas, "def");
-  probar("fix12 aberrante: defiende con pool CON (reacción −2)",
+  probar("fix12 aberrante: defiende con pool TEC (reacción −2)",
     rAbD.tiroDefensor.n === 4, rAbD.tiroDefensor.n);
 
   // 13/14. RS equitativa, suma exacta y aplicada al daño básico.
@@ -1378,7 +1391,7 @@ if (reporte && reporte.carbon) {
   probar("AZ20_CARBON: 20 niveles con danoUsual ≤ 270 (60/90/120) y crecimiento suave",
     Array.isArray(azC) && azC.length === 20
     && azC.every(f => f.danoUsual <= 270 && f.danoUsual >= 130 && f.danoMax >= f.danoUsual) && azC[0].danoUsual === 130
-    && azC[19].danoUsual === 255 && azC[19].danoMax === 520,
+    && azC[19].danoUsual === 270 && azC[19].danoMax === 600,
     JSON.stringify({ az1: azC[0], az20: azC[19] }));
 
   const pfConst = api.perfilDanoAZCarbon(20, "constante");

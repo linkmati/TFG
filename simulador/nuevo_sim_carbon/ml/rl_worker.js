@@ -25,14 +25,23 @@ function _animaBuildsML() {
   }
   return _animaBuildsCache;
 }
-function _equipoLibreDeAnimaBuilds(claseId) {
+function _buildDeAnimaBuilds(claseId) {
   const all = _animaBuildsML();
   const b = (all && all.clases && typeof all.clases === "object")
     ? all.clases[claseId]
     : all[claseId];
+  return (b && typeof b === "object") ? b : null;
+}
+function _equipoLibreDeAnimaBuilds(claseId) {
+  const b = _buildDeAnimaBuilds(claseId);
   return (b && b.equipoLibre && typeof b.equipoLibre === "object" && !Array.isArray(b.equipoLibre))
     ? b.equipoLibre
     : null;
+}
+function _atrSecundarioDeAnimaBuilds(claseId) {
+  const b = _buildDeAnimaBuilds(claseId);
+  const v = b && (b.atrSecundario != null ? b.atrSecundario : b.statSecundaria);
+  return (typeof v === "string" && v) ? v : null;
 }
 
 // Cargar el stack oficial del simulador (mismo orden que az_vs_9.js / az_grupo.js).
@@ -172,6 +181,7 @@ function runEpisode(clase, ep, reglas, policyHook, epBuf) {
   if (nA === 1 && nB === 1 && !ep.boss) {
     const uPJ = crearPJCarbon({
       clase, anima, nombre: clase + "_1", arquetipoRC: ep.arq || undefined,
+      atrSecundario: ep.atrSecundario || undefined,
       kitEquipo: eqLibreEp ? undefined : kitEqEp,
       equipoLibre: eqLibreEp || undefined,
       animaInv, habilidadesAnima: habsAnima,
@@ -213,6 +223,9 @@ function runEpisode(clase, ep, reglas, policyHook, epBuf) {
         const u = crearPJCarbon({
           clase: cl, anima, nombre: cl + "_" + (idx + 1),
           arquetipoRC: arq || undefined,
+          // Aliados: atrSecundario canonico de ml/anima_builds.json si existe.
+          atrSecundario: esTarget ? (ep.atrSecundario || undefined)
+            : (_atrSecundarioDeAnimaBuilds(cl) || undefined),
           kitEquipo: eqLibre ? undefined : (esTarget ? kitEqEp : "ml"),
           equipoLibre: eqLibre || undefined,
           animaInv: esTarget ? animaInv : "ml",
@@ -231,6 +244,8 @@ function runEpisode(clase, ep, reglas, policyHook, epBuf) {
       const u = crearPJCarbon({
         clase, anima, nombre: clase + "_" + (idx + 1),
         arquetipoRC: arq || undefined,
+        atrSecundario: esTarget ? (ep.atrSecundario || undefined)
+          : (_atrSecundarioDeAnimaBuilds(clase) || undefined),
         kitEquipo: eqLibre ? undefined : (esTarget ? kitEqEp : "ml"),
         equipoLibre: eqLibre || undefined,
         animaInv: esTarget ? animaInv : "ml",
@@ -497,6 +512,52 @@ function _habsComprables(claseObj) {
     out.push(h);
   }
   return out;
+}
+
+// Espacio de diseno ATOMICO del jugador (cero presets): devuelve las reglas
+// crudas para que el entrenador construya cualquier PJ legal como lo haria un
+// humano (Carga, 14 armas, grados libres, 9 puntos de Anima, habilidades).
+function _designSpace(claseId) {
+  const claseObj = _claseObj(claseId);
+  if (!claseObj) return null;
+  const statCelestial = (typeof statCelestialDeCarbon === "function"
+    ? statCelestialDeCarbon(claseId) : null)
+    || claseObj.celestial || "FUE";
+  const esFuePlus = statCelestial === "FUE";
+  const pts = (typeof CLASES_PTS_ANIMA_CARBON !== "undefined" && CLASES_PTS_ANIMA_CARBON[claseId])
+    || { ps: 3, ag: 3, rs: 3, rc: 3 };
+  const grados = {};
+  const tablaGrados = (typeof GRADOS_ARMA_PESO_CARBON !== "undefined")
+    ? GRADOS_ARMA_PESO_CARBON
+    : { 0: 0, 1: 6, 3: 7, 6: 9, 9: 12 };
+  for (const k of Object.keys(tablaGrados)) grados[String(k)] = tablaGrados[k];
+  const tiposArma = (typeof TIPOS_ARMA_CARBON !== "undefined")
+    ? Object.keys(TIPOS_ARMA_CARBON) : [];
+  const habs = _habsComprables(claseObj).map(h => {
+    const cat = _catAnima(h);
+    return {
+      id: h.id,
+      cat: cat === "t2" ? 2 : (cat === "t3" ? 3 : 1),
+      coste: _costeAnima(h),
+      repetible: _esRepetible(h),
+      esActiva: h.activa === true,
+    };
+  });
+  return {
+    ok: true,
+    clase: claseId,
+    statCelestial,
+    esFuePlus,
+    maxCargaA1: esFuePlus ? 13 : 8,
+    pesosValidos: [0, 1, 3, 6, 9],
+    gradosPorPeso: grados,
+    tiposArma,
+    tiposDano: ["cortante", "contundente", "perforante"],
+    arquetipos: ["Vanguardia", "Duelista", "Estratega"],
+    atrsSecundarios: ["FUE", "AGI", "CON", "VOL", "MEN", "CAR"],
+    ptsIniciales: pts,
+    habilidadesComprables: habs,
+  };
 }
 
 // Reparte `total` puntos entre ps/ag/rs con D'Hondt ponderado.
@@ -796,10 +857,23 @@ const _FUE_BASE_IDS = new Set([
 ]);
 
 function _validarEquipoLibre(eq, cargaBudget) {
-  if (!eq || !eq.arma || !Array.isArray(eq.arma.grados)) return false;
+  if (!eq || !eq.arma) return false;
   const armadura = Number(eq.armaduraPeso) || 0;
   const escudo = Number(eq.escudoPeso) || 0;
   const peso = Number(eq.arma.peso) || 0;
+  // Desarmado: peso 0 y grados null son legales (marcial/contundente).
+  if (peso === 0) {
+    if (armadura + escudo > cargaBudget) return false;
+    try {
+      construirArmaLibreCarbon({
+        peso: 0, grados: null,
+        tipoArma: eq.arma.tipoArma || "marcial",
+        tipoDano: eq.arma.tipoDano || "contundente",
+      });
+    } catch (e) { return false; }
+    return true;
+  }
+  if (!Array.isArray(eq.arma.grados)) return false;
   if (armadura + escudo + peso > cargaBudget) return false;
   const esperado = (typeof GRADOS_ARMA_PESO_CARBON !== "undefined")
     ? GRADOS_ARMA_PESO_CARBON[peso]
@@ -851,6 +925,12 @@ function handleCommand(msg) {
     };
   }
 
+  if (msg.cmd === "design_space") {
+    const ds = _designSpace(msg.clase);
+    if (!ds) return { ok: false, error: "clase desconocida: " + msg.clase };
+    return ds;
+  }
+
   if (msg.cmd === "class_candidates") {
     const claseId = msg.clase;
     const claseObj = _claseObj(claseId);
@@ -862,24 +942,22 @@ function handleCommand(msg) {
       .map(k => k.id);
     // Wave 4: equipos libres Carga-legales (dimensión 0 del co-training).
     const equipos = _generarEquiposLibres(claseId);
-    const pts = (typeof CLASES_PTS_ANIMA_CARBON !== "undefined" && CLASES_PTS_ANIMA_CARBON[claseId])
-      || { ps: 3, ag: 3, rs: 3, rc: 3 };
     const habs = _habsComprables(claseObj);
     const statSpreads = _generarStatSpreads(claseId);
     const abilityOrders = _generarAbilityOrders(claseId, claseObj, habs);
-    return {
+    // Wave 5: backward compatibility — el espacio atómico viaja también aquí.
+    const ds = _designSpace(claseId) || {};
+    return Object.assign({
       ok: true,
       clase: claseId,
       obs_dim: PILOTO.OBS_DIM,
       n_act: cat.nAct,
       actions: cat.actions,
-      ptsIniciales: pts,
       kits,
       equipos,
-      arquetipos: ["Vanguardia", "Duelista", "Estratega"],
       statSpreads,
       abilityOrders,
-    };
+    }, ds);
   }
 
   if (msg.cmd === "eval_baseline") {
