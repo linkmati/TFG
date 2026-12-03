@@ -51,6 +51,11 @@ const WORKERS = Math.max(1, Math.min(16, Number.isFinite(WORKERS_RAW) && WORKERS
 // desbloqueo progresivo de habilidades de Ánima en crearPJCarbon.
 const CLASES15 = args.includes("--clases15");
 const HABS = flag("habs");
+// Wave B: por defecto se corren los 15 formatos (10 legacy + 5 nuevos).
+// `--formatos=base` o `--base10` restauran el estudio canónico de 10 formatos.
+const FORMATOS_MODE = args.includes("--base10")
+  ? "base"
+  : (flag("formatos") === "base" ? "base" : "all");
 
 // ── Flags opt-in (sin flags el comportamiento es idéntico al baseline) ────────
 // `--porPunto=30,15,10,1` → { ps: 30, rs: 15, ag: 10, rc: 1 } (orden ps,rs,ag,rc).
@@ -134,6 +139,8 @@ function argsHeredables() {
   if (BUILDS_FILE) extra.push(`--builds=${path.resolve(process.cwd(), BUILDS_FILE)}`);
   if (CLASES15) extra.push("--clases15");
   if (HABS) extra.push(`--habs=${HABS}`);
+  if (args.includes("--base10")) extra.push("--base10");
+  else if (flag("formatos")) extra.push(`--formatos=${FORMATOS_MODE}`);
   return extra;
 }
 
@@ -153,7 +160,7 @@ const ARQ_KEYS = ARQUETIPOS.map(a => ARQ_KEY[a]);
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-const FORMATOS = [
+const FORMATOS_BASE = [
   { id: "3v3", pj: 3, az: 3, lvl: b => clamp(b, 1, 20) },
   { id: "3v6", pj: 3, az: 6, lvl: b => clamp(Math.ceil(b / 2), 1, 20) },
   { id: "3v2", pj: 3, az: 2, lvl: b => clamp(Math.round(b * 3 / 2), 1, 20) },
@@ -165,6 +172,20 @@ const FORMATOS = [
   { id: "5v8", pj: 5, az: 8, lvl: b => clamp(Math.round(b * 5 / 8), 1, 20) },
   { id: "5v3", pj: 5, az: 3, lvl: b => clamp(Math.round(b * 5 / 3), 1, 20) },
 ];
+
+// Wave B — formatos canónicos nuevos (boss single-wave, escuadrón mixto y
+// resistencia de 3 oleadas con descanso corto).
+const FORMATOS_EXTRA = [
+  { id: "3v1_boss", pj: 3, az: 1, boss: true, lvl: b => clamp(b, 1, 20) },
+  { id: "4v1_boss", pj: 4, az: 1, boss: true, lvl: b => clamp(b, 1, 20) },
+  { id: "5v1_boss", pj: 5, az: 1, boss: true, lvl: b => clamp(b, 1, 20) },
+  { id: "4v4_mixta", pj: 4, az: 4, mixta: true, lvl: b => clamp(b, 1, 20) },
+  { id: "4v4_3ol", pj: 4, az: 4, oleadas3: true, lvl: b => clamp(b, 1, 20) },
+];
+
+const FORMATOS = FORMATOS_MODE === "base"
+  ? FORMATOS_BASE
+  : FORMATOS_BASE.concat(FORMATOS_EXTRA);
 
 const T_INICIO = Date.now();
 const TRIPLES_POR_CLASE = FORMATOS.length * ANIMAS.length * N;
@@ -359,7 +380,7 @@ function imprimirTablas(tablas, triples) {
   console.log("╔══════════════════════════════════════════════════════════════════════════════════════════════════╗");
   console.log("║  ESTUDIO PAREADO (CRN) — animaInv=\"" + INV + "\" real · TEC=TEC_AZ · 3 arquetipos RC             ║");
   console.log("╚══════════════════════════════════════════════════════════════════════════════════════════════════╝");
-  console.log(`  ${miles(nTriples)} triples pareados = ${miles(nCadenas)} encuentros (Singular 50% · 2 Oleadas sin descanso 50%) · N=${N} por celda · IA=${IA}`);
+  console.log(`  ${miles(nTriples)} triples pareados = ${miles(nCadenas)} encuentros (Singular · 2 Oleadas sin descanso · Boss · Mixta · 3 Oleadas) · N=${N} por celda · IA=${IA}`);
 
   // ── A) Arquetipos RC globales ──────────────────────────────────────────
   console.log("");
@@ -415,7 +436,7 @@ function imprimirTablas(tablas, triples) {
       `${f.porArq.map(x => pct1(x.sc).padStart(5)).join("  ")}`
     );
   }
-  console.log("  2-Ol = 2 oleadas sin descanso (½ AZ total de la 1ª) · cada celda de formato agrega 10 clases × N réplicas × 3 arquetipos.");
+  console.log(`  2-Ol = 2 oleadas sin descanso (½ AZ total de la 1ª) · 3-Ol = 3 oleadas con descanso corto · cada celda de formato agrega ${CLASES_SEL.length} clases × N réplicas × 3 arquetipos.`);
 
   // ── D) Clases ──────────────────────────────────────────────────────────
   console.log("");
@@ -447,7 +468,7 @@ function guardarJSON(triples, tablas) {
   fs.mkdirSync(dir, { recursive: true });
   const payload = {
     meta: {
-      titulo: `Estudio pareado CRN · ${CLASES_SEL.length} clases × 10 formatos mixtos 3/4/5 PJ × Ánima {1,5,9} × 3 arquetipos`,
+      titulo: `Estudio pareado CRN · ${CLASES_SEL.length} clases × ${FORMATOS.length} formatos mixtos 3/4/5 PJ × Ánima {1,5,9} × 3 arquetipos`,
       fecha: new Date().toISOString(),
       N,
       IA,
@@ -592,6 +613,10 @@ const motor = {
   crearPJCarbon, crearEnemigo, crearEnemigoMixto, crearUnidad,
   uniformarRSJugadorCarbon, igualarTECDueloCarbon,
   pasivaSimDe, tirar, turnoIA,
+  // RNG VIVO (semilla() lo reemplaza) y variantes/perfiles/boss-kit de Wave A/B.
+  get rng() { return RNG; },
+  danoMedioEnemigo,
+  aplicarVarianteEnemigoCarbon, aplicarPerfilRSEnemigoCarbon, aplicarDescansoCortoCarbon,
   grupoEquipo: GE, grupoBatalla: GB,
 };
 
@@ -714,14 +739,36 @@ function oleada2Spec(fmtAz, azLvl) {
 }
 
 function ejecutarCadena(miembros, targetIdx, arqTarget, anima, fmt, azLvl, seedC1, seedC2, esOleada) {
+  const esBoss = Boolean(fmt.boss);
+  const esMixta = Boolean(fmt.mixta);
+  const es3Oleadas = Boolean(fmt.oleadas3);
+  // Bosses y 3 oleadas tienen su propio modelo de encuentro (no 2-Ol).
+  const oleadaEfectiva = esOleada && !esBoss && !es3Oleadas;
+  // Presupuesto AZ total para escuadrón mixto y resistencia de 3 oleadas.
+  const sumBudget = Math.max(1, Number(anima) || 1) * fmt.pj;
+
   // ── Oleada 1 (siempre) ──────────────────────────────────────────────────
   const r1 = prepararReglas(reglasCarbon());
   r1.politicaIA = IA;
   r1.animaInv = INV;
+  // Boss Kit: el jefe lanza su kit (t.2/t.3) cada 3 turnos.
+  if (esBoss) r1.bossKitCarbon = true;
   semilla(seedC1);
 
   const eq1 = crearAlineacion(miembros, arqTarget, anima, r1);
-  const en1 = tablas.crearEquipoAZ(azLvl, fmt.az, tablas.AZ20[azLvl - 1].dano, r1, motor);
+  let en1;
+  if (esBoss) {
+    // Bosses: single-wave SIEMPRE (aunque la réplica sea de 2 oleadas).
+    en1 = tablas.crearEquipoBoss(azLvl, eq1.length, eq1, r1, motor);
+  } else if (esMixta) {
+    // Escuadrón mixto: 1 élite/líder + esbirros, presupuesto AZ total.
+    en1 = tablas.crearEquipoMixtoAZ(sumBudget, fmt.az, eq1, r1, motor);
+  } else if (es3Oleadas) {
+    // Resistencia: Oleada 1 con presupuesto completo.
+    en1 = tablas.crearEquipoAZPresupuesto(sumBudget, fmt.az, eq1, r1, motor);
+  } else {
+    en1 = tablas.crearEquipoAZ(azLvl, fmt.az, tablas.AZ20[azLvl - 1].dano, r1, motor);
+  }
   tablas.aplicarContratoGrupo(eq1, en1, motor);
   const target1 = eq1[targetIdx];
 
@@ -743,74 +790,134 @@ function ejecutarCadena(miembros, targetIdx, arqTarget, anima, fmt, azLvl, seedC
   const s1 = target1.est.stats || {};
 
   let win2 = null;
+  let win3 = null;
   let ciclos2Target = 0;
+  let ciclos3Target = 0;
   let turnos2 = 0, tope2 = 0, seco2 = 0;
+  let turnos3 = 0, tope3 = 0, seco3 = 0;
   let ra = s1.rcGanadoArquetipo || 0;
   let rg = s1.rcGastado || 0;
   let di = s1.danoInfligido || 0;
   let hu = s1.habilidadesUsadas || 0;
   let re = s1.reacciones || 0;
 
-  if (esOleada) {
-    win2 = 0;
-    // ── Oleada 2 SIN DESCANSO: mismos objetos eq1, sin recrear ni restaurar nada ──
-    if (win1 === 1) {
-      const r2 = prepararReglas(reglasCarbon());
-      r2.politicaIA = IA;
-      r2.animaInv = INV;
-      semilla(seedC2);
+  // Oleada posterior SIN recrear PJ: mismos objetos eq1 (PS/AG/RC/buffs
+  // persisten); solo se reconstruye el equipo enemigo.
+  const correrOleada = (seed, construirEnemigos) => {
+    const r = prepararReglas(reglasCarbon());
+    r.politicaIA = IA;
+    r.animaInv = INV;
+    semilla(seed);
+    for (const u of eq1) {
+      if (typeof limpiarRetaguardiaDe === "function") limpiarRetaguardiaDe(u);
+      u.est.flanqueadoPor = [];
+    }
+    const en = construirEnemigos(r);
+    tablas.aplicarContratoGrupo(eq1, en, motor);
+    const target = eq1[targetIdx];
+    const targetVivoInicio = !target.est.caido;
+    let turnos = 0, tope = 0, seco = 0;
+    const res = GB.batallaGrupo(eq1, en, {
+      reglas: r, turnoIA,
+      iniciativa: { tirar, pasivaSimDe, rng: () => RNG(), reglas: r },
+      maxCiclos: 30, truncarLog: 1,
+      alFinTurno: ({ u }) => {
+        if (u !== target) return;
+        turnos++;
+        if (u.est.rc >= u.d.rcMax) tope++;
+        if (u.est.rc <= 1) seco++;
+      },
+    });
+    return { res, target, targetVivoInicio, turnos, tope, seco };
+  };
 
-      for (const u of eq1) {
-        if (typeof limpiarRetaguardiaDe === "function") limpiarRetaguardiaDe(u);
-        u.est.flanqueadoPor = [];
+  const acumularStats = (target) => {
+    const st = target.est.stats || {};
+    ra += st.rcGanadoArquetipo || 0;
+    rg += st.rcGastado || 0;
+    di += st.danoInfligido || 0;
+    hu += st.habilidadesUsadas || 0;
+    re += st.reacciones || 0;
+  };
+
+  if (es3Oleadas && win1 === 1) {
+    // ── Oleada 2 SIN DESCANSO: ½ presupuesto y mitad de enemigos ───────────
+    const nAZ2 = Math.max(1, Math.round(fmt.az / 2));
+    const presupuesto2 = Math.max(1, Math.round(sumBudget * 0.5));
+    const o2 = correrOleada(seedC2, (r2) =>
+      tablas.crearEquipoAZPresupuesto(presupuesto2, nAZ2, eq1, r2, motor));
+    win2 = o2.res.ganador === "pj" ? 1 : 0;
+    turnos2 = o2.turnos; tope2 = o2.tope; seco2 = o2.seco;
+    if (o2.targetVivoInicio) {
+      ciclos2Target = o2.res.ciclo || 1;
+      acumularStats(o2.target);
+    }
+    win3 = 0;
+    if (win2 === 1) {
+      // ── Descanso corto canónico entre Oleada 2 y Oleada 3 ────────────────
+      aplicarDescansoCortoCarbon(eq1);
+      const nAZ3 = Math.max(1, Math.round(fmt.az / 2));
+      const presupuesto3 = Math.max(1, Math.round(sumBudget * 0.5));
+      const o3 = correrOleada(seedC2 * 2 + 1, (r3) =>
+        tablas.crearEquipoAZPresupuesto(presupuesto3, nAZ3, eq1, r3, motor));
+      win3 = o3.res.ganador === "pj" ? 1 : 0;
+      turnos3 = o3.turnos; tope3 = o3.tope; seco3 = o3.seco;
+      if (o3.targetVivoInicio) {
+        ciclos3Target = o3.res.ciclo || 1;
+        acumularStats(o3.target);
       }
-
+    }
+  } else if (oleadaEfectiva) {
+    win2 = 0;
+    // ── Oleada 2 SIN DESCANSO: mismos objetos eq1, sin restaurar nada ──────
+    if (win1 === 1) {
       const spec2 = oleada2Spec(fmt.az, azLvl);
-      const en2 = tablas.crearEquipoAZ(spec2.lvl2, spec2.nAZ2, tablas.AZ20[spec2.lvl2 - 1].dano, r2, motor);
-      tablas.aplicarContratoGrupo(eq1, en2, motor);
-
-      const target2 = eq1[targetIdx];
-      const target2VivoInicio = !target2.est.caido;
-      const res2 = GB.batallaGrupo(eq1, en2, {
-        reglas: r2, turnoIA,
-        iniciativa: { tirar, pasivaSimDe, rng: () => RNG(), reglas: r2 },
-        maxCiclos: 30, truncarLog: 1,
-        alFinTurno: ({ u }) => {
-          if (u !== target2) return;
-          turnos2++;
-          if (u.est.rc >= u.d.rcMax) tope2++;
-          if (u.est.rc <= 1) seco2++;
-        },
+      const o2 = correrOleada(seedC2, (r2) => {
+        if (esMixta) {
+          return tablas.crearEquipoMixtoAZ(
+            Math.max(1, Math.round(sumBudget * 0.5)), spec2.nAZ2, eq1, r2, motor);
+        }
+        return tablas.crearEquipoAZ(spec2.lvl2, spec2.nAZ2, tablas.AZ20[spec2.lvl2 - 1].dano, r2, motor);
       });
-      win2 = res2.ganador === "pj" ? 1 : 0;
-
-      if (target2VivoInicio) {
-        ciclos2Target = res2.ciclo || 1;
-        const s2 = target2.est.stats || {};
-        ra += s2.rcGanadoArquetipo || 0;
-        rg += s2.rcGastado || 0;
-        di += s2.danoInfligido || 0;
-        hu += s2.habilidadesUsadas || 0;
-        re += s2.reacciones || 0;
+      win2 = o2.res.ganador === "pj" ? 1 : 0;
+      turnos2 = o2.turnos; tope2 = o2.tope; seco2 = o2.seco;
+      if (o2.targetVivoInicio) {
+        ciclos2Target = o2.res.ciclo || 1;
+        acumularStats(o2.target);
       }
     }
   }
 
-  const b = esOleada ? win2 : win1;
-  const s = b ? 1 : 0;
-  const ciclosTarget = (res1.ciclo || 1) + ciclos2Target;
+  let s, w2;
+  if (es3Oleadas) {
+    // Endurance: 2-Ol/3-Ol = clear completo de las 3 oleadas.
+    s = win3 === 1 ? 1 : 0;
+    w2 = win3 === 1 ? 1 : 0;
+  } else if (esBoss) {
+    // Bosses siempre single-wave: el jefe no se duplica en una 2ª oleada.
+    s = win1 ? 1 : 0;
+    w2 = null;
+  } else if (oleadaEfectiva) {
+    s = win2 ? 1 : 0;
+    w2 = win2;
+  } else {
+    s = win1 ? 1 : 0;
+    w2 = null;
+  }
+  const ole = (es3Oleadas || oleadaEfectiva) ? 1 : 0;
+  const ciclosTarget = (res1.ciclo || 1) + ciclos2Target + ciclos3Target;
 
   return {
     s,
     w1: win1,
-    w2: win2,
-    ole: esOleada ? 1 : 0,
+    w2,
+    ole,
     v: vivoC1,
     n: ciclosTarget,
     ra, rg, di, hu, re,
-    tt: turnos1 + turnos2,
-    tm: tope1 + tope2,
-    ts: seco1 + seco2,
+    tt: turnos1 + turnos2 + turnos3,
+    tm: tope1 + tope2 + tope3,
+    ts: seco1 + seco2 + seco3,
   };
 }
 

@@ -115,7 +115,8 @@ const TIPOS_ARMA_CARBON = Object.freeze({
   lastre: { statPlusCargado: true },
 });
 
-const VARIANTES_ENEMIGO_CARBON = Object.freeze(["basico", "rango", "light", "heavy", "area"]);
+const VARIANTES_ENEMIGO_CARBON = Object.freeze(["basico", "rango", "light", "heavy", "area", "elemental", "controlador"]);
+const PERFILES_RS_ENEMIGO_CARBON = Object.freeze(["acorazado", "oseo", "agil_piel"]);
 
 function crearArmaduraLibreCarbon(peso) {
   const p = Number(peso);
@@ -346,7 +347,7 @@ function _repartirAtrsExactosCarbon(total, claves) {
 }
 
 // Variantes de enemigo Wave 2. "basico" no altera ningun numero.
-function aplicarVarianteEnemigoCarbon(pj, variante) {
+function aplicarVarianteEnemigoCarbon(pj, variante, idx) {
   if (!pj) return pj;
   const v = VARIANTES_ENEMIGO_CARBON.indexOf(variante) >= 0 ? variante : "basico";
   pj.variante = v;
@@ -374,6 +375,41 @@ function aplicarVarianteEnemigoCarbon(pj, variante) {
   const fila = filaPresupuestoAZCarbon(pj.az);
   const at = fila && fila.at != null ? Number(fila.at) : null;
   const tec = Math.max(0, Math.floor(Number(pj.tec) || 0));
+  const idxVar = Number(idx) || 0;
+  if (v === "elemental") {
+    const tiposElem = ["fuego", "hielo", "arcano"];
+    pj.tipoDano = tiposElem[idxVar % 3];
+    pj.esHechizoAtaque = true;
+    pj.hechizoAtr = (idxVar % 2 === 0) ? "MEN" : "VOL";
+    pj.probAreaInvocada = 0.40;
+    pj.sinDanoMax = true;
+    if (at != null && pj.atrs) {
+      const resto = Math.max(0, at - 3 * tec);
+      pj.atrs.TEC = tec;
+      pj.atrs.MEN = tec;
+      pj.atrs.VOL = tec;
+      const rep = _repartirAtrsExactosCarbon(resto, ["FUE", "AGI", "CON", "CAR"]);
+      Object.assign(pj.atrs, rep);
+      pj.carga = cargaMaximaCarbon(pj);
+    }
+    return pj;
+  }
+  if (v === "controlador") {
+    pj.tipoDano = "psiquico";
+    pj.ps = Math.max(1, Math.round((Number(pj.ps) || 0) * 0.90));
+    pj.aplicaTerrenoDificil = true;
+    pj.controlEE = ["paralisis", "aturdimiento", "terror"][idxVar % 3];
+    pj.sinDanoMax = true;
+    if (at != null && pj.atrs) {
+      const resto = Math.max(0, at - 2 * tec);
+      pj.atrs.TEC = tec;
+      pj.atrs.VOL = tec;
+      const rep = _repartirAtrsExactosCarbon(resto, ["FUE", "AGI", "CON", "MEN", "CAR"]);
+      Object.assign(pj.atrs, rep);
+      pj.carga = cargaMaximaCarbon(pj);
+    }
+    return pj;
+  }
   if (v === "light") {
     pj.ps = Math.round((Number(pj.ps) || 0) * 0.8);
     pj.ag = Math.round((Number(pj.ag) || 0) * 1.1);
@@ -402,6 +438,53 @@ function aplicarVarianteEnemigoCarbon(pj, variante) {
     pj.carga = cargaMaximaCarbon(pj);
   }
   return pj;
+}
+
+// Perfiles de RS fisica enemiga (Wave A). Reasignan RS entre los 3 tipos
+// fisicos preservando EXACTAMENTE sum(rsSplit) === rsTotal.
+function aplicarPerfilRSEnemigoCarbon(u, perfil) {
+  if (!u || !u.d) return u;
+  const cfg = {
+    acorazado: { fuerte: "perforante", debil: "contundente" },
+    oseo: { fuerte: "contundente", debil: "cortante" },
+    agil_piel: { fuerte: "cortante", debil: "perforante" },
+  }[perfil];
+  if (!cfg || !u.d.rsSplit) return u;
+  const split = u.d.rsSplit;
+  const fuerte = Number(split[cfg.fuerte]) || 0;
+  const debil = Number(split[cfg.debil]) || 0;
+  // delta <= debil garantiza que ningun tipo quede negativo y mantiene la suma.
+  const delta = Math.min(debil, Math.max(1, Math.round(Math.min(fuerte, debil) * 0.30)));
+  split[cfg.fuerte] = fuerte + delta;
+  split[cfg.debil] = debil - delta;
+  if (u.pj) u.pj.perfilRS = perfil;
+  return u;
+}
+
+// Descanso corto de 3 oleadas: cura 50% del PS faltante, restaura AG/RC y
+// limpia debuffs. Nunca resucita a caidos/muertos.
+function aplicarDescansoCortoCarbon(eq) {
+  if (!Array.isArray(eq)) return eq;
+  for (const u of eq) {
+    if (!u || !u.est || !u.d) continue;
+    if (u.est.caido || u.est.muerto || Number(u.est.ps) <= 0) continue;
+    const psMax = Number(u.d.psMax) || 0;
+    u.est.ps = Math.min(psMax, (Number(u.est.ps) || 0) + Math.ceil((psMax - (Number(u.est.ps) || 0)) * 0.5));
+    u.est.ag = Number(u.d.agMax) || 0;
+    const rcInicial = Number(u.d.rcInicial) || Math.ceil((Number(u.d.rcMax) || 6) / 2);
+    u.est.rc = Math.max(Number(u.est.rc) || 0, rcInicial);
+    u.est.eeActivos = {};
+    u.est.eeContadores = {};
+    u.est.eeNuevosTurno = {};
+    u.est.enTerrenoDificil = false;
+    u.est.inmovilizado = false;
+    u.est.derribado = false;
+    u.est.expuesto = false;
+    u.est.protegerAliadoCiclo = false;
+    limpiarRetaguardiaDe(u);
+    u.est.flanqueadoPor = [];
+  }
+  return eq;
 }
 
 const semilla = (s) => { RNG = CORE_CARBON.rng.crearRng(s); };
@@ -11015,7 +11098,54 @@ function _turnoIAInterno(u, enemigo, reglas, log, ciclo, orden, idx) {
   // Variante "area" o arma de detonacion: ataque usual en Circular 1.
   const areaArma = !!(armaIA && armaIA.areaAlAtacar);
   const areaVariante = !!(u.pj.enemigo && u.pj.variante === "area");
-  if ((areaArma || areaVariante) && reglas && reglas.modoCarbon
+  const varianteIA = u.pj.enemigo ? u.pj.variante : null;
+  // Boss kit (Wave A): rota ataque fisico y hechizo de area invocada cada
+  // 3 turnos de su ciclo multi-turno (turnIdx % 3 === 2).
+  const bossKitIA = !!(u.pj.enemigo && u.pj.esBoss && reglas && reglas.bossKitCarbon);
+  const bossTurnoIA = bossKitIA ? (u.est.bossTurnoCount = (u.est.bossTurnoCount || 0) + 1) : 0;
+  if (bossKitIA && bossTurnoIA % 3 === 2) {
+    const objetivosBoss = _enemigosVivosDe(u, target, reglas);
+    for (const p of objetivosBoss) {
+      if (p && p.est && !unidadVuelaCarbon(p)) p.est.enTerrenoDificil = true;
+    }
+    const rsBoss = resolverAtaqueArea(u, objetivosBoss, Object.assign({}, optsAP, {
+      area: true, esHechizo: true, hechizoAtr: "VOL", areaInvocada: true,
+      formaArea: "circular", tamArea: 2, tipoDano: "arcano",
+      usarDanoUsual: true, probArea: 1,
+    }), reglas, `${ciclo}.${idx}bk`);
+    const logsBoss = [];
+    for (const rr of rsBoss) if (rr && rr.log) logsBoss.push(...rr.log);
+    r = { log: logsBoss };
+  } else if (varianteIA === "elemental" && reglas && reglas.modoCarbon) {
+    const objetivosElem = _enemigosVivosDe(u, target, reglas);
+    const usaArea = RNG() < (u.pj.probAreaInvocada || 0.40);
+    if (usaArea && objetivosElem.length) {
+      const rsElem = resolverAtaqueArea(u, objetivosElem, Object.assign({}, optsAP, {
+        area: true, esHechizo: true, hechizoAtr: u.pj.hechizoAtr || "MEN",
+        areaInvocada: true, formaArea: "circular", tamArea: 2,
+        tipoDano: u.pj.tipoDano || "fuego", usarDanoUsual: true, probArea: 1,
+      }), reglas, `${ciclo}.${idx}el`);
+      const logsElem = [];
+      for (const rr of rsElem) if (rr && rr.log) logsElem.push(...rr.log);
+      r = { log: logsElem };
+    } else {
+      r = resolverAtaque(u, target, Object.assign({}, optsAP, {
+        esHechizo: true, hechizoAtr: u.pj.hechizoAtr || "MEN",
+        tipoDano: u.pj.tipoDano || "fuego", usarDanoUsual: true,
+      }), reglas, `${ciclo}.${idx}el1`);
+    }
+  } else if (varianteIA === "controlador" && reglas && reglas.modoCarbon) {
+    const objetivosCtrl = _enemigosVivosDe(u, target, reglas);
+    for (const p of objetivosCtrl) {
+      if (p && p.est && !p.est.caido && !p.est.muerto && p.est.ps > 0
+        && !unidadVuelaCarbon(p)) p.est.enTerrenoDificil = true;
+    }
+    r = resolverAtaque(u, target, Object.assign({}, optsAP, {
+      tipoDano: "psiquico",
+      aplicaEE: { id: u.pj.controlEE || "paralisis", pot: 2 },
+      usarDanoUsual: true,
+    }), reglas, `${ciclo}.${idx}ctl`);
+  } else if ((areaArma || areaVariante) && reglas && reglas.modoCarbon
     && _enemigosVivosDe(u, target, reglas).length > 1) {
     const specArea = areaArma ? armaIA.areaAlAtacar
       : { forma: u.pj.formaArea || "circular", tam: u.pj.areaTam || 1 };
@@ -11825,6 +11955,7 @@ if (typeof module !== "undefined" && module.exports) {
     GRADOS_ARMA_PESO_CARBON,
     TIPOS_ARMA_CARBON,
     VARIANTES_ENEMIGO_CARBON,
+    PERFILES_RS_ENEMIGO_CARBON,
     construirArmaLibreCarbon,
     aplicarEquipoLibreCarbon,
     crearArmaduraLibreCarbon,
@@ -11835,6 +11966,8 @@ if (typeof module !== "undefined" && module.exports) {
     desventajasTargettingCarbon,
     interceptaProtegerAliadoCarbon,
     aplicarVarianteEnemigoCarbon,
+    aplicarPerfilRSEnemigoCarbon,
+    aplicarDescansoCortoCarbon,
     resolverInversionAnima,
     derivados,
     valoresArma,
@@ -11943,4 +12076,11 @@ if (typeof module !== "undefined" && module.exports) {
     iniciativaGrupo: GRUPO_BATALLA.iniciativaGrupo,
     agregadoFocus: GRUPO_BATALLA.agregadoFocus,
   };
+}
+
+// Wave A: exponer tambien en el global para contextos vm/script.
+if (typeof globalThis !== "undefined") {
+  globalThis.PERFILES_RS_ENEMIGO_CARBON = PERFILES_RS_ENEMIGO_CARBON;
+  globalThis.aplicarPerfilRSEnemigoCarbon = aplicarPerfilRSEnemigoCarbon;
+  globalThis.aplicarDescansoCortoCarbon = aplicarDescansoCortoCarbon;
 }

@@ -198,10 +198,41 @@
     const pj = crearBossAZ(azBase, nPJ, 0, d);
     pj.dano = cal.dano;
     pj.danoTirada = cal.dano;
-    return [d.crearUnidad(pj, d.reglas)];
+    const u = d.crearUnidad(pj, d.reglas);
+    const usarPerfiles = !!(d.reglas && d.reglas.perfilesRSEnemigoCarbon !== false);
+    if (usarPerfiles) {
+      const rngVar = typeof d.rng === "function" ? d.rng : null;
+      const perfil = rngVar
+        ? PERFILES_RS_ENEMIGO_CARBON[Math.floor(rngVar() * PERFILES_RS_ENEMIGO_CARBON.length)]
+        : "oseo";
+      const aplicarPerfil = typeof d.aplicarPerfilRSEnemigoCarbon === "function"
+        ? d.aplicarPerfilRSEnemigoCarbon : aplicarPerfilRSEnemigoCarbon;
+      aplicarPerfil(u, perfil);
+    }
+    return [u];
   }
 
-  const VARIANTES_ENEMIGO_CARBON = ["basico", "rango", "light", "heavy", "area"];
+  const VARIANTES_ENEMIGO_CARBON = ["basico", "rango", "light", "heavy", "area", "elemental", "controlador"];
+  const PERFILES_RS_ENEMIGO_CARBON = ["acorazado", "oseo", "agil_piel"];
+
+  // Perfil de RS fisica: conserva sum(rsSplit) === rsTotal.
+  function aplicarPerfilRSEnemigoCarbon(u, perfil) {
+    if (!u || !u.d) return u;
+    const cfg = {
+      acorazado: { fuerte: "perforante", debil: "contundente" },
+      oseo: { fuerte: "contundente", debil: "cortante" },
+      agil_piel: { fuerte: "cortante", debil: "perforante" },
+    }[perfil];
+    if (!cfg || !u.d.rsSplit) return u;
+    const split = u.d.rsSplit;
+    const fuerte = Number(split[cfg.fuerte]) || 0;
+    const debil = Number(split[cfg.debil]) || 0;
+    const delta = Math.min(debil, Math.max(1, Math.round(Math.min(fuerte, debil) * 0.30)));
+    split[cfg.fuerte] = fuerte + delta;
+    split[cfg.debil] = debil - delta;
+    if (u.pj) u.pj.perfilRS = perfil;
+    return u;
+  }
 
   // deps: { nivel, dano, reglas, rng, variantes?, aplicarVarianteEnemigoCarbon,
   //         crearUnidad, crearAmenaza?, ...crearAmenazaAZ }
@@ -209,10 +240,13 @@
     const d = deps || {};
     const eq = [];
     const usarVariantes = !!(d.reglas && d.reglas.variantesEnemigoCarbon !== false);
+    const usarPerfiles = !!(d.reglas && d.reglas.perfilesRSEnemigoCarbon !== false);
     const rngVar = typeof d.rng === "function" ? d.rng
       : (typeof Math !== "undefined" ? Math.random : function () { return 0; });
     const aplicar = typeof d.aplicarVarianteEnemigoCarbon === "function"
       ? d.aplicarVarianteEnemigoCarbon : null;
+    const aplicarPerfil = typeof d.aplicarPerfilRSEnemigoCarbon === "function"
+      ? d.aplicarPerfilRSEnemigoCarbon : aplicarPerfilRSEnemigoCarbon;
     for (let i = 0; i < n; i++) {
       let variante = "basico";
       if (usarVariantes) {
@@ -223,12 +257,92 @@
       const pj = d.crearAmenaza
         ? d.crearAmenaza(d.nivel, i, variante)
         : crearAmenazaAZ(d.nivel, i, d);
-      if (aplicar) aplicar(pj, variante);
+      if (aplicar) aplicar(pj, variante, i);
       else pj.variante = variante;
       // No pisar los modificadores de PS/AG de light/heavy.
       pj.dano = d.dano;
       pj.danoTirada = d.dano;
-      eq.push(d.crearUnidad(pj, d.reglas));
+      const u = d.crearUnidad(pj, d.reglas);
+      if (usarPerfiles) {
+        const perfil = PERFILES_RS_ENEMIGO_CARBON[Math.floor(rngVar() * PERFILES_RS_ENEMIGO_CARBON.length)];
+        aplicarPerfil(u, perfil);
+      }
+      eq.push(u);
+    }
+    return eq;
+  }
+
+  // Wave A: escuadron mixto (1 elite/mini-jefe + esbirros) con presupuesto
+  // AZ total. SUM(AZ enemigos) ≈ sumPresupuesto.
+  // deps: idem crearEquipoAZ + { az20, danoMedioEnemigo, aplicarPerfilRSEnemigoCarbon }.
+  function crearEquipoMixtoAZ(sumPresupuesto, nEnemigos, refs, deps) {
+    let d = deps;
+    let referencias = refs;
+    if (d == null && refs && typeof refs === "object" && !Array.isArray(refs)
+      && (refs.reglas || refs.crearUnidad || refs.crearEnemigoMixto)) {
+      d = refs;
+      referencias = [];
+    }
+    d = d || {};
+    // Tolerar la firma (sum, n, reglas, motor): la regla llega como 3.er arg.
+    if (d && refs && !Array.isArray(refs) && refs.modoCarbon && d.reglas == null) {
+      d = Object.assign({}, d, { reglas: refs });
+    }
+    if (!Array.isArray(referencias)) {
+      referencias = (referencias && referencias.est) ? [referencias] : [];
+    }
+    const n = Math.max(2, Math.floor(Number(nEnemigos) || 2));
+    const suma = Math.max(0, Number(sumPresupuesto) || 0);
+    const avgAZ = suma / n;
+    let azLider = Math.min(20, Math.max(1, Math.round(avgAZ + 2)));
+    if (avgAZ < 3) azLider = Math.min(20, Math.max(1, Math.round(suma * 0.45)));
+    const rem = Math.max(0.25 * (n - 1), suma - azLider);
+    const niveles = [azLider].concat(repartirAZPresupuesto(rem, n - 1));
+    const eq = [];
+    const usarVariantes = !!(d.reglas && d.reglas.variantesEnemigoCarbon !== false);
+    const usarPerfiles = !!(d.reglas && d.reglas.perfilesRSEnemigoCarbon !== false);
+    const rngVar = typeof d.rng === "function" ? d.rng
+      : (typeof Math !== "undefined" ? Math.random : function () { return 0; });
+    const aplicarVariante = typeof d.aplicarVarianteEnemigoCarbon === "function"
+      ? d.aplicarVarianteEnemigoCarbon : null;
+    const aplicarPerfil = typeof d.aplicarPerfilRSEnemigoCarbon === "function"
+      ? d.aplicarPerfilRSEnemigoCarbon : aplicarPerfilRSEnemigoCarbon;
+    const refsOK = Array.isArray(referencias) ? referencias.some(Boolean) : !!referencias;
+    const calCache = {};
+    for (let i = 0; i < niveles.length; i++) {
+      const lvl = niveles[i];
+      const pj = crearAmenazaAZ(lvl, i, d);
+      if (typeof d.danoMedioEnemigo === "function" && refsOK) {
+        if (!calCache[lvl]) calCache[lvl] = calibracionEnemigo(lvl, referencias, d);
+        pj.dano = calCache[lvl].dano;
+        pj.danoTirada = calCache[lvl].dano;
+      } else if (d.dano != null) {
+        pj.dano = d.dano;
+        pj.danoTirada = d.dano;
+      } else {
+        pj.dano = pj.danoTabla;
+        pj.danoTirada = pj.danoTabla;
+      }
+      if (i === 0) pj.esLiderMixto = true;
+      let variante = "basico";
+      if (usarVariantes) {
+        variante = Array.isArray(d.variantes) && d.variantes[i]
+          ? d.variantes[i]
+          : VARIANTES_ENEMIGO_CARBON[Math.floor(rngVar() * VARIANTES_ENEMIGO_CARBON.length)];
+      }
+      if (aplicarVariante) aplicarVariante(pj, variante, i);
+      else pj.variante = variante;
+      const u = d.crearUnidad(pj, d.reglas);
+      if (usarPerfiles) {
+        const perfil = PERFILES_RS_ENEMIGO_CARBON[Math.floor(rngVar() * PERFILES_RS_ENEMIGO_CARBON.length)];
+        aplicarPerfil(u, perfil);
+      }
+      eq.push(u);
+    }
+    if (eq.length) {
+      const contrato = typeof d.aplicarContratoGrupo === "function"
+        ? d.aplicarContratoGrupo : aplicarContratoGrupo;
+      contrato([], eq, d);
     }
     return eq;
   }
@@ -433,6 +547,8 @@
   return {
     ETIQUETA_ARMA,
     VARIANTES_ENEMIGO_CARBON,
+    PERFILES_RS_ENEMIGO_CARBON,
+    aplicarPerfilRSEnemigoCarbon,
     AZ20,
     AZ_FRACCIONALES,
     AZ_DISCRETOS,
@@ -446,6 +562,7 @@
     crearAmenazaAZ,
     crearBossAZ,
     crearEquipoAZ,
+    crearEquipoMixtoAZ,
     crearEquipoAZPresupuesto,
     crearEquipoBoss,
     aplicarContratoGrupo,

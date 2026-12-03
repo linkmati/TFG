@@ -58,6 +58,8 @@ VAL_BUCKETS = [
     ("A5_3v6",       5, 3, 6,  2.5, "medio", 16, True, {"sumBudget": 15}),
     ("A5_3v2",       5, 3, 2,  8, "medio", 16, True, {"sumBudget": 16}),
     ("A5_4v4",       5, 4, 4,  7, "max",   24, True, {}),
+    ("A5_4v4_mixta", 5, 4, 4,  5, "max",   12, True, {"mixta": True, "sumBudget": 20}),
+    ("A5_4v4_3ol",   5, 4, 4,  5, "max",   12, True, {"oleadas3": True, "descansoCorto": True, "sumBudget": 20}),
     ("A5_4v6",       5, 4, 6,  4, "medio", 16, True, {"sumBudget": 26}),
     ("A5_4v8",       5, 4, 8,  3, "medio", 16, True, {"sumBudget": 28}),
     ("A5_4v2",       5, 4, 2, 12, "medio", 16, True, {"sumBudget": 24}),
@@ -67,6 +69,8 @@ VAL_BUCKETS = [
     ("A5_4v1_boss",  5, 4, 1,  8, "medio", 16, True, {"boss": True}),
     ("A9_3v3",       9, 3, 3,  9, "max",   16, True, {}),
     ("A9_4v4",       9, 4, 4, 11, "max",   24, True, {}),
+    ("A9_4v4_mixta", 9, 4, 4,  9, "max",   12, True, {"mixta": True, "sumBudget": 36}),
+    ("A9_4v4_3ol",   9, 4, 4,  9, "max",   12, True, {"oleadas3": True, "descansoCorto": True, "sumBudget": 36}),
     ("A9_4v6",       9, 4, 6,  7, "medio", 16, True, {"sumBudget": 44}),
     ("A9_4v8",       9, 4, 8,  6, "medio", 16, True, {"sumBudget": 46}),
     ("A9_4v2",       9, 4, 2, 19, "medio", 16, True, {"sumBudget": 38}),
@@ -101,9 +105,14 @@ def build_val_episodes(clase, seed_base=700000):
                 "arq": ARQS[k % len(ARQS)],
             }
             ep.update(extra)
+            if extra.get("boss"):
+                ep["bossKit"] = True
             # Validación canónica 50/50: episodios no-jefe alternan Singular
             # (1 oleada) y 2-Oleadas sin descanso (k impar); jefes = 1 combate.
-            ep["chain"] = (not bool(extra.get("boss"))) and (k % 2 == 1)
+            # `oleadas3` corre las 3 oleadas completas: nunca encadena 2-wave.
+            ep["chain"] = ((not bool(extra.get("boss")))
+                           and (not bool(extra.get("oleadas3")))
+                           and (k % 2 == 1))
             if mixed and nA > 1:
                 ep["allies"] = _pick_allies(vrng, clase, nA - 1)
                 ep["allyArqs"] = _pick_ally_arqs(vrng, len(ep["allies"]))
@@ -115,22 +124,42 @@ def build_val_episodes(clase, seed_base=700000):
 def sample_train_episodes(rng, clase, batch_eps, seed_start, extra_az=0):
     """Curriculum multi-formato canónico: SOLO grupos mixtos de 3, 4 o 5 PJ (cero 1v1, cero 2vX).
 
-    Mezcla 3v3/3v6/3v2, 4v4/4v6/4v8/4v2, 5v5/5v8/5v10/5v3 y jefes 3v1/4v1/5v1 con SUM=SUM
-    y AZ fraccional en hordas. Arquetipos RC rotados por episodio (PJ y aliados).
+    Mezcla proporcional ~35% std/horde, ~15% elite, ~18% jefe verdadero,
+    ~16% escuadrón mixto y ~16% resistencia de 3 oleadas, con SUM=SUM y AZ
+    fraccional en hordas. Arquetipos RC rotados por episodio (PJ y aliados).
     """
-    animas_pool = [0, 1, 1, 3, 5, 5, 5, 6, 7, 9, 9, 9]
+    animas_pool = [0, 1, 1, 2, 3, 4, 5, 5, 6, 7, 8, 9, 9]
     # Regla canónica (2026-11-26): TODO combate con >1 PJ (nA > 1) exclusivamente mixto.
-    fmts_pool = [
-        (3, 3, True, "std"), (3, 6, True, "horde"), (3, 2, True, "elite"), (3, 1, True, "boss"),
-        (4, 4, True, "std"), (4, 4, True, "std"), (4, 6, True, "horde"), (4, 8, True, "horde"),
-        (4, 2, True, "elite"), (4, 1, True, "boss"),
-        (5, 5, True, "std"), (5, 5, True, "std"), (5, 8, True, "horde"), (5, 10, True, "horde"),
-        (5, 3, True, "elite"), (5, 1, True, "boss"),
+    fmts_std_horde = [
+        (3, 3), (4, 4), (5, 5),
+        (3, 6), (4, 6), (4, 8), (5, 8), (5, 10),
     ]
+    fmts_elite = [(3, 2), (4, 2), (5, 3)]
+    fmts_boss = [(3, 1), (4, 1), (5, 1)]
+    fmts_mixta = [(4, 4), (5, 5)]
+    fmts_oleadas3 = [(4, 4), (3, 3)]
     eps = []
     for i in range(batch_eps):
         anima = rng.choice(animas_pool)
-        nA, nB, mixed, kind = rng.choice(fmts_pool)
+        # Proporciones balanceadas: 35% std/horde, 15% elite, 18% jefe,
+        # 16% escuadrón mixto, 16% resistencia de 3 oleadas.
+        u = rng.random()
+        if u < 0.35:
+            kind = "std_horde"
+            nA, nB = rng.choice(fmts_std_horde)
+            kind = "horde" if nB > nA else "std"
+        elif u < 0.50:
+            kind = "elite"
+            nA, nB = rng.choice(fmts_elite)
+        elif u < 0.68:
+            kind = "boss"
+            nA, nB = rng.choice(fmts_boss)
+        elif u < 0.84:
+            kind = "mixta"
+            nA, nB = rng.choice(fmts_mixta)
+        else:
+            kind = "oleadas3"
+            nA, nB = rng.choice(fmts_oleadas3)
         base_a = max(1, anima)
         modo = "max" if rng.random() < 0.70 else "medio"
         ep = {
@@ -139,12 +168,25 @@ def sample_train_episodes(rng, clase, batch_eps, seed_start, extra_az=0):
             "arq": rng.choice(ARQS),
             # Distribución canónica 50/50: no-jefes alternan Singular (i par) y
             # 2-Oleadas sin descanso (i impar, mitades de AZ); jefes = 1 combate.
-            "chain": (kind != "boss") and (i % 2 == 1),
+            "chain": (kind not in ("boss", "oleadas3")) and (i % 2 == 1),
         }
         if kind == "boss":
             jitter = rng.choice([0, 1, 2, 3, 4])
             ep["az"] = max(1, min(20, base_a + extra_az + jitter))
             ep["boss"] = True
+            ep["bossKit"] = True
+        elif kind == "mixta":
+            # Escuadrón mixto: 50% singular / 50% cadena de 2 oleadas.
+            ep["mixta"] = True
+            ep["sumBudget"] = max(1, anima) * nA
+            ep["az"] = base_a
+        elif kind == "oleadas3":
+            # Resistencia de 3 oleadas: corre las 3 completas (sin chain 2-wave).
+            ep["oleadas3"] = True
+            ep["descansoCorto"] = True
+            ep["sumBudget"] = max(1, anima) * nA
+            ep["az"] = base_a
+            ep["chain"] = False
         elif kind == "horde":
             eff_a = base_a + extra_az + rng.choice([0, 0.5, 1, 2])
             budget = max(nB * 0.25, eff_a * nA)
@@ -158,7 +200,7 @@ def sample_train_episodes(rng, clase, batch_eps, seed_start, extra_az=0):
         else:
             jitter = rng.choice([0, 1, 1, 2, 2])
             ep["az"] = max(1, min(20, base_a + extra_az + jitter))
-        if mixed and nA > 1:
+        if nA > 1:
             ep["allies"] = _pick_allies(rng, clase, nA - 1)
             ep["allyArqs"] = _pick_ally_arqs(rng, len(ep["allies"]))
             ep["allyML"] = (rng.random() < 0.5)
@@ -463,6 +505,19 @@ def _evaluar_genoma(worker, clase, weights, eps_base, gen):
     return ev["wins"] / max(1, ev["n"])
 
 
+def _evaluar_genoma_scores(worker, clase, weights, eps_base, gen):
+    """Evalúa un genoma y devuelve `(mean_score, ep_scores)` con CRN exacto."""
+    eps = [dict(ep) for ep in eps_base]
+    _aplicar_genoma(eps, gen)
+    ev = worker.call({
+        "cmd": "rollout", "clase": clase, "weights": weights,
+        "episodes": eps, "greedy": True, "collect": False,
+    })
+    mean_score = ev["wins"] / max(1, ev["n"])
+    scores = list(ev.get("ep_scores") or [])
+    return mean_score, scores
+
+
 def _crear_bandits(design):
     return {
         "arq": SoftmaxBandit(3),
@@ -722,8 +777,9 @@ def _vecinos_pesos(gen, design):
 
 
 def _extraer_build_conjunto_freeform(worker, clase, weights, eps_base_s1, eps_base_s2,
-                                     design, bandits):
-    """2-Stage CRN Successive Halving + Full Atomic Coordinate-Descent Polish."""
+                                     design, bandits, batch_eps=256, seed=0, extra_az=0):
+    """2-Stage CRN Successive Halving + Full Atomic Coordinate-Descent Polish
+    + Block-Move Polish + Held-Out CRN Confirmation Gate."""
     cands = _genomas_diversos(design, bandits, 16, seed=0x5EED)
     stage1 = []
     for idx, gen in enumerate(cands):
@@ -738,6 +794,7 @@ def _extraer_build_conjunto_freeform(worker, clase, weights, eps_base_s1, eps_ba
     stage2.sort(key=lambda x: (-x[0], x[1]))
     best_sc, _, best = stage2[0]
     best = copy.deepcopy(best)
+    pre_polish_top3 = [stage2[i][2] for i in range(min(3, len(stage2)))]
 
     def probar(gen):
         nonlocal best_sc, best
@@ -840,8 +897,118 @@ def _extraer_build_conjunto_freeform(worker, clase, weights, eps_base_s1, eps_ba
         cand["abilityOrder"] = _decodificar_habilidades(scores, habs)
         probar(cand)
 
+    # ── Stage 3b: Block-Move Polish sobre el MISMO CRN de `eps_base_s2` ──
+    # 9) ±3 RC en un solo salto: cruza el breakpoint universal de regeneración
+    #    de RC (%3) sin quedar atrapado en los mínimos locales intermedios.
+    rc_slots = [i for i, st in enumerate(best["statOrder"]) if st == "rc"]
+    if len(rc_slots) <= 6:
+        cand = copy.deepcopy(best)
+        n_conv = 0
+        for i in range(9):
+            if cand["statOrder"][i] != "rc" and n_conv < 3:
+                cand["statOrder"][i] = "rc"
+                n_conv += 1
+        if n_conv == 3:
+            probar(cand)
+    if len(rc_slots) >= 3:
+        for st in ("ps", "ag", "rs"):
+            cand = copy.deepcopy(best)
+            for i in rc_slots[:3]:
+                cand["statOrder"][i] = st
+            probar(cand)
+
+    maxc = int(design.get("maxCargaA1") or 8)
+    pesos_validos = set(int(p) for p in (design.get("pesosValidos") or PESOS_VALIDOS))
+
+    def _aplicar_pesos_block(cand, a, e, w, ref):
+        cand["armaduraPeso"], cand["escudoPeso"], cand["armaPeso"] = int(a), int(e), int(w)
+        if int(w) <= 0:
+            cand["grados"] = None
+        elif int(w) != int(ref["armaPeso"]) or not cand.get("grados"):
+            foco = cand.get("foco") or FOCO_ARMS[bandits["w_foco"].argmax()]
+            cand["grados"] = _decodificar_grados(foco, int(w), design)
+        _actualizar_equipo_genoma(cand)
+
+    # 10) Saltos de Carga que aterrizan en cada régimen 3/2/1 AA.
+    triples_aa = [
+        (0, 0, 1), (1, 0, 0), (0, 1, 0), (0, 0, 0),                       # 3 AA (<=1)
+        (1, 0, 3), (3, 0, 1), (0, 1, 3), (1, 3, 0),                       # 2 AA (<= maxc//2)
+        (6, 1, 1), (1, 1, 6), (0, 3, 6), (1, 3, 9), (3, 0, 9), (1, 9, 1),  # 1 AA (heavy)
+    ]
+    vistos_aa = set()
+    for a, e, w in triples_aa:
+        if (a + e + w) > maxc:
+            continue
+        if a not in pesos_validos or e not in pesos_validos or w not in pesos_validos:
+            continue
+        if (a, e, w) in vistos_aa:
+            continue
+        vistos_aa.add((a, e, w))
+        cand = copy.deepcopy(best)
+        _aplicar_pesos_block(cand, a, e, w, best)
+        probar(cand)
+
+    # 11) Resamples pareados (w_peso × grados_foco): ajusta Armadura/Escudo
+    #     mínimamente para permanecer <= maxCargaA1.
+    pares_wf = [(1, "bas"), (3, "agr"), (6, "crit"), (9, "bal"),
+                (3, "bas"), (6, "agr")]
+    vistos_wf = set()
+    def _snap_peso(val, lim):
+        cands = [p for p in pesos_validos if p <= min(val, lim)]
+        return max(cands) if cands else 0
+    for w, foco in pares_wf:
+        if w > maxc or w not in pesos_validos:
+            continue
+        a = _snap_peso(int(best["armaduraPeso"]), maxc - w)
+        e = _snap_peso(int(best["escudoPeso"]), maxc - w - a)
+        key = (a, e, w, foco)
+        if key in vistos_wf:
+            continue
+        vistos_wf.add(key)
+        cand = copy.deepcopy(best)
+        cand["armaduraPeso"], cand["escudoPeso"], cand["armaPeso"] = a, e, w
+        cand["grados"] = _decodificar_grados(foco, w, design)
+        _actualizar_equipo_genoma(cand)
+        probar(cand)
+
+    # ── Held-Out CRN Confirmation Gate: elimina el winner's curse del polish ──
+    # Set nuevo jamás visto (offset de semilla disjunto de val_eps, s1 y s2).
+    pol_s2_sc = best_sc
+    heldout_n = max(24, min(240, int(batch_eps)))
+    heldout_seed = int(seed) * 100000 + 777777
+    eval_eps_heldout = sample_train_episodes(
+        random.Random(heldout_seed), clase, heldout_n, heldout_seed,
+        extra_az=extra_az,
+    )
+    ref_gen, ref_mean, ref_scores = None, -1.0, []
+    for gen in pre_polish_top3:
+        m, scores = _evaluar_genoma_scores(worker, clase, weights, eval_eps_heldout, gen)
+        if ref_gen is None or m > ref_mean:
+            ref_gen, ref_mean, ref_scores = gen, m, scores
+    pol_mean, pol_scores = _evaluar_genoma_scores(
+        worker, clase, weights, eval_eps_heldout, best)
+    mean_diff = 0.0
+    se_diff = 0.0
+    if ref_scores and pol_scores and len(pol_scores) == len(ref_scores):
+        diffs = [float(p) - float(r) for p, r in zip(pol_scores, ref_scores)]
+        mean_diff = sum(diffs) / len(diffs)
+        var_diff = (sum((d - mean_diff) ** 2 for d in diffs)
+                    / max(1, len(diffs) * (len(diffs) - 1)))
+        se_diff = math.sqrt(max(0.0, var_diff))
+    accepted = bool(mean_diff > 0 and (se_diff == 0 or (mean_diff - 1.0 * se_diff) > 0))
+    if accepted:
+        final_heldout_mean = pol_mean
+    else:
+        best = copy.deepcopy(ref_gen)
+        final_heldout_mean = ref_mean
+
     out = _genoma_a_build(best)
-    out["score"] = round(best_sc, 4)
+    out["score"] = round(final_heldout_mean, 4)
+    out["polish_s2_score"] = round(pol_s2_sc, 4)
+    out["heldout_n"] = len(eval_eps_heldout)
+    out["heldout_accepted_polish"] = bool(accepted)
+    out["heldout_delta"] = round(mean_diff, 4)
+    out["heldout_se"] = round(se_diff, 4)
     out["halving_s1_n"] = 16
     out["halving_s2_n"] = 6
     return out
@@ -944,8 +1111,6 @@ def train_class(args_tuple):
             if not design.get("habilidadesComprables"):
                 raise RuntimeError(f"{clase}: design_space sin habilidadesComprables")
             bandits = _crear_bandits(design)
-        gen_ep = None
-        sel_ep = None
 
         val_eps = build_val_episodes(clase, 700000)
         # En --cotrain, val_eps se decora de forma determinista con builds
@@ -1049,6 +1214,7 @@ def train_class(args_tuple):
 
         gamma = 0.97
         gae_lambda = 0.95
+        genomes_per_iter = 0
         lr_hi = 9.0e-4 if bc_epochs > 0 else 1.5e-3
         for it in range(1, iters + 1):
             frac = 1.0 - (it - 1) / max(1, iters)
@@ -1062,18 +1228,28 @@ def train_class(args_tuple):
             # ── Joint Co-Training: fase 1 = Domain Randomization uniforme
             #    (35% de las iters); fase 2 = 70% Softmax Bandit atómico +
             #    30% exploración uniforme (65% restante).
-            gen_ep = None
-            sel_ep = None
+            # Mini-batch de genomas: G genomas distintos × chunk de episodios
+            # dentro de la MISMA rollout (batch=256 → 16 genomas × 16 eps).
+            chunk_gens = []
             if cotrain and design:
+                n_train = len(train_eps)
+                G = min(16, max(1, n_train // 16))
+                genomes_per_iter = G
                 fase1_end = max(1, int(math.ceil(0.35 * iters)))
-                if it <= fase1_end:
-                    gen_ep, sel_ep = _muestrear_genoma(py_rng, design, bandits, "uniform")
-                elif py_rng.random() < 0.70:
-                    gen_ep, sel_ep = _muestrear_genoma(py_rng, design, bandits, "bandit",
-                                                       perturb=True)
-                else:
-                    gen_ep, sel_ep = _muestrear_genoma(py_rng, design, bandits, "uniform")
-                _aplicar_genoma(train_eps, gen_ep)
+                for g in range(G):
+                    start = (n_train * g) // G
+                    end = (n_train * (g + 1)) // G
+                    if start >= end:
+                        continue
+                    if it <= fase1_end:
+                        gen_g, sel_g = _muestrear_genoma(py_rng, design, bandits, "uniform")
+                    elif py_rng.random() < 0.70:
+                        gen_g, sel_g = _muestrear_genoma(py_rng, design, bandits, "bandit",
+                                                         perturb=True)
+                    else:
+                        gen_g, sel_g = _muestrear_genoma(py_rng, design, bandits, "uniform")
+                    _aplicar_genoma(train_eps[start:end], gen_g)
+                    chunk_gens.append((start, end, gen_g, sel_g))
 
             w_payload = net.export_actor_b64()
             roll = worker.call({
@@ -1089,9 +1265,19 @@ def train_class(args_tuple):
 
             # EMA update de TODOS los bandits atómicos + habilidades presentes
             # en el abilityOrder decodificado (0 / 0.5 / 1.0 en cadenas).
-            if cotrain and gen_ep is not None:
-                ep_score = roll["wins"] / max(1, roll["n"])
-                _actualizar_bandits(bandits, sel_ep, ep_score, gen_ep["abilityOrder"])
+            # Cada genoma del mini-batch se actualiza con el score medio de SU
+            # chunk de episodios (ep_scores alineado 1:1 con train_eps).
+            if cotrain and chunk_gens:
+                ep_scores = roll.get("ep_scores")
+                if isinstance(ep_scores, list) and len(ep_scores) == len(train_eps):
+                    for start, end, gen_g, sel_g in chunk_gens:
+                        seg = ep_scores[start:end]
+                        chunk_score = sum(seg) / max(1, len(seg))
+                        _actualizar_bandits(bandits, sel_g, chunk_score, gen_g["abilityOrder"])
+                else:
+                    ep_score = roll["wins"] / max(1, roll["n"])
+                    for _, _, gen_g, sel_g in chunk_gens:
+                        _actualizar_bandits(bandits, sel_g, ep_score, gen_g["abilityOrder"])
 
             n_steps = len(roll["acts"])
             if n_steps < 16:
@@ -1185,8 +1371,9 @@ def train_class(args_tuple):
             )
             joint_build = _extraer_build_conjunto_freeform(
                 worker, clase, best_weights, eval_eps_s1, eval_eps_s2,
-                design, bandits,
+                design, bandits, batch_eps=batch_eps, seed=seed, extra_az=extra_az,
             )
+            joint_build["genomes_per_iter"] = genomes_per_iter
 
         # Guardar pesos compactos en ml/pesos/<clase>.json
         # Guard de no-regresión: sin --force-overwrite solo se sobrescribe si

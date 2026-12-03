@@ -95,11 +95,12 @@ function apiDe(ctx) {
     esStatCelestial, defensaStatPlusDe, cargaMaximaCarbon, sintonizarEspecialista,
     atributosPorClaseCarbon, STAT_CELESTIAL_CARBON, AZ20_CARBON,
     ARMADURAS_PESO_CARBON, ESCUDOS_PESO_CARBON, GRADOS_ARMA_PESO_CARBON,
-    TIPOS_ARMA_CARBON, VARIANTES_ENEMIGO_CARBON,
+    TIPOS_ARMA_CARBON, VARIANTES_ENEMIGO_CARBON, PERFILES_RS_ENEMIGO_CARBON,
     construirArmaLibreCarbon, crearArmaduraLibreCarbon, crearEscudoLibreCarbon,
     pesoTotalEquipoLibre, esEquipoLegalCarga, escudoDePJ,
     desventajasTargettingCarbon, interceptaProtegerAliadoCarbon,
-    aplicarVarianteEnemigoCarbon,
+    aplicarVarianteEnemigoCarbon, aplicarPerfilRSEnemigoCarbon, aplicarDescansoCortoCarbon,
+    opcionesDefensa, unidadVuelaCarbon, _turnoIAInterno,
     vidaEfectivaTargetCarbon, bajaPrioridadTargetDe, ordenarPrioridadImpactoCarbon, pesoActualUnidadCarbon
   })`, ctx);
 }
@@ -5436,13 +5437,15 @@ seccion("40. Wave 2: equipo libre, targeting por PS y variantes de enemigo");
       area.variante === "area" && area.sinDanoMax === true
       && area.formaArea === "circular" && area.areaTam === 1
       && area.probArea === api.porcentajeArea("circular", 1));
-    probar("40.6 variantes canonicas = 5",
-      api.VARIANTES_ENEMIGO_CARBON.length === 5
+    probar("40.6 variantes canonicas = 7",
+      api.VARIANTES_ENEMIGO_CARBON.length === 7
       && api.VARIANTES_ENEMIGO_CARBON.indexOf("basico") >= 0
       && api.VARIANTES_ENEMIGO_CARBON.indexOf("rango") >= 0
       && api.VARIANTES_ENEMIGO_CARBON.indexOf("light") >= 0
       && api.VARIANTES_ENEMIGO_CARBON.indexOf("heavy") >= 0
-      && api.VARIANTES_ENEMIGO_CARBON.indexOf("area") >= 0);
+      && api.VARIANTES_ENEMIGO_CARBON.indexOf("area") >= 0
+      && api.VARIANTES_ENEMIGO_CARBON.indexOf("elemental") >= 0
+      && api.VARIANTES_ENEMIGO_CARBON.indexOf("controlador") >= 0);
     // objetivoAtaqueDe: el rango busca al PJ mas debil (menor PS).
     const pjFlojo = pjLibre("guardian", { armaduraPeso: 0, escudoPeso: 0, arma: { peso: 0 } });
     const pjFuerte = pjLibre("guardian", { armaduraPeso: 0, escudoPeso: 0, arma: { peso: 0 } });
@@ -5460,18 +5463,21 @@ seccion("40. Wave 2: equipo libre, targeting por PS y variantes de enemigo");
   {
     const EQ = require("./grupo/equipo.js");
     const rr = api.reglasCarbon();
-    const seq = [0.0, 0.21, 0.41, 0.61, 0.81];
+    rr.perfilesRSEnemigoCarbon = false;
+    const seq = [0.0, 0.15, 0.30, 0.45, 0.60, 0.75, 0.90];
     let i = 0;
-    const eqVar = EQ.crearEquipoAZ(5, {
+    const eqVar = EQ.crearEquipoAZ(7, {
       nivel: 5, dano: 100, reglas: rr, rng: () => seq[i++ % seq.length],
       aplicarVarianteEnemigoCarbon: api.aplicarVarianteEnemigoCarbon,
+      aplicarPerfilRSEnemigoCarbon: api.aplicarPerfilRSEnemigoCarbon,
       crearEnemigoMixto: api.crearEnemigoMixto, crearUnidad: api.crearUnidad,
     });
-    probar("40.7 crearEquipoAZ usa las 5 variantes equiprobables",
-      eqVar.map(u => u.pj.variante).join(",") === "basico,rango,light,heavy,area",
+    probar("40.7 crearEquipoAZ usa las 7 variantes equiprobables",
+      eqVar.map(u => u.pj.variante).join(",") === "basico,rango,light,heavy,area,elemental,controlador",
       JSON.stringify(eqVar.map(u => u.pj.variante)));
     const rrOff = api.reglasCarbon();
     rrOff.variantesEnemigoCarbon = false;
+    rrOff.perfilesRSEnemigoCarbon = false;
     const eqBas = EQ.crearEquipoAZ(3, {
       nivel: 5, dano: 100, reglas: rrOff, rng: () => 0.99,
       aplicarVarianteEnemigoCarbon: api.aplicarVarianteEnemigoCarbon,
@@ -6030,6 +6036,191 @@ seccion("44. Regresiones: telemetría avanzada, Aberrante TEC y vuelo vs terreno
   probar("44.3 Activar Levitación limpia enTerrenoDificil",
     okLev44 === true && tormLev.est.vuelo === true && tormLev.est.enTerrenoDificil === false,
     `ok=${okLev44} vuelo=${tormLev.est.vuelo} dif=${tormLev.est.enTerrenoDificil}`);
+}
+
+// ══ 45. Wave A: variantes, perfiles RS, mixto, descanso y boss kit ══
+seccion("45. Wave A: 7 variantes, perfiles RS, escuadron mixto, descanso y boss kit");
+{
+  const EQ45 = require("./grupo/equipo.js");
+  const sumaAtrs45 = (a) => Object.keys(a || {}).reduce((s, k) => s + (Number(a[k]) || 0), 0);
+
+  // 45.1 Variantes: 7, elemental y controlador.
+  probar("45.1 VARIANTES_ENEMIGO_CARBON = 7 con elemental y controlador",
+    api.VARIANTES_ENEMIGO_CARBON.length === 7
+    && api.VARIANTES_ENEMIGO_CARBON.indexOf("elemental") >= 0
+    && api.VARIANTES_ENEMIGO_CARBON.indexOf("controlador") >= 0);
+
+  const pjElem = api.crearEnemigo({ az: 5, ps: 1000 });
+  api.aplicarVarianteEnemigoCarbon(pjElem, "elemental", 0);
+  const filaElem = (api.AZ20_CARBON || []).find(f => Number(f.az) === 5);
+  probar("45.1 elemental: hechizo fuego/MEN, 40% area invocada y presupuesto at",
+    pjElem.variante === "elemental" && pjElem.esHechizoAtaque === true
+    && pjElem.tipoDano === "fuego" && pjElem.hechizoAtr === "MEN"
+    && pjElem.probAreaInvocada === 0.40 && pjElem.sinDanoMax === true
+    && pjElem.atrs.MEN === pjElem.atrs.TEC && pjElem.atrs.VOL === pjElem.atrs.TEC
+    && (!filaElem || filaElem.at == null || sumaAtrs45(pjElem.atrs) === Number(filaElem.at)),
+    JSON.stringify({ tipo: pjElem.tipoDano, atr: pjElem.hechizoAtr, atrs: pjElem.atrs }));
+
+  const pjElem1 = api.crearEnemigo({ az: 5 });
+  api.aplicarVarianteEnemigoCarbon(pjElem1, "elemental", 1);
+  probar("45.1 elemental alterna hielo/VOL por indice",
+    pjElem1.tipoDano === "hielo" && pjElem1.hechizoAtr === "VOL");
+
+  const pjCtrl = api.crearEnemigo({ az: 5, ps: 1000 });
+  const psCtrlBase = pjCtrl.ps;
+  api.aplicarVarianteEnemigoCarbon(pjCtrl, "controlador", 0);
+  const filaCtrl = (api.AZ20_CARBON || []).find(f => Number(f.az) === 5);
+  probar("45.1 controlador: psiquico, -10% PS, terreno dificil, EE y presupuesto at",
+    pjCtrl.variante === "controlador" && pjCtrl.tipoDano === "psiquico"
+    && pjCtrl.ps === Math.round(psCtrlBase * 0.90)
+    && pjCtrl.aplicaTerrenoDificil === true && pjCtrl.controlEE === "paralisis"
+    && pjCtrl.sinDanoMax === true && pjCtrl.atrs.VOL === pjCtrl.atrs.TEC
+    && (!filaCtrl || filaCtrl.at == null || sumaAtrs45(pjCtrl.atrs) === Number(filaCtrl.at)),
+    JSON.stringify({ ps: pjCtrl.ps, atrs: pjCtrl.atrs }));
+
+  const esc3 = api.crearPJCarbon({
+    clase: "guardian", anima: 5,
+    atrs: { FUE: 3, TEC: 3, AGI: 3, CON: 3, VOL: 3, MEN: 3, CAR: 3, POD: 3 },
+    equipoLibre: { armaduraPeso: 0, escudoPeso: 3, arma: { peso: 0 } },
+  }, R);
+  const volador45 = mk("tormenta", 5);
+  volador45.est.vuelo = true;
+  const opEsc3 = api.opcionesDefensa(esc3, { area: true, areaInvocada: true }, R);
+  const opVuela = api.opcionesDefensa(volador45, { area: true, areaInvocada: true }, R);
+  probar("45.1 area invocada: Shield-3 no bloquea; una unidad voladora si",
+    opEsc3.every(o => o.modo !== "bloquear") && opVuela.some(o => o.modo === "bloquear"),
+    JSON.stringify({ esc3: opEsc3.map(o => o.modo), vuela: opVuela.map(o => o.modo) }));
+
+  const pjCtrlIA = api.crearEnemigo({ az: 5, ps: 3000, ag: 300, tec: 5, dano: 10 });
+  api.aplicarVarianteEnemigoCarbon(pjCtrlIA, "controlador", 0);
+  const ctrlIA = api.crearUnidad(pjCtrlIA, R);
+  const suelo45 = mk("guardian", 5);
+  suelo45.est.ps = 5000;
+  const aire45 = mk("tormenta", 5);
+  aire45.est.ps = 5000;
+  aire45.est.vuelo = true;
+  const rrCtrl = api.reglasCarbon();
+  rrCtrl._rivalesGrupo = [suelo45, aire45];
+  forzar(0.99);
+  api._turnoIAInterno(ctrlIA, suelo45, rrCtrl, [], 1, [ctrlIA, suelo45, aire45], 0);
+  probar("45.1 controlador marca terreno dificil al suelo y respeta al volador",
+    suelo45.est.enTerrenoDificil === true && aire45.est.enTerrenoDificil !== true,
+    JSON.stringify({ suelo: suelo45.est.enTerrenoDificil, aire: aire45.est.enTerrenoDificil }));
+
+  // 45.2 Perfiles de RS fisica.
+  probar("45.2 PERFILES_RS_ENEMIGO_CARBON = acorazado/oseo/agil_piel",
+    api.PERFILES_RS_ENEMIGO_CARBON.length === 3
+    && api.PERFILES_RS_ENEMIGO_CARBON.join(",") === "acorazado,oseo,agil_piel");
+  const dir45 = {
+    acorazado: { fuerte: "perforante", debil: "contundente" },
+    oseo: { fuerte: "contundente", debil: "cortante" },
+    agil_piel: { fuerte: "cortante", debil: "perforante" },
+  };
+  for (const perfil of api.PERFILES_RS_ENEMIGO_CARBON) {
+    const u45 = api.crearUnidad(api.crearEnemigo({ az: 5, rs: 30 }), R);
+    const antes45 = Object.assign({}, u45.d.rsSplit);
+    api.aplicarPerfilRSEnemigoCarbon(u45, perfil);
+    const suma45 = Object.keys(u45.d.rsSplit)
+      .reduce((s, t) => s + (Number(u45.d.rsSplit[t]) || 0), 0);
+    const dir = dir45[perfil];
+    probar(`45.2 ${perfil}: suma RS intacta (${u45.d.rsTotal})`,
+      suma45 === u45.d.rsTotal, `${suma45} vs ${u45.d.rsTotal}`);
+    probar(`45.2 ${perfil}: sube ${dir.fuerte} y baja ${dir.debil}`,
+      u45.d.rsSplit[dir.fuerte] > antes45[dir.fuerte]
+      && u45.d.rsSplit[dir.debil] < antes45[dir.debil]
+      && u45.pj.perfilRS === perfil,
+      JSON.stringify({ antes: antes45, ahora: u45.d.rsSplit }));
+  }
+
+  // 45.3 Escuadron mixto.
+  const ref45 = mk("guardian", 5);
+  const rrMix = api.reglasCarbon();
+  const mix45 = EQ45.crearEquipoMixtoAZ(20, 4, [ref45], {
+    reglas: rrMix,
+    rng: () => 0.42,
+    aplicarVarianteEnemigoCarbon: api.aplicarVarianteEnemigoCarbon,
+    aplicarPerfilRSEnemigoCarbon: api.aplicarPerfilRSEnemigoCarbon,
+    crearEnemigoMixto: api.crearEnemigoMixto,
+    crearUnidad: api.crearUnidad,
+    danoMedioEnemigo: api.danoMedioEnemigo,
+  });
+  const azs45 = mix45.map(u => Number(u.pj.az) || 0);
+  const sumAz45 = azs45.reduce((s, x) => s + x, 0);
+  probar("45.3 mixto 20/4: 1 lider + 3 esbirros",
+    mix45.length === 4 && mix45[0].pj.esLiderMixto === true
+    && mix45.slice(1).every(u => !u.pj.esLiderMixto));
+  probar("45.3 mixto: lider con mas AZ que cada esbirro",
+    azs45[0] > Math.max.apply(null, azs45.slice(1)), JSON.stringify(azs45));
+  probar("45.3 mixto: SUM(AZ) ≈ 20",
+    Math.abs(sumAz45 - 20) <= 1, JSON.stringify(azs45));
+
+  // 45.4 Descanso corto de 3 oleadas.
+  const vivo45 = mk("guardian", 5);
+  const muerto45 = mk("guardian", 5);
+  vivo45.est.ps = Math.max(1, vivo45.d.psMax - 100);
+  vivo45.est.ag = 0;
+  vivo45.est.rc = 0;
+  vivo45.est.eeActivos = { paralisis: { pot: 2, turnos: 1 } };
+  vivo45.est.eeContadores = { paralisis: 1 };
+  vivo45.est.eeNuevosTurno = { paralisis: true };
+  vivo45.est.enTerrenoDificil = true;
+  vivo45.est.inmovilizado = true;
+  vivo45.est.derribado = true;
+  vivo45.est.expuesto = true;
+  vivo45.est.protegerAliadoCiclo = true;
+  vivo45.est.flanqueadoPor = [muerto45];
+  muerto45.est.muerto = true;
+  muerto45.est.ps = 0;
+  api.aplicarDescansoCortoCarbon([vivo45, muerto45]);
+  const psEsperado45 = Math.min(vivo45.d.psMax,
+    (vivo45.d.psMax - 100) + Math.ceil(100 * 0.5));
+  const rcFloor45 = vivo45.d.rcInicial || Math.ceil((vivo45.d.rcMax || 6) / 2);
+  probar("45.4 descanso: +50% PS faltante y AG al maximo",
+    vivo45.est.ps === psEsperado45 && vivo45.est.ag === vivo45.d.agMax,
+    `ps=${vivo45.est.ps}/${psEsperado45} ag=${vivo45.est.ag}/${vivo45.d.agMax}`);
+  probar("45.4 descanso: RC >= rcInicial y limpia EE/terreno/debuffs",
+    vivo45.est.rc >= rcFloor45
+    && Object.keys(vivo45.est.eeActivos).length === 0
+    && Object.keys(vivo45.est.eeContadores).length === 0
+    && Object.keys(vivo45.est.eeNuevosTurno).length === 0
+    && vivo45.est.enTerrenoDificil === false && vivo45.est.inmovilizado === false
+    && vivo45.est.derribado === false && vivo45.est.expuesto === false
+    && vivo45.est.protegerAliadoCiclo === false
+    && vivo45.est.flanqueadoPor.length === 0,
+    JSON.stringify(vivo45.est));
+  probar("45.4 descanso: no resucita al muerto",
+    muerto45.est.muerto === true && muerto45.est.ps === 0);
+
+  // 45.5 True Boss 3/4/5v1 y boss kit.
+  const esc45 = [1, 2, 3, 4, 5].map(n => EQ45.escalarBossParaGrupo(n));
+  probar("45.5 escalarBossParaGrupo 3v1/4v1/5v1 = 2x/2t, 3x/2t, 3x/3t",
+    esc45[2].multStats === 2 && esc45[2].turnosCiclo === 2
+    && esc45[3].multStats === 3 && esc45[3].turnosCiclo === 2
+    && esc45[4].multStats === 3 && esc45[4].turnosCiclo === 3);
+  const refBoss45 = mk("guardian", 9);
+  refBoss45.est.ps = 5000;
+  const rrBoss = api.reglasCarbon();
+  rrBoss.bossKitCarbon = true;
+  rrBoss._rivalesGrupo = [refBoss45];
+  const boss45 = EQ45.crearEquipoBoss(5, 3, [refBoss45], {
+    reglas: rrBoss,
+    rng: () => 0.5,
+    aplicarPerfilRSEnemigoCarbon: api.aplicarPerfilRSEnemigoCarbon,
+    crearEnemigoMixto: api.crearEnemigoMixto,
+    crearUnidad: api.crearUnidad,
+    danoMedioEnemigo: api.danoMedioEnemigo,
+  })[0];
+  probar("45.5 boss 3v1: escalado y recup = 10% AG",
+    boss45.pj.esBoss === true && boss45.pj.bossNPJ === 3
+    && boss45.pj.bossMultStats === 2 && boss45.pj.turnosPorCiclo === 2
+    && boss45.d.recup === Math.max(1, Math.round(boss45.d.agMax * 0.10)),
+    JSON.stringify({ mult: boss45.pj.bossMultStats, turnos: boss45.pj.turnosPorCiclo, recup: boss45.d.recup, agMax: boss45.d.agMax }));
+  forzar(0.99);
+  api._turnoIAInterno(boss45, refBoss45, rrBoss, [], 1, [boss45, refBoss45], 0);
+  api._turnoIAInterno(boss45, refBoss45, rrBoss, [], 2, [boss45, refBoss45], 1);
+  probar("45.5 bossKitCarbon: turno 2/3 lanza area invocada + terreno dificil",
+    boss45.est.bossTurnoCount === 2 && refBoss45.est.enTerrenoDificil === true,
+    JSON.stringify({ turno: boss45.est.bossTurnoCount, dif: refBoss45.est.enTerrenoDificil }));
 }
 
 console.log(`\n${ok} ok, ${fallos} fallas`);

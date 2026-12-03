@@ -318,7 +318,30 @@
       nivel, dano, reglas: r,
       rng: motor.rng,
       aplicarVarianteEnemigoCarbon: motor.aplicarVarianteEnemigoCarbon,
+      aplicarPerfilRSEnemigoCarbon: motor.aplicarPerfilRSEnemigoCarbon,
       crearEnemigoMixto: motor.crearEnemigoMixto, crearUnidad: motor.crearUnidad,
+    });
+  }
+
+  function crearEquipoMixtoAZ(sumPresupuesto, nEnemigos, refs, r, motor) {
+    let referencias = refs;
+    let reglas = r;
+    let m = motor;
+    // Acepta tanto (sum, n, refs, reglas, motor) como (sum, n, reglas, motor).
+    if (m == null && r && typeof r === "object"
+      && (r.crearUnidad || typeof r.rng === "function")) {
+      m = r;
+      if (!Array.isArray(refs)) { reglas = refs; referencias = []; }
+    }
+    return GRUPO_EQUIPO.crearEquipoMixtoAZ(sumPresupuesto, nEnemigos, referencias, {
+      az20: AZ20,
+      reglas,
+      rng: m ? m.rng : undefined,
+      aplicarVarianteEnemigoCarbon: m ? m.aplicarVarianteEnemigoCarbon : undefined,
+      aplicarPerfilRSEnemigoCarbon: m ? m.aplicarPerfilRSEnemigoCarbon : undefined,
+      crearEnemigoMixto: m ? m.crearEnemigoMixto : undefined,
+      crearUnidad: m ? m.crearUnidad : undefined,
+      danoMedioEnemigo: m ? m.danoMedioEnemigo : undefined,
     });
   }
 
@@ -336,6 +359,8 @@
     return GRUPO_EQUIPO.crearEquipoBoss(azBoss, nPJ, refs, {
       az20: AZ20,
       reglas: r,
+      rng: motor.rng,
+      aplicarPerfilRSEnemigoCarbon: motor.aplicarPerfilRSEnemigoCarbon,
       crearEnemigoMixto: motor.crearEnemigoMixto,
       crearUnidad: motor.crearUnidad,
       danoMedioEnemigo: motor.danoMedioEnemigo,
@@ -634,6 +659,7 @@
     calcularAZBoss: GRUPO_EQUIPO.calcularAZBoss,
     crearBossAZ: GRUPO_EQUIPO.crearBossAZ,
     crearEquipoAZPresupuesto,
+    crearEquipoMixtoAZ,
     crearEquipoBoss,
     CLASES_9,
     ANIMAS,

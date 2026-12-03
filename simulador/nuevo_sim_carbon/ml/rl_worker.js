@@ -66,7 +66,13 @@ tablas.instalarTablaAmenazas(AMENAZAS, tablas.AZ20);
 
 const motor = {
   crearPJCarbon, crearUnidad, crearEnemigoMixto, uniformarRSJugadorCarbon,
-  semilla, turnoIA, tirar, pasivaSimDe, rng: () => RNG(), danoMedioEnemigo, valoresArma,
+  semilla, turnoIA, tirar, pasivaSimDe,
+  // `rng` consulta el RNG VIVO del motor (semilla() lo reemplaza); tablas.js lo
+  // usa para variantes/perfiles de enemigo y para crearEquipoBoss.
+  get rng() { return RNG; },
+  danoMedioEnemigo, valoresArma,
+  // Wave A/B: variantes, perfiles RS y descanso corto (3 oleadas).
+  aplicarVarianteEnemigoCarbon, aplicarPerfilRSEnemigoCarbon, aplicarDescansoCortoCarbon,
 };
 
 // PRNG independiente para muestreo estocástico de la política (no perturba el RNG de dados)
@@ -176,9 +182,12 @@ function runEpisode(clase, ep, reglas, policyHook, epBuf) {
   const allyHabs = ep.allyHabs != null ? ep.allyHabs : null;
   reglas.animaInv = animaInv;
   reglas._ordenActual = null;
+  // Boss Kit (t.2/t.3 del jefe cada 3 turnos): default ON sólo en episodios boss.
+  // Se resetea siempre para no filtrar el flag entre episodios del mismo lote.
+  reglas.bossKitCarbon = Boolean(ep.boss) && ep.bossKit !== false;
   semilla(ep.seed);
 
-  if (nA === 1 && nB === 1 && !ep.boss) {
+  if (nA === 1 && nB === 1 && !ep.boss && !ep.mixta && !ep.oleadas3) {
     const uPJ = crearPJCarbon({
       clase, anima, nombre: clase + "_1", arquetipoRC: ep.arq || undefined,
       atrSecundario: ep.atrSecundario || undefined,
@@ -256,8 +265,19 @@ function runEpisode(clase, ep, reglas, policyHook, epBuf) {
     }
     return eq;
   };
-  const crearEqAZ = (eqPJRef) => {
+  // Presupuesto AZ total del encuentro: explícito (`sumBudget`) o AZ×PJ.
+  const sumPresupuesto = Number(ep.sumBudget) || (Math.max(1, Number(anima) || 1) * nA);
+
+  const crearEqAZInicial = (eqPJRef) => {
+    // True Boss: un único enemigo jefe con Boss Kit (single-wave).
     if (ep.boss) return tablas.crearEquipoBoss(az, eqPJRef.length, eqPJRef, reglas, motor);
+    // 3-Wave Endurance: Oleada 1 con el presupuesto completo.
+    if (ep.oleadas3) {
+      return tablas.crearEquipoAZPresupuesto(
+        Math.max(1, Math.round(sumPresupuesto)), nB, eqPJRef, reglas, motor);
+    }
+    // Escuadrón mixto (élite + esbirros) con presupuesto AZ total.
+    if (ep.mixta) return tablas.crearEquipoMixtoAZ(sumPresupuesto, nB, eqPJRef, reglas, motor);
     if (ep.sumBudget != null) return tablas.crearEquipoAZPresupuesto(Number(ep.sumBudget), nB, eqPJRef, reglas, motor);
     const cal = calibracion.calibracionEnemigo(az, eqPJRef[0], {
       az20: tablas.AZ20, reglas, danoMedioEnemigo,
@@ -273,7 +293,7 @@ function runEpisode(clase, ep, reglas, policyHook, epBuf) {
   });
 
   const eqPJ = crearEqPJ();
-  const eqAZ = crearEqAZ(eqPJ);
+  const eqAZ = crearEqAZInicial(eqPJ);
   tablas.aplicarContratoGrupo(eqPJ, eqAZ, motor);
   const r1 = combatir(eqPJ, eqAZ);
   const win1 = r1.ganador === "pj";
@@ -282,47 +302,112 @@ function runEpisode(clase, ep, reglas, policyHook, epBuf) {
   const ciclos1 = r1.ciclos || r1.ciclo || 1;
   const c1EndIdx = epBuf ? epBuf.length : 0;
 
-  let win2 = false, psA2 = 0, psB2 = 0, ciclos2 = 0;
-  if (ep.chain && win1) {
+  // Frontera entre oleadas: el equipo PJ persiste sin descanso; solo se
+  // reconstruye el AZ. Se limpia retaguardia/flanqueo como en el canónico.
+  const limpiarParaOleada = () => {
+    reglas._ordenActual = null;
+    for (const u of eqPJ) {
+      if (typeof limpiarRetaguardiaDe === "function") limpiarRetaguardiaDe(u);
+      if (u.est) u.est.flanqueadoPor = [];
+    }
+  };
+  const hayVivos = () => eqPJ.some(u => !u.est.caido && !esMoribundo(u) && u.est.ps > 0);
+
+  let win2 = false, psA2 = 0, psB2 = 0, ciclos2 = 0, c2EndIdx = c1EndIdx;
+  let win3 = false, psA3 = 0, psB3 = 0, ciclos3 = 0;
+
+  if (ep.chain && !ep.boss && !ep.oleadas3 && win1) {
     // Oleada 2 SIN DESCANSO (canónico: optimizar_anima.js / estudio_pareado.js):
     // se reutilizan los MISMOS objetos PJ — sin recrear ni restaurar PS/AG/RC/
     // buffs/inmunidades. Solo se reconstruye el equipo enemigo con la MITAD
     // del AZ total de la Oleada 1.
-    const hayVivos = eqPJ.some(u => !u.est.caido && !esMoribundo(u) && u.est.ps > 0);
-    if (hayVivos) {
+    if (hayVivos()) {
       semilla((ep.seed | 0) + 7919);
-      reglas._ordenActual = null;
-      for (const u of eqPJ) {
-        if (typeof limpiarRetaguardiaDe === "function") limpiarRetaguardiaDe(u);
-        if (u.est) u.est.flanqueadoPor = [];
-      }
+      limpiarParaOleada();
       const azTotal1 = Math.max(1, nB * az);
       const azTotal2 = Math.max(1, Math.round(azTotal1 / 2));
       const nB2 = nB >= 2 ? Math.max(1, Math.round(nB / 2)) : 1;
       const az2 = Math.max(1, Math.min(20, Math.round(azTotal2 / nB2)));
-      const eqAZ2 = ep.sumBudget != null
-        ? tablas.crearEquipoAZPresupuesto(Math.max(1, Math.round(Number(ep.sumBudget) / 2)), nB2, eqPJ, reglas, motor)
-        : tablas.crearEquipoAZ(az2, nB2, tablas.AZ20[az2 - 1].dano, reglas, motor);
+      let eqAZ2;
+      if (ep.mixta) {
+        eqAZ2 = tablas.crearEquipoMixtoAZ(
+          Math.max(1, Math.round(sumPresupuesto / 2)), nB2, eqPJ, reglas, motor);
+      } else if (ep.sumBudget != null) {
+        eqAZ2 = tablas.crearEquipoAZPresupuesto(Math.max(1, Math.round(Number(ep.sumBudget) / 2)), nB2, eqPJ, reglas, motor);
+      } else {
+        eqAZ2 = tablas.crearEquipoAZ(az2, nB2, tablas.AZ20[az2 - 1].dano, reglas, motor);
+      }
       tablas.aplicarContratoGrupo(eqPJ, eqAZ2, motor);
       const r2 = combatir(eqPJ, eqAZ2);
       win2 = r2.ganador === "pj";
       psA2 = teamPsFrac(eqPJ);
       psB2 = teamPsFrac(eqAZ2);
       ciclos2 = r2.ciclos || r2.ciclo || 1;
+      c2EndIdx = epBuf ? epBuf.length : 0;
     }
   }
-  const score = ep.chain ? (win1 ? (win2 ? 1.0 : 0.5) : 0.0) : (win1 ? 1.0 : 0.0);
+
+  if (ep.oleadas3 && win1) {
+    // ── Oleada 2 (½ presupuesto, sin descanso) ─────────────────────────────
+    if (hayVivos()) {
+      semilla((ep.seed | 0) + 7919);
+      limpiarParaOleada();
+      const presupuesto2 = Math.max(1, Math.round(sumPresupuesto * 0.5));
+      const nAZ2 = Math.max(1, Math.round(nB / 2));
+      const eqAZ2 = tablas.crearEquipoAZPresupuesto(presupuesto2, nAZ2, eqPJ, reglas, motor);
+      tablas.aplicarContratoGrupo(eqPJ, eqAZ2, motor);
+      const r2 = combatir(eqPJ, eqAZ2);
+      win2 = r2.ganador === "pj";
+      psA2 = teamPsFrac(eqPJ);
+      psB2 = teamPsFrac(eqAZ2);
+      ciclos2 = r2.ciclos || r2.ciclo || 1;
+      c2EndIdx = epBuf ? epBuf.length : 0;
+    }
+    // ── Descanso corto entre Oleada 2 y Oleada 3 ───────────────────────────
+    if (win2) {
+      if (ep.descansoCorto !== false) aplicarDescansoCortoCarbon(eqPJ);
+      semilla((ep.seed | 0) + 15887);
+      limpiarParaOleada();
+      if (hayVivos()) {
+        // ── Oleada 3 (½ presupuesto) ──────────────────────────────────────
+        const presupuesto3 = Math.max(1, Math.round(sumPresupuesto * 0.5));
+        const nAZ3 = Math.max(1, Math.round(nB / 2));
+        const eqAZ3 = tablas.crearEquipoAZPresupuesto(presupuesto3, nAZ3, eqPJ, reglas, motor);
+        tablas.aplicarContratoGrupo(eqPJ, eqAZ3, motor);
+        const r3 = combatir(eqPJ, eqAZ3);
+        win3 = r3.ganador === "pj";
+        psA3 = teamPsFrac(eqPJ);
+        psB3 = teamPsFrac(eqAZ3);
+        ciclos3 = r3.ciclos || r3.ciclo || 1;
+      }
+    }
+  }
+
+  // Score canónico:
+  //   single / boss → win1
+  //   chain (2 ol.) → 0 / 0.5 / 1.0
+  //   3 oleadas     → crédito parcial suave 0 / ⅓ / ⅔ / 1.0
+  const score = ep.oleadas3
+    ? ((win1 ? 1 : 0) + (win2 ? 1 : 0) + (win3 ? 1 : 0)) / 3
+    : ep.chain
+      ? (win1 ? (win2 ? 1.0 : 0.5) : 0.0)
+      : (win1 ? 1.0 : 0.0);
   return {
     win: win1,
     win2: Boolean(win2),
+    win3: Boolean(win3),
     score,
-    ciclos: ciclos1 + ciclos2,
+    ciclos: ciclos1 + ciclos2 + ciclos3,
     psA: psA1,
     psB: psB1,
     psA2: psA2 || 0,
     psB2: psB2 || 0,
+    psA3: psA3 || 0,
+    psB3: psB3 || 0,
     c1EndIdx,
-    chain: Boolean(ep.chain),
+    c2EndIdx,
+    chain: Boolean(ep.chain && !ep.boss && !ep.oleadas3),
+    oleadas3: Boolean(ep.oleadas3),
   };
 }
 
@@ -445,6 +530,38 @@ function _computeDenseRewards(epBuf, r) {
     const dKill = (o0[3] || 0) - (o1[3] || 0);  // positivo si cayó un enemigo
     return 0.45 * (dPsE - dPsA) + 0.15 * dKill;
   };
+
+  // Resistencia de 3 oleadas: hitos por oleada + terminal de Oleada 3.
+  // Las fronteras (cambio de equipo enemigo) no puntúan dense step.
+  if (r.oleadas3) {
+    const b1 = Math.min(T, r.c1EndIdx || T);
+    const b2 = Math.min(T, r.c2EndIdx || T);
+    for (let t = 0; t < T - 1; t++) {
+      if (t === b1 - 1 || t === b2 - 1) { rews[t] = 0; continue; }
+      rews[t] = denseStep(t);
+    }
+    if (!r.win) {
+      rews[T - 1] += (-1.0 - 0.25 * r.psB);
+      dones[T - 1] = 1;
+      return { rews, dones };
+    }
+    if (b1 > 0 && b1 < T) {
+      rews[b1 - 1] += 0.5 + 0.25 * r.psA;
+      dones[b1 - 1] = 0;
+    }
+    if (!r.win2) {
+      rews[T - 1] += (-0.75 - 0.20 * r.psB2);
+      dones[T - 1] = 1;
+      return { rews, dones };
+    }
+    if (b2 > 0 && b2 < T) {
+      rews[b2 - 1] += 0.5 + 0.25 * r.psA2;
+      dones[b2 - 1] = 0;
+    }
+    rews[T - 1] += r.win3 ? (1.25 + 0.30 * r.psA3) : (-0.75 - 0.20 * r.psB3);
+    dones[T - 1] = 1;
+    return { rews, dones };
+  }
 
   if (!r.chain) {
     // Combate único / boss: lógica original intacta.
@@ -964,12 +1081,14 @@ function handleCommand(msg) {
     const eps = msg.episodes || [];
     let wins = 0, sumCiclos = 0, reacTotal = 0, reacUsed = 0;
     const perKey = {};
+    const epScores = [];
     for (let i = 0; i < eps.length; i++) {
       const ep = eps[i];
       const epBuf = [];
       const r = runEpisode(msg.clase, ep, reglasBase, null, epBuf);
       // `score` = Chain Score exacto (0.5*C1 + 0.5*C1yC2) para cadenas.
       const sc = r.score != null ? r.score : (r.win ? 1 : 0);
+      epScores.push(sc);
       wins += sc;
       sumCiclos += r.ciclos;
       if (ep.tag) {
@@ -978,7 +1097,10 @@ function handleCommand(msg) {
         perKey[ep.tag].w += sc;
       }
     }
-    return { ok: true, wins, n: eps.length, avg_ciclos: sumCiclos / Math.max(1, eps.length), per_tag: perKey };
+    return {
+      ok: true, wins, n: eps.length, ep_scores: epScores,
+      avg_ciclos: sumCiclos / Math.max(1, eps.length), per_tag: perKey,
+    };
   }
 
   if (msg.cmd === "collect_heur") {
@@ -1036,6 +1158,7 @@ function handleCommand(msg) {
 
     let wins = 0, sumCiclos = 0, reacTotal = 0, reacUsed = 0;
     const perKey = {};
+    const epScores = [];
     const actCounts = new Array(net.nAct).fill(0);
     const obsList = [];
     const maskList = [];
@@ -1068,6 +1191,7 @@ function handleCommand(msg) {
       };
       const r = runEpisode(msg.clase, ep, reglasBase, hook, epBuf);
       const sc = r.score != null ? r.score : (r.win ? 1 : 0);
+      epScores.push(sc);
       wins += sc;
       sumCiclos += r.ciclos;
       if (ep.tag) {
@@ -1100,6 +1224,7 @@ function handleCommand(msg) {
       ok: true,
       wins,
       n: eps.length,
+      ep_scores: epScores,
       avg_ciclos: sumCiclos / Math.max(1, eps.length),
       per_tag: perKey,
       act_counts: actCounts,

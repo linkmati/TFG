@@ -1051,6 +1051,35 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   - `BITACORA.md`
 - **Veredicto:** **9/9 suites en verde** (`test_sots_system` 18/18, `test_carbon` **220/220**, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 57/57, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **691/691**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 20` **111/111** [`Heur 51.5% → ML 86.4%, +34.9 pp`]; 0 archivos congelados mutados).
 
+---
+
+## 2026-12-03 (Parte 5) — 7 Variantes Enemigas (`+elemental`, `+controlador`), 3 Perfiles RS físicos, Jefes `3/4/5v1` (`bossKitCarbon`), Escuadra Mixta, 3 Oleadas + Descanso Corto, Co-Training v6 (`G=16`, 6.400 genomas/clase + Block-Polish + Held-Out CRN)
+
+- **Hallazgo y arquitectura (`@heavy`):**
+  1. Se generaron logs completos sin truncar de 8 combates (`docs/logs_combate_15clases.md`, `4.026` líneas, 15 clases × 2 apariciones exactas).
+  2. La auditoría estadística y de cobertura detectó 2 cuellos de botella en v5: (a) solo `400` genomas distintos explorados en 400 iters + `+6–10 pp` de *winner's curse* al hacer ~75 comparaciones greedy sobre los mismos 120 CRN; (b) puntos ciegos en `tipoDano`, RS `×2` no física, Vuelo/Terreno Difícil, `MEN`/`VOL`, escuadras mixtas, jefes solo `3/4/5v1` en `estudio_pareado` y desgaste de 3 combates.
+- **Cambio:**
+  - **Motor (`core/motor_runtime.js`, `grupo/equipo.js`, `az/tablas.js`):**
+    - **`VARIANTES_ENEMIGO_CARBON` (5 → 7 equiprobables):** añadidas **`elemental`** (daño no físico fuego/hielo/arcano, `esHechizo` `MEN`/`VOL`, `40%` `areaInvocada` bloqueable solo con Vuelo) y **`controlador`** (`psiquico`, aplica `enTerrenoDificil` a PJs en tierra ignorando voladores + EE de control `paralisis/aturdimiento/terror`).
+    - **`PERFILES_RS_ENEMIGO_CARBON` (3 perfiles físicos preservando `rsTotal` exacto):** `acorazado` (`+30% perf / -30% cont`), `oseo` (`+30% cont / -30% cort`), `agil_piel` (`+30% cort / -30% perf`).
+    - **`crearEquipoMixtoAZ`** (1 Líder `AZ+2` + Esbirros equilibrando presupuesto) y **`aplicarDescansoCortoCarbon`** (`+50%` PS faltantes, `100%` AG, `RC ≥ rcInicial`, limpia EE/Terreno Difícil sin revivir caídos).
+    - **Jefes `3/4/5v1` (`bossKitCarbon`):** conserva `escalarBossParaGrupo` (`1+floor(N/2)` PS/AG/EE, `ceil(N/2)` iniciativas, `recup = 10%` AG escalado) y rota cada 3.º turno hechizo arcano de `areaInvocada` + Terreno Difícil.
+  - **Pipeline ML y Evaluación (`ml/rl_worker.js`, `ml/train_pilotos.py`, `ml/estudio_pareado.js`):**
+    - `rl_worker.js` soporta `ep.mixta`, `ep.oleadas3` (`descansoCorto`), `ep.bossKit` y devuelve `ep_scores[]`.
+    - `train_pilotos.py`: **`G = 16` mini-lotes por iteración (`6.400` genomas/clase en 400 iters, 96.000 genomas totales)**, pool Ánima ampliado (`+Á2/Á4/Á8`), buckets `mixta` + `3-oleadas` + `boss`, **Block-Move Polish** (`±3 RC`, saltos `3/2/1 AA`, resamples `w_peso × grados`) y **Held-Out CRN Gate (`240` eps frescos, `mean_diff - 1.0·SE > 0`)**.
+    - `estudio_pareado.js` ampliado de 10 → **15 formatos** (`+3v1_boss`, `+4v1_boss`, `+5v1_boss`, `+4v4_mixta`, `+4v4_3ol`).
+  - **Resultados Co-Training v6 (`400 iters × 15 clases`, `G=16`) + Estudio Pareado 15 formatos (`32.400` enc.):**
+    - **Validación del Held-Out Gate:** detectó y revirtió sobreajuste en **`13/15` clases** (solo `2/15` aceptadas tras superar `+1.0 SE` en semillas nuevas).
+    - **Equilibrio 4-stat Ánima (135 pts):** **`PS 28.9% (39) · RS 26.7% (36) · AG 22.2% (30) · RC 22.2% (30)`**; Arquetipos elegidos **`6 Vanguardia · 5 Duelista · 4 Estratega`**; 3 tipos de daño físico representados (`6 cort · 6 cont · 3 perf`).
+    - **Estudio Pareado 15 formatos (`32.400` enc.):** Global **`75.0%`** (`Vanguardia 76.0% · Duelista 75.5% [p=0.085] · Estratega 73.5%`); **Jefes `3v1_boss 75.0%` · `4v1_boss 78.7%` · `5v1_boss 70.4%`** (`Á9 54–63%`); `4v4_mixta 94.0%` · `4v4_3ol 85.9%`; 13/15 clases en `70.0%–79.7%`.
+- **Archivos:**
+  - `docs/logs_combate_15clases.md`
+  - `simulador/nuevo_sim_carbon/core/motor_runtime.js`, `grupo/equipo.js`, `az/tablas.js`
+  - `simulador/nuevo_sim_carbon/ml/rl_worker.js`, `ml/train_pilotos.py`, `ml/estudio_pareado.js`, `ml/anima_builds.json`, `ml/pesos/*.json` (15 clases + `_resumen_entrenamiento.json`)
+  - `simulador/nuevo_sim_carbon/test_nuevos_fixes.js` (Sección 45 → **713/713**)
+  - `BITACORA.md`
+- **Veredicto:** **9/9 suites en verde** (`test_sots_system` 18/18, `test_carbon` **220/220**, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 57/57, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **713/713**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 20` **111/111** [`Heur 51.7% → ML 75.6%`]; 0 archivos congelados mutados).
+
 
 ---
 
