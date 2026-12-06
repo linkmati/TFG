@@ -1092,7 +1092,8 @@ class NodeWorker:
 
 def train_class(args_tuple):
     (clase, iters, batch_eps, seed, h1, h2, bc_epochs, force_overwrite,
-     cotrain, habs_mode, pesos_dir, g_req, heldout_req, s1_eps, s2_eps) = args_tuple
+     cotrain, habs_mode, pesos_dir, g_req, heldout_req, s1_eps, s2_eps, val_every) = args_tuple
+    val_every = max(1, int(val_every or 10))
     torch.set_num_threads(1)
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -1341,7 +1342,7 @@ def train_class(args_tuple):
                     nn.utils.clip_grad_norm_(net.parameters(), 0.5)
                     opt.step()
 
-            if it % 10 == 0 or it == iters:
+            if it % val_every == 0 or it == iters:
                 w_cur = net.export_actor_b64()
                 ev = worker.call({
                     "cmd": "rollout",
@@ -1476,6 +1477,8 @@ def main():
                     help="Episodios CRN base del Stage 1 del halving (default: 40).")
     ap.add_argument("--s2-eps", type=int, default=120,
                     help="Episodios CRN base del Stage 2 del halving (default: 120).")
+    ap.add_argument("--val-every", type=int, default=10,
+                    help="Frecuencia de validación en iteraciones (default: 10; ej. 25 en Colab).")
     ap.add_argument("--workers", type=int, default=5)
     ap.add_argument("--h1", type=int, default=96)
     ap.add_argument("--h2", type=int, default=96)
@@ -1502,7 +1505,7 @@ def main():
     tasks = [(cl, args.iters, args.batch, 4200 + i * 131, args.h1, args.h2,
               args.bc_epochs, args.force_overwrite, args.cotrain, habs_mode, pesos_dir,
               max(1, args.g), max(24, args.heldout),
-              max(1, args.s1_eps), max(1, args.s2_eps))
+              max(1, args.s1_eps), max(1, args.s2_eps), max(1, args.val_every))
              for i, cl in enumerate(clases)]
 
     t_all = time.time()
