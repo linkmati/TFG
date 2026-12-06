@@ -1086,7 +1086,7 @@ class NodeWorker:
 
 def train_class(args_tuple):
     (clase, iters, batch_eps, seed, h1, h2, bc_epochs, force_overwrite,
-     cotrain, habs_mode, pesos_dir) = args_tuple
+     cotrain, habs_mode, pesos_dir, genomas) = args_tuple
     torch.set_num_threads(1)
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -1229,11 +1229,12 @@ def train_class(args_tuple):
             #    (35% de las iters); fase 2 = 70% Softmax Bandit atómico +
             #    30% exploración uniforme (65% restante).
             # Mini-batch de genomas: G genomas distintos × chunk de episodios
-            # dentro de la MISMA rollout (batch=256 → 16 genomas × 16 eps).
+            # dentro de la MISMA rollout (batch=256, --genomas 16 → 16×16;
+            # --genomas 64 → 64×4). G se limita para dejar >=4 eps por genoma.
             chunk_gens = []
             if cotrain and design:
                 n_train = len(train_eps)
-                G = min(16, max(1, n_train // 16))
+                G = max(1, min(genomas, n_train // 4, n_train))
                 genomes_per_iter = G
                 fase1_end = max(1, int(math.ceil(0.35 * iters)))
                 for g in range(G):
@@ -1441,6 +1442,9 @@ def main():
     ap.add_argument("--clases", default=",".join(ALL_CLASES))
     ap.add_argument("--iters", type=int, default=320)
     ap.add_argument("--batch", type=int, default=256)
+    ap.add_argument("--genomas", type=int, default=16,
+                    help="Máx. genomas por iteración en --cotrain (default 16; "
+                         "con batch=256 use 64 para 64 genomas × 4 eps).")
     ap.add_argument("--workers", type=int, default=5)
     ap.add_argument("--h1", type=int, default=96)
     ap.add_argument("--h2", type=int, default=96)
@@ -1465,7 +1469,8 @@ def main():
 
     clases = [c.strip() for c in args.clases.split(",") if c.strip()]
     tasks = [(cl, args.iters, args.batch, 4200 + i * 131, args.h1, args.h2,
-              args.bc_epochs, args.force_overwrite, args.cotrain, habs_mode, pesos_dir)
+              args.bc_epochs, args.force_overwrite, args.cotrain, habs_mode, pesos_dir,
+              max(1, args.genomas))
              for i, cl in enumerate(clases)]
 
     t_all = time.time()

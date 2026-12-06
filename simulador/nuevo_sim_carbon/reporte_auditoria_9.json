@@ -1,8 +1,8 @@
 {
   "meta": {
     "titulo": "Auditoría 0.14 — 9 clases (baseline vs carbono)",
-    "generado": "2026-11-26T16:26:10.915Z",
-    "documento": "/Users/matiasbay/Documents/ProyectosLearn/TFG/design/Classes 0.14.md",
+    "generado": "2026-12-05T02:46:56.774Z",
+    "documento": "D:\\TFG\\design\\Classes 0.14.md",
     "pesos": {
       "contrato": 0.3,
       "fidelidad": 0.4,
@@ -11,20 +11,20 @@
     "formula": "notaGlobal = 0.30*contrato + 0.40*fidelidad + 0.30*runtime (cada dimensión 0-10)",
     "fuentes": {
       "baseline": {
-        "datos": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/datos.js",
-        "motor": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/motor.js",
-        "hab9": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/habilidades_9.js"
+        "datos": "D:\\TFG\\simulador\\datos.js",
+        "motor": "D:\\TFG\\simulador\\motor.js",
+        "hab9": "D:\\TFG\\simulador\\habilidades_9.js"
       },
       "carbon": {
-        "datos": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/datos.js",
-        "motor": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/motor_carbon.js",
-        "hab9": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/habilidades_9_carbon.js",
-        "habBase": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/habilidades_9.js"
+        "datos": "D:\\TFG\\simulador\\nuevo_sim_carbon\\datos.js",
+        "motor": "D:\\TFG\\simulador\\nuevo_sim_carbon\\motor_carbon.js",
+        "hab9": "D:\\TFG\\simulador\\nuevo_sim_carbon\\habilidades_9_carbon.js",
+        "habBase": "D:\\TFG\\simulador\\habilidades_9.js"
       }
     }
   },
   "doc": {
-    "archivo": "/Users/matiasbay/Documents/ProyectosLearn/TFG/design/Classes 0.14.md",
+    "archivo": "D:\\TFG\\design\\Classes 0.14.md",
     "clases": 9,
     "entradas": 149,
     "habilidadesYTransformaciones": 97,
@@ -42,7 +42,7 @@
     ]
   },
   "baseline": {
-    "notaGlobal": 7.41,
+    "notaGlobal": 7.42,
     "dimensiones": {
       "contrato": {
         "nota": 9.99,
@@ -67,15 +67,11 @@
         }
       },
       "fidelidad": {
-        "nota": 7.8,
-        "pass": 368,
-        "fail": 104,
+        "nota": 7.84,
+        "pass": 370,
+        "fail": 102,
         "total": 472,
         "fallos": [
-          {
-            "check": "fidelidad.ee.cazador/fijar_objetivo",
-            "detalle": "aplicaEE=undefined"
-          },
           {
             "check": "fidelidad.accion.cazador/vision_remota",
             "detalle": "doc=AS coste={\"as\":1,\"rc\":1,\"ap\":1,\"alternativa\":true}"
@@ -395,10 +391,6 @@
           {
             "check": "fidelidad.imbuido.aberrante/garras_terribles",
             "detalle": "dano={\"tipo\":\"quimico\",\"bas\":30,\"agr\":45,\"crit\":60} imbuir=undefined"
-          },
-          {
-            "check": "fidelidad.ee.aberrante/garras_terribles",
-            "detalle": "aplicaEE=undefined"
           },
           {
             "check": "fidelidad.accion.aberrante/pozo_protector",
@@ -901,15 +893,15 @@
       "total": 0
     },
     "fuentes": {
-      "datos": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/datos.js",
-      "motor": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/motor.js",
-      "hab9": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/habilidades_9.js"
+      "datos": "D:\\TFG\\simulador\\datos.js",
+      "motor": "D:\\TFG\\simulador\\motor.js",
+      "hab9": "D:\\TFG\\simulador\\habilidades_9.js"
     },
     "cargas": {
       "ok": [
-        "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/datos.js",
-        "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/habilidades_9.js",
-        "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/motor.js"
+        "D:\\TFG\\simulador\\datos.js",
+        "D:\\TFG\\simulador\\habilidades_9.js",
+        "D:\\TFG\\simulador\\motor.js"
       ],
       "errores": []
     },
@@ -967,13 +959,13 @@
     }
   },
   "carbon": {
-    "notaGlobal": 9.68,
+    "notaGlobal": 9.57,
     "dimensiones": {
       "contrato": {
         "nota": 10,
-        "pass": 1687,
+        "pass": 1685,
         "fail": 0,
-        "total": 1687,
+        "total": 1685,
         "fallos": [],
         "conteos": {
           "habilidades": 97,
@@ -987,18 +979,31 @@
         }
       },
       "fidelidad": {
-        "nota": 10,
-        "pass": 472,
-        "fail": 0,
+        "nota": 9.94,
+        "pass": 469,
+        "fail": 3,
         "total": 472,
-        "fallos": [],
+        "fallos": [
+          {
+            "check": "fidelidad.accion.chaman/camada",
+            "detalle": "doc=AP coste={\"rc\":3,\"as\":1}"
+          },
+          {
+            "check": "fidelidad.tier.aberrante/tentaculos",
+            "detalle": "doc=nativa kit=t1"
+          },
+          {
+            "check": "fidelidad.tier.aberrante/contagio",
+            "detalle": "doc=t1 kit=nativa"
+          }
+        ],
         "ancladas": 149,
         "sinAncla": 0
       },
       "runtime": {
-        "nota": 8.93,
-        "pass": 133,
-        "fail": 16,
+        "nota": 8.66,
+        "pass": 129,
+        "fail": 20,
         "total": 149,
         "fallos": [
           {
@@ -1030,8 +1035,24 @@
             "detalle": "rasgo sin hook vivo"
           },
           {
+            "check": "runtime.guardian/providencia",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.cronomante/estasis",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.cronomante/fisura",
+            "detalle": "rasgo sin hook vivo"
+          },
+          {
             "check": "runtime.futurista/prototipo_inestable",
             "detalle": "rasgo sin hook vivo"
+          },
+          {
+            "check": "runtime.chaman/camada",
+            "detalle": "AS espurio para AP-only"
           },
           {
             "check": "runtime.chaman/pneuma",
@@ -1233,21 +1254,21 @@
       "total": 0
     },
     "fuentes": {
-      "datos": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/datos.js",
-      "motor": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/motor_carbon.js",
-      "hab9": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/habilidades_9_carbon.js",
-      "habBase": "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/habilidades_9.js"
+      "datos": "D:\\TFG\\simulador\\nuevo_sim_carbon\\datos.js",
+      "motor": "D:\\TFG\\simulador\\nuevo_sim_carbon\\motor_carbon.js",
+      "hab9": "D:\\TFG\\simulador\\nuevo_sim_carbon\\habilidades_9_carbon.js",
+      "habBase": "D:\\TFG\\simulador\\habilidades_9.js"
     },
     "cargas": {
       "ok": [
-        "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/datos.js",
-        "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/habilidades_9.js",
-        "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/habilidades_9_carbon.js",
-        "/Users/matiasbay/Documents/ProyectosLearn/TFG/simulador/nuevo_sim_carbon/motor_carbon.js"
+        "D:\\TFG\\simulador\\nuevo_sim_carbon\\datos.js",
+        "D:\\TFG\\simulador\\habilidades_9.js",
+        "D:\\TFG\\simulador\\nuevo_sim_carbon\\habilidades_9_carbon.js",
+        "D:\\TFG\\simulador\\nuevo_sim_carbon\\motor_carbon.js"
       ],
       "errores": []
     },
-    "parches": 283,
+    "parches": 321,
     "parchesMuestra": [
       {
         "clase": "aberrante",
@@ -1305,7 +1326,9 @@
           "area": true
         },
         "despues": {
-          "area": true
+          "area": true,
+          "areaForma": "circular",
+          "areaTam": 3
         },
         "motivo": "El placeholder II-7 es un ataque en área (II-7 del doc).",
         "fuenteLinea": 1514
@@ -1504,12 +1527,12 @@
     }
   },
   "comparativa": {
-    "baseline": 7.41,
-    "carbon": 9.68,
-    "delta": 2.27,
+    "baseline": 7.42,
+    "carbon": 9.57,
+    "delta": 2.15,
     "deltaContrato": 0.01,
-    "deltaFidelidad": 2.2,
-    "deltaRuntime": 4.63,
+    "deltaFidelidad": 2.1,
+    "deltaRuntime": 4.36,
     "ganador": "carbon"
   },
   "limitacionesEstructurales": [

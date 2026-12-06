@@ -7320,10 +7320,116 @@ function esZonalHabilidad(h) {
 function zonalCarbon(u, enemigos, opts, reglas, turno) {
   opts = Object.assign({}, opts || {}, { zonal: true, accion: "as", esAS: true });
   if (u && u.est && u.est.acciones && opts.consumirAccion !== false) {
-    if (!u.est.acciones.as) return null;
-    u.est.acciones.as = false;
+    if (u.est.acciones.as) {
+      u.est.acciones.as = false;
+    } else {
+      // SOTS 0.14: el Ataque Zonal cuesta AS o 20 AG (con overcoste por
+      // Aturdimiento). Si la AS ya se gastó, se paga con AG.
+      const costeZonalAG = (reglas && reglas.costeZonalAG != null ? reglas.costeZonalAG : 20)
+        * multCosteAturdCarbon(u, reglas);
+      if (!(u.est.ag >= costeZonalAG)) return null;
+      u.est.ag -= costeZonalAG;
+      u.est.stats.agGastado = (u.est.stats.agGastado || 0) + costeZonalAG;
+      u.est.expuesto = u.est.ag <= 0;
+    }
   }
   return resolverZonalCarbon(u, enemigos, opts, reglas, turno);
+}
+
+// ── Ataque Zonal CAC (SOTS 0.14) ──────────────────────────────────────
+// "Ataque Zonal: cuesta AS o 20 AG, y golpea a 1 criatura adyacente con los
+//  éxitos restantes (+1 criatura extra con arma Curva bonusZonal: 1)."
+// Requiere un ataque cuerpo a cuerpo normal (AP, o AS si no queda AP) y dos
+// rivales vivos como mínimo. El Segador (corte_del_segador) no paga sobrecoste.
+function _armaZonalCarbon(u) {
+  if (!u || !u.pj || u.pj.enemigo) return null;
+  const arma = armaDePJ(u.pj);
+  if (!arma || arma.esRango || arma.cac === false) return null;
+  return arma;
+}
+
+function _tieneCorteSegadorCarbon(u) {
+  if (u && u.est && u.est._corteSegador != null) return !!u.est._corteSegador;
+  if (typeof habilidadDe === "function" && habilidadDe(u, "corte_del_segador")) return true;
+  const pas = (u && u.pj && u.pj.clase && Array.isArray(u.pj.clase.pasivas)) ? u.pj.clase.pasivas : [];
+  if (pas.some(p => p && (p.id === "corte_del_segador" || (p.sim && p.sim.corteDelSegador)))) return true;
+  const habs = (typeof habilidadesConocidas === "function") ? habilidadesConocidas(u) : [];
+  return habs.some(h => h && (h.id === "corte_del_segador" || (h.sim && h.sim.corteDelSegador)));
+}
+
+function puedeAtaqueZonalCarbon(u, rivalesVivos, reglas) {
+  if (!u || !u.est || !u.pj || u.pj.enemigo) return false;
+  if (u.est.caido || u.est.ps <= 0 || u.est.expuesto) return false;
+  if (!_armaZonalCarbon(u)) return false;
+  const vivos = (Array.isArray(rivalesVivos) ? rivalesVivos : [])
+    .filter(e => e && e.est && !e.est.caido && e.est.ps > 0);
+  if (vivos.length < 2) return false;
+  const acc = u.est.acciones || {};
+  if (!acc.ap && !acc.as) return false;
+  const costeZonalAG = (reglas && reglas.costeZonalAG != null ? reglas.costeZonalAG : 20)
+    * multCosteAturdCarbon(u, reglas);
+  // Corte del Segador: los ataques simples CAC ya son zonales sin sobrecoste.
+  if (_tieneCorteSegadorCarbon(u)) return true;
+  // Ataque AP + sobrecoste AS, o AP + 20 AG si la AS ya se gastó.
+  if (acc.ap) return acc.as || u.est.ag >= costeZonalAG;
+  // Sin AP: la AS paga el ataque (TEC−2) y el zonal se sufraga con 20 AG.
+  return acc.as && u.est.ag >= costeZonalAG;
+}
+
+function ejecutarAtaqueZonalCAC(u, foe, rivalesVivos, opts, reglas, log, turno) {
+  opts = opts || {};
+  log = log || [];
+  if (!u || !u.est || !foe || !foe.est || foe.est.caido) return null;
+  const vivos = (Array.isArray(rivalesVivos) ? rivalesVivos : [])
+    .filter(e => e && e.est && !e.est.caido && e.est.ps > 0);
+  if (vivos.indexOf(foe) < 0) vivos.unshift(foe);
+  if (vivos.length < 2) return null;
+  const acc = u.est.acciones || {};
+  const segador = _tieneCorteSegadorCarbon(u);
+  const costeZonalAG = (reglas && reglas.costeZonalAG != null ? reglas.costeZonalAG : 20)
+    * multCosteAturdCarbon(u, reglas);
+  const esAS = opts.esAS != null ? !!opts.esAS : !acc.ap;
+  if (esAS && !acc.as) return null;
+  if (esAS && !segador && u.est.ag < costeZonalAG) return null;
+  if (!esAS && !acc.ap) return null;
+  if (!esAS && !segador && !acc.as && u.est.ag < costeZonalAG) return null;
+  // Consume la acción de ataque (AP o AS) y el sobrecoste zonal.
+  let pagoLbl = "";
+  if (esAS) {
+    acc.as = false;
+    pagoLbl = "AS";
+  } else {
+    acc.ap = false;
+    pagoLbl = "AP";
+  }
+  if (segador) {
+    pagoLbl += " + corte del Segador (zonal gratis)";
+  } else if (!esAS && acc.as) {
+    acc.as = false;
+    pagoLbl += " + AS";
+  } else {
+    u.est.ag -= costeZonalAG;
+    u.est.stats.agGastado = (u.est.stats.agGastado || 0) + costeZonalAG;
+    u.est.expuesto = u.est.ag <= 0;
+    pagoLbl += ` + ${costeZonalAG} AG`;
+  }
+  const objetivos = [foe].concat(vivos.filter(e => e !== foe));
+  if (log) log.push(`${u.pj.nombre} ejecuta Ataque Zonal (${pagoLbl}: primario + adyacente con éxitos restantes)`);
+  const res = resolverZonalCarbon(u, objetivos, Object.assign({}, opts, {
+    objetivos: 2,
+    esAS,
+    accion: esAS ? "as" : "ap",
+    zonal: true,
+    consumirAccion: false,
+  }), reglas, turno);
+  if (log && Array.isArray(res)) {
+    for (const r of res) {
+      if (r && r.objetivo != null) {
+        log.push(`  · Zonal → ${r.objetivo}: ${r.aAG + r.aPS} daño (${r.defensa || "sin defensa"}, restan ${r.exitosZonalDespues != null ? r.exitosZonalDespues : 0})`);
+      }
+    }
+  }
+  return res;
 }
 
 // Una EE solo cuenta como efecto ejecutable de utilidad si aplicarEE la
@@ -10600,6 +10706,19 @@ function _turnoCarbonAccionesInterno(u, foe, reglas, log, ciclo, idx) {
       if (planFlan === "as") intentarFlanqueoAS(u, target, reglas, log);
       else if (planFlan === "ap") flanqueoAseguradoAP(u, target, reglas, log);
     }
+    // SOTS 0.14: Ataque Zonal CAC (AP + AS/20 AG) cuando hay ≥2 rivales vivos.
+    // Solo se usa si el pago es seguro: AS disponible, Segador (gratis) o
+    // AG ≥ 60 para no quedarse sin defensa reactiva.
+    if (!r && u.est.acciones.ap) {
+      const vivosZ = _enemigosVivosDe(u, target, reglas)
+        .filter(e => e && e.est && !e.est.caido && e.est.ps > 0);
+      const zonalSeguro = _tieneCorteSegadorCarbon(u)
+        || u.est.acciones.as
+        || u.est.ag >= 60;
+      if (zonalSeguro && puedeAtaqueZonalCarbon(u, vivosZ, reglas)) {
+        r = ejecutarAtaqueZonalCAC(u, target, vivosZ, {}, reglas, log, `${ciclo}.${idx}zonal`);
+      }
+    }
     if (!r && u.est.acciones.ap) r = ataqueNormalGenerico(u, target, reglas, log, ciclo, idx, "ap", "ap");
     // Acción de Carga: si el objetivo queda fuera del ataque normal, cierra
     // distancia y ataca (movimiento + ataque) con la AP aún disponible.
@@ -10982,6 +11101,7 @@ function _pilotoMLDeps() {
     tieneRetaguardiaSobre, establecerRetaguardia, limpiarRetaguardiaDe,
     intentarFlanqueoAS, flanqueoAseguradoAP, debeFlanquearAntesDeAtacar,
     resolverPrisionAlInicioTurno,
+    puedeAtaqueZonalCarbon, ejecutarAtaqueZonalCAC,
     finTurno, estaFueraDeCombate, ejecutarAtaquesPresenciasCarbon,
   };
   return _PILOTO_ML_DEPS_CACHE;
@@ -11870,6 +11990,7 @@ const RESOLVER_CONTRATOS_CARBON = {
   probRCReaccion, probAtaqueReal, danoMedioEnemigo, objetivoAtaqueDe,
   opcionesDefensa, elegirDefensa, defensaForzada, objetivosArea,
   objetivosZonal, esAreaHabilidad, esZonalHabilidad, zonalCarbon,
+  puedeAtaqueZonalCarbon, ejecutarAtaqueZonalCAC,
   ataqueOportunidadCarbon, elegirAtaqueUtilidad, elegirUtilidadCarbon,
   slotsPiezaDe, puedeUsarPieza, esInvocacionFamiliar, familiarUnidad,
   rentabilidadFamiliar,
@@ -11999,6 +12120,10 @@ if (typeof module !== "undefined" && module.exports) {
     aplicarDano,
     resolverAtaque,
     resolverAtaqueArea,
+    resolverZonalCarbon,
+    zonalCarbon,
+    puedeAtaqueZonalCarbon,
+    ejecutarAtaqueZonalCAC,
     objetivosArea,
     porcentajeArea,
     areaSpecHabilidad,
@@ -12083,4 +12208,6 @@ if (typeof globalThis !== "undefined") {
   globalThis.PERFILES_RS_ENEMIGO_CARBON = PERFILES_RS_ENEMIGO_CARBON;
   globalThis.aplicarPerfilRSEnemigoCarbon = aplicarPerfilRSEnemigoCarbon;
   globalThis.aplicarDescansoCortoCarbon = aplicarDescansoCortoCarbon;
+  globalThis.puedeAtaqueZonalCarbon = puedeAtaqueZonalCarbon;
+  globalThis.ejecutarAtaqueZonalCAC = ejecutarAtaqueZonalCAC;
 }

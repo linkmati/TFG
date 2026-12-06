@@ -8,13 +8,13 @@
     },
     "orden": [
       "rs",
-      "rc",
-      "ag",
       "rs",
+      "rs",
+      "rc",
+      "ps",
       "ps",
       "rc",
-      "rc",
-      "rc",
+      "ps",
       "rc"
     ],
     "a1": {
@@ -26,86 +26,87 @@
     "a2": {
       "ps": 0,
       "ag": 0,
-      "rs": 1,
-      "rc": 1
+      "rs": 2,
+      "rc": 0
     },
     "a3": {
       "ps": 0,
-      "ag": 1,
-      "rs": 1,
-      "rc": 1
+      "ag": 0,
+      "rs": 3,
+      "rc": 0
     },
     "a4": {
       "ps": 0,
-      "ag": 1,
-      "rs": 2,
+      "ag": 0,
+      "rs": 3,
       "rc": 1
     },
     "a5": {
       "ps": 1,
-      "ag": 1,
-      "rs": 2,
+      "ag": 0,
+      "rs": 3,
       "rc": 1
     },
     "a6": {
-      "ps": 1,
-      "ag": 1,
-      "rs": 2,
-      "rc": 2
+      "ps": 2,
+      "ag": 0,
+      "rs": 3,
+      "rc": 1
     },
     "a7": {
-      "ps": 1,
-      "ag": 1,
-      "rs": 2,
-      "rc": 3
+      "ps": 2,
+      "ag": 0,
+      "rs": 3,
+      "rc": 2
     },
     "a8": {
-      "ps": 1,
-      "ag": 1,
-      "rs": 2,
-      "rc": 4
+      "ps": 3,
+      "ag": 0,
+      "rs": 3,
+      "rc": 2
     },
     "a9": {
-      "ps": 1,
-      "ag": 1,
-      "rs": 2,
-      "rc": 5
+      "ps": 3,
+      "ag": 0,
+      "rs": 3,
+      "rc": 3
     },
     "pesos": {
-      "ps": 1,
-      "ag": 1,
-      "rs": 2,
-      "rc": 5
+      "ps": 3,
+      "ag": 0,
+      "rs": 3,
+      "rc": 3
     },
-    "kitEquipo": "libre_ff_a1e0w6_guardia_621",
+    "kitEquipo": "libre_ff_a1e0w6_curva_216",
     "arquetipoRC": "Vanguardia",
     "ordenHabilidades": [
-      "filo_mortuorio",
-      "cosecha_circular",
-      "renovacion_animica",
-      "nigromancia",
+      "almud",
+      "forma_eterea",
+      "hambre_espectral",
+      "granjero_de_aura",
       "aqueronte",
-      "cosecha_en_movimiento",
-      "dia_del_juicio"
+      "filo_mortuorio",
+      "renovacion_animica",
+      "transmigracion_del_alma"
     ],
     "modeloPorPunto": "200+30/20/10/1",
-    "cotrainScore": 0.6125,
+    "cotrainScore": 0.6507,
     "equipoLibre": {
-      "id": "libre_ff_a1e0w6_guardia_621",
+      "id": "libre_ff_a1e0w6_curva_216",
       "armaduraPeso": 1,
       "escudoPeso": 0,
       "arma": {
         "peso": 6,
         "grados": [
-          6,
           2,
-          1
+          1,
+          6
         ],
-        "tipoArma": "guardia",
-        "tipoDano": "contundente"
+        "tipoArma": "curva",
+        "tipoDano": "cortante"
       }
     },
-    "atrSecundario": "CAR",
+    "atrSecundario": "MEN",
     "freeform": true,
     "heldoutN": 240,
     "heldoutAcceptedPolish": false
@@ -120,13 +121,13 @@
     "orden": [
       "ps",
       "ag",
-      "rs",
-      "rc",
       "ps",
+      "ps",
+      "ag",
       "ag",
       "rs",
       "rc",
-      "ps"
+      "rs"
     ],
     "a1": {
       "ps": 1,
@@ -141,82 +142,83 @@
       "rc": 0
     },
     "a3": {
-      "ps": 1,
+      "ps": 2,
       "ag": 1,
-      "rs": 1,
+      "rs": 0,
       "rc": 0
     },
     "a4": {
-      "ps": 1,
+      "ps": 3,
       "ag": 1,
-      "rs": 1,
-      "rc": 1
+      "rs": 0,
+      "rc": 0
     },
     "a5": {
-      "ps": 2,
-      "ag": 1,
-      "rs": 1,
-      "rc": 1
+      "ps": 3,
+      "ag": 2,
+      "rs": 0,
+      "rc": 0
     },
     "a6": {
-      "ps": 2,
-      "ag": 2,
-      "rs": 1,
-      "rc": 1
+      "ps": 3,
+      "ag": 3,
+      "rs": 0,
+      "rc": 0
     },
     "a7": {
-      "ps": 2,
-      "ag": 2,
-      "rs": 2,
-      "rc": 1
+      "ps": 3,
+      "ag": 3,
+      "rs": 1,
+      "rc": 0
     },
     "a8": {
-      "ps": 2,
-      "ag": 2,
-      "rs": 2,
-      "rc": 2
+      "ps": 3,
+      "ag": 3,
+      "rs": 1,
+      "rc": 1
     },
     "a9": {
       "ps": 3,
-      "ag": 2,
+      "ag": 3,
       "rs": 2,
-      "rc": 2
+      "rc": 1
     },
     "pesos": {
       "ps": 3,
-      "ag": 2,
+      "ag": 3,
       "rs": 2,
-      "rc": 2
+      "rc": 1
     },
-    "kitEquipo": "libre_ff_a1e0w6_precisa_cac_243",
+    "kitEquipo": "libre_ff_a1e0w6_curva_261",
     "arquetipoRC": "Estratega",
     "ordenHabilidades": [
-      "arsenal_andante",
+      "marca_del_cazador",
       "vision_remota",
       "maestro_de_dagas",
-      "flanco_debil",
       "fuego_de_apoyo",
+      "ataque_penetrante",
       "ojo_de_rapaz",
-      "infierno_balistico"
+      "trampa_improvisada",
+      "impacto_decisivo"
     ],
     "modeloPorPunto": "200+30/20/10/1",
-    "cotrainScore": 0.6687,
+    "cotrainScore": 0.6208,
     "equipoLibre": {
-      "id": "libre_ff_a1e0w6_precisa_cac_243",
+      "id": "libre_ff_a1e0w6_curva_261",
       "armaduraPeso": 1,
       "escudoPeso": 0,
       "arma": {
         "peso": 6,
         "grados": [
           2,
-          4,
-          3
+          6,
+          1
         ],
-        "tipoArma": "precisa_cac",
+        "tipoArma": "curva",
         "tipoDano": "perforante"
       }
     },
-    "atrSecundario": "FUE",
+    "atrSecundario": "VOL",
     "freeform": true,
     "heldoutN": 240,
     "heldoutAcceptedPolish": false
@@ -227,6 +229,228 @@
       "ag": 0,
       "rs": 6,
       "rc": 0
+    },
+    "orden": [
+      "rs",
+      "ps",
+      "rc",
+      "ps",
+      "ps",
+      "ps",
+      "ag",
+      "ag",
+      "ag"
+    ],
+    "a1": {
+      "ps": 0,
+      "ag": 0,
+      "rs": 1,
+      "rc": 0
+    },
+    "a2": {
+      "ps": 1,
+      "ag": 0,
+      "rs": 1,
+      "rc": 0
+    },
+    "a3": {
+      "ps": 1,
+      "ag": 0,
+      "rs": 1,
+      "rc": 1
+    },
+    "a4": {
+      "ps": 2,
+      "ag": 0,
+      "rs": 1,
+      "rc": 1
+    },
+    "a5": {
+      "ps": 3,
+      "ag": 0,
+      "rs": 1,
+      "rc": 1
+    },
+    "a6": {
+      "ps": 4,
+      "ag": 0,
+      "rs": 1,
+      "rc": 1
+    },
+    "a7": {
+      "ps": 4,
+      "ag": 1,
+      "rs": 1,
+      "rc": 1
+    },
+    "a8": {
+      "ps": 4,
+      "ag": 2,
+      "rs": 1,
+      "rc": 1
+    },
+    "a9": {
+      "ps": 4,
+      "ag": 3,
+      "rs": 1,
+      "rc": 1
+    },
+    "pesos": {
+      "ps": 4,
+      "ag": 3,
+      "rs": 1,
+      "rc": 1
+    },
+    "kitEquipo": "libre_ff_a3e0w9_curva_444",
+    "arquetipoRC": "Vanguardia",
+    "ordenHabilidades": [
+      "artesano_de_la_destruccion",
+      "arremetida_imparable",
+      "pisoton_sismico",
+      "ricochet",
+      "ira_acumulada",
+      "rabia_descontrolada"
+    ],
+    "modeloPorPunto": "200+30/20/10/1",
+    "cotrainScore": 0.6556,
+    "equipoLibre": {
+      "id": "libre_ff_a3e0w9_curva_444",
+      "armaduraPeso": 3,
+      "escudoPeso": 0,
+      "arma": {
+        "peso": 9,
+        "grados": [
+          4,
+          4,
+          4
+        ],
+        "tipoArma": "curva",
+        "tipoDano": "perforante"
+      }
+    },
+    "atrSecundario": "CAR",
+    "freeform": true,
+    "heldoutN": 240,
+    "heldoutAcceptedPolish": true
+  },
+  "velocista": {
+    "ptsIniciales": {
+      "ps": 3,
+      "ag": 6,
+      "rs": 2,
+      "rc": 1
+    },
+    "orden": [
+      "ag",
+      "ps",
+      "ps",
+      "ps",
+      "rs",
+      "ag",
+      "ps",
+      "ps",
+      "ag"
+    ],
+    "a1": {
+      "ps": 0,
+      "ag": 1,
+      "rs": 0,
+      "rc": 0
+    },
+    "a2": {
+      "ps": 1,
+      "ag": 1,
+      "rs": 0,
+      "rc": 0
+    },
+    "a3": {
+      "ps": 2,
+      "ag": 1,
+      "rs": 0,
+      "rc": 0
+    },
+    "a4": {
+      "ps": 3,
+      "ag": 1,
+      "rs": 0,
+      "rc": 0
+    },
+    "a5": {
+      "ps": 3,
+      "ag": 1,
+      "rs": 1,
+      "rc": 0
+    },
+    "a6": {
+      "ps": 3,
+      "ag": 2,
+      "rs": 1,
+      "rc": 0
+    },
+    "a7": {
+      "ps": 4,
+      "ag": 2,
+      "rs": 1,
+      "rc": 0
+    },
+    "a8": {
+      "ps": 5,
+      "ag": 2,
+      "rs": 1,
+      "rc": 0
+    },
+    "a9": {
+      "ps": 5,
+      "ag": 3,
+      "rs": 1,
+      "rc": 0
+    },
+    "pesos": {
+      "ps": 5,
+      "ag": 3,
+      "rs": 1,
+      "rc": 0
+    },
+    "kitEquipo": "libre_ff_a1e3w3_curva_124",
+    "arquetipoRC": "Vanguardia",
+    "ordenHabilidades": [
+      "esquive_perfecto",
+      "flujo",
+      "gancho",
+      "celeridad_imposible",
+      "c_c_c_combo_breaker",
+      "tag",
+      "elegancia",
+      "patada_quebradora"
+    ],
+    "modeloPorPunto": "200+30/20/10/1",
+    "cotrainScore": 0.7368,
+    "equipoLibre": {
+      "id": "libre_ff_a1e3w3_curva_124",
+      "armaduraPeso": 1,
+      "escudoPeso": 3,
+      "arma": {
+        "peso": 3,
+        "grados": [
+          1,
+          2,
+          4
+        ],
+        "tipoArma": "curva",
+        "tipoDano": "cortante"
+      }
+    },
+    "atrSecundario": "CON",
+    "freeform": true,
+    "heldoutN": 240,
+    "heldoutAcceptedPolish": true
+  },
+  "guardian": {
+    "ptsIniciales": {
+      "ps": 3,
+      "ag": 3,
+      "rs": 3,
+      "rc": 3
     },
     "orden": [
       "rs",
@@ -299,256 +523,32 @@
       "rs": 3,
       "rc": 2
     },
-    "kitEquipo": "libre_ff_a1e3w9_guardia_444",
-    "arquetipoRC": "Duelista",
-    "ordenHabilidades": [
-      "golpe_devastador",
-      "quebradizo",
-      "imparable",
-      "ira_acumulada",
-      "ricochet",
-      "calcificacion",
-      "palmada_sonica",
-      "ultimatum"
-    ],
-    "modeloPorPunto": "200+30/20/10/1",
-    "cotrainScore": 0.6236,
-    "equipoLibre": {
-      "id": "libre_ff_a1e3w9_guardia_444",
-      "armaduraPeso": 1,
-      "escudoPeso": 3,
-      "arma": {
-        "peso": 9,
-        "grados": [
-          4,
-          4,
-          4
-        ],
-        "tipoArma": "guardia",
-        "tipoDano": "cortante"
-      }
-    },
-    "atrSecundario": "VOL",
-    "freeform": true,
-    "heldoutN": 240,
-    "heldoutAcceptedPolish": false
-  },
-  "velocista": {
-    "ptsIniciales": {
-      "ps": 3,
-      "ag": 6,
-      "rs": 2,
-      "rc": 1
-    },
-    "orden": [
-      "ag",
-      "ag",
-      "rs",
-      "ps",
-      "rs",
-      "rc",
-      "rc",
-      "ps",
-      "ps"
-    ],
-    "a1": {
-      "ps": 0,
-      "ag": 1,
-      "rs": 0,
-      "rc": 0
-    },
-    "a2": {
-      "ps": 0,
-      "ag": 2,
-      "rs": 0,
-      "rc": 0
-    },
-    "a3": {
-      "ps": 0,
-      "ag": 2,
-      "rs": 1,
-      "rc": 0
-    },
-    "a4": {
-      "ps": 1,
-      "ag": 2,
-      "rs": 1,
-      "rc": 0
-    },
-    "a5": {
-      "ps": 1,
-      "ag": 2,
-      "rs": 2,
-      "rc": 0
-    },
-    "a6": {
-      "ps": 1,
-      "ag": 2,
-      "rs": 2,
-      "rc": 1
-    },
-    "a7": {
-      "ps": 1,
-      "ag": 2,
-      "rs": 2,
-      "rc": 2
-    },
-    "a8": {
-      "ps": 2,
-      "ag": 2,
-      "rs": 2,
-      "rc": 2
-    },
-    "a9": {
-      "ps": 3,
-      "ag": 2,
-      "rs": 2,
-      "rc": 2
-    },
-    "pesos": {
-      "ps": 3,
-      "ag": 2,
-      "rs": 2,
-      "rc": 2
-    },
-    "kitEquipo": "libre_ff_a1e0w6_precision_rango_414",
+    "kitEquipo": "libre_ff_a0e0w3_precisa_cac_223",
     "arquetipoRC": "Vanguardia",
     "ordenHabilidades": [
-      "patada_quebradora",
-      "flujo",
-      "gancho",
-      "celeridad_imposible",
-      "juego_de_pies",
-      "c_c_c_combo_breaker",
-      "esquive_perfecto",
-      "tiempo_en_una_botella"
-    ],
-    "modeloPorPunto": "200+30/20/10/1",
-    "cotrainScore": 0.7188,
-    "equipoLibre": {
-      "id": "libre_ff_a1e0w6_precision_rango_414",
-      "armaduraPeso": 1,
-      "escudoPeso": 0,
-      "arma": {
-        "peso": 6,
-        "grados": [
-          4,
-          1,
-          4
-        ],
-        "tipoArma": "precision_rango",
-        "tipoDano": "perforante"
-      }
-    },
-    "atrSecundario": "MEN",
-    "freeform": true,
-    "heldoutN": 240,
-    "heldoutAcceptedPolish": true
-  },
-  "guardian": {
-    "ptsIniciales": {
-      "ps": 3,
-      "ag": 3,
-      "rs": 3,
-      "rc": 3
-    },
-    "orden": [
-      "ag",
-      "ps",
-      "rs",
-      "ps",
-      "rs",
-      "rs",
-      "ps",
-      "rc",
-      "rc"
-    ],
-    "a1": {
-      "ps": 0,
-      "ag": 1,
-      "rs": 0,
-      "rc": 0
-    },
-    "a2": {
-      "ps": 1,
-      "ag": 1,
-      "rs": 0,
-      "rc": 0
-    },
-    "a3": {
-      "ps": 1,
-      "ag": 1,
-      "rs": 1,
-      "rc": 0
-    },
-    "a4": {
-      "ps": 2,
-      "ag": 1,
-      "rs": 1,
-      "rc": 0
-    },
-    "a5": {
-      "ps": 2,
-      "ag": 1,
-      "rs": 2,
-      "rc": 0
-    },
-    "a6": {
-      "ps": 2,
-      "ag": 1,
-      "rs": 3,
-      "rc": 0
-    },
-    "a7": {
-      "ps": 3,
-      "ag": 1,
-      "rs": 3,
-      "rc": 0
-    },
-    "a8": {
-      "ps": 3,
-      "ag": 1,
-      "rs": 3,
-      "rc": 1
-    },
-    "a9": {
-      "ps": 3,
-      "ag": 1,
-      "rs": 3,
-      "rc": 2
-    },
-    "pesos": {
-      "ps": 3,
-      "ag": 1,
-      "rs": 3,
-      "rc": 2
-    },
-    "kitEquipo": "libre_ff_a0e0w6_guardia_621",
-    "arquetipoRC": "Vanguardia",
-    "ordenHabilidades": [
-      "aureola",
       "golpe_del_juicio",
-      "el_sandwich_de_la_doble_muerte_de_historias_corrientes",
-      "justicia_desde_el_cielo",
-      "halo",
+      "fronteras_del_eden",
       "via_crucis",
-      "santuario"
+      "el_sandwich_de_la_doble_muerte_de_historias_corrientes",
+      "omnipresencia",
+      "halo",
+      "dies_irae"
     ],
     "modeloPorPunto": "200+30/20/10/1",
-    "cotrainScore": 0.6493,
+    "cotrainScore": 0.525,
     "equipoLibre": {
-      "id": "libre_ff_a0e0w6_guardia_621",
+      "id": "libre_ff_a0e0w3_precisa_cac_223",
       "armaduraPeso": 0,
       "escudoPeso": 0,
       "arma": {
-        "peso": 6,
+        "peso": 3,
         "grados": [
-          6,
           2,
-          1
+          2,
+          3
         ],
-        "tipoArma": "guardia",
-        "tipoDano": "cortante"
+        "tipoArma": "precisa_cac",
+        "tipoDano": "contundente"
       }
     },
     "atrSecundario": "AGI",
@@ -634,35 +634,34 @@
       "rs": 3,
       "rc": 2
     },
-    "kitEquipo": "libre_ff_a0e0w3_precisa_cac_223",
-    "arquetipoRC": "Vanguardia",
+    "kitEquipo": "libre_ff_a6e1w1_guardia_222",
+    "arquetipoRC": "Duelista",
     "ordenHabilidades": [
-      "mutilacion_del_alma",
       "apoptosis",
       "transfusion_animica",
-      "pneuma",
-      "aullido_profano",
+      "apoyo_efectivo",
       "caverna",
-      "fusion_espiritual"
+      "aullido_profano",
+      "camada"
     ],
     "modeloPorPunto": "200+30/20/10/1",
-    "cotrainScore": 0.5715,
+    "cotrainScore": 0.6007,
     "equipoLibre": {
-      "id": "libre_ff_a0e0w3_precisa_cac_223",
-      "armaduraPeso": 0,
-      "escudoPeso": 0,
+      "id": "libre_ff_a6e1w1_guardia_222",
+      "armaduraPeso": 6,
+      "escudoPeso": 1,
       "arma": {
-        "peso": 3,
+        "peso": 1,
         "grados": [
           2,
           2,
-          3
+          2
         ],
-        "tipoArma": "precisa_cac",
+        "tipoArma": "guardia",
         "tipoDano": "cortante"
       }
     },
-    "atrSecundario": "AGI",
+    "atrSecundario": "CON",
     "freeform": true,
     "heldoutN": 240,
     "heldoutAcceptedPolish": false
@@ -745,24 +744,23 @@
       "rs": 2,
       "rc": 2
     },
-    "kitEquipo": "libre_ff_a6e1w0_marcial_0",
+    "kitEquipo": "libre_ff_a3e3w0_marcial_0",
     "arquetipoRC": "Duelista",
     "ordenHabilidades": [
       "tentaculos",
-      "garras_terribles",
-      "gran_vortice",
       "depredacion",
+      "forma_monstruosa",
       "aberrante_ii_7",
+      "gran_vortice",
       "rastro_aterrador",
-      "pozo_protector",
       "calamidad"
     ],
     "modeloPorPunto": "200+30/20/10/1",
-    "cotrainScore": 0.6333,
+    "cotrainScore": 0.5903,
     "equipoLibre": {
-      "id": "libre_ff_a6e1w0_marcial_0",
-      "armaduraPeso": 6,
-      "escudoPeso": 1,
+      "id": "libre_ff_a3e3w0_marcial_0",
+      "armaduraPeso": 3,
+      "escudoPeso": 3,
       "arma": {
         "peso": 0,
         "grados": null,
@@ -783,14 +781,125 @@
       "rc": 5
     },
     "orden": [
+      "ps",
+      "ps",
       "rs",
       "rc",
       "ps",
       "ag",
       "rs",
       "rc",
+      "ag"
+    ],
+    "a1": {
+      "ps": 1,
+      "ag": 0,
+      "rs": 0,
+      "rc": 0
+    },
+    "a2": {
+      "ps": 2,
+      "ag": 0,
+      "rs": 0,
+      "rc": 0
+    },
+    "a3": {
+      "ps": 2,
+      "ag": 0,
+      "rs": 1,
+      "rc": 0
+    },
+    "a4": {
+      "ps": 2,
+      "ag": 0,
+      "rs": 1,
+      "rc": 1
+    },
+    "a5": {
+      "ps": 3,
+      "ag": 0,
+      "rs": 1,
+      "rc": 1
+    },
+    "a6": {
+      "ps": 3,
+      "ag": 1,
+      "rs": 1,
+      "rc": 1
+    },
+    "a7": {
+      "ps": 3,
+      "ag": 1,
+      "rs": 2,
+      "rc": 1
+    },
+    "a8": {
+      "ps": 3,
+      "ag": 1,
+      "rs": 2,
+      "rc": 2
+    },
+    "a9": {
+      "ps": 3,
+      "ag": 2,
+      "rs": 2,
+      "rc": 2
+    },
+    "pesos": {
+      "ps": 3,
+      "ag": 2,
+      "rs": 2,
+      "rc": 2
+    },
+    "kitEquipo": "libre_ff_a1e0w6_precisa_cac_153",
+    "arquetipoRC": "Vanguardia",
+    "ordenHabilidades": [
+      "levitacion",
+      "canalizacion_magnetica",
+      "invocacion_rayo",
+      "pararrayos",
+      "fulguracion",
+      "electricidad_dirigida",
+      "forma_tormenta"
+    ],
+    "modeloPorPunto": "200+30/20/10/1",
+    "cotrainScore": 0.6451,
+    "equipoLibre": {
+      "id": "libre_ff_a1e0w6_precisa_cac_153",
+      "armaduraPeso": 1,
+      "escudoPeso": 0,
+      "arma": {
+        "peso": 6,
+        "grados": [
+          1,
+          5,
+          3
+        ],
+        "tipoArma": "precisa_cac",
+        "tipoDano": "cortante"
+      }
+    },
+    "atrSecundario": "FUE",
+    "freeform": true,
+    "heldoutN": 240,
+    "heldoutAcceptedPolish": true
+  },
+  "futurista": {
+    "ptsIniciales": {
+      "ps": 2,
+      "ag": 2,
+      "rs": 6,
+      "rc": 2
+    },
+    "orden": [
+      "rs",
+      "rs",
       "ps",
       "ag",
+      "rc",
+      "rc",
+      "ps",
+      "rs",
       "rs"
     ],
     "a1": {
@@ -802,20 +911,20 @@
     "a2": {
       "ps": 0,
       "ag": 0,
-      "rs": 1,
-      "rc": 1
+      "rs": 2,
+      "rc": 0
     },
     "a3": {
       "ps": 1,
       "ag": 0,
-      "rs": 1,
-      "rc": 1
+      "rs": 2,
+      "rc": 0
     },
     "a4": {
       "ps": 1,
       "ag": 1,
-      "rs": 1,
-      "rc": 1
+      "rs": 2,
+      "rc": 0
     },
     "a5": {
       "ps": 1,
@@ -837,61 +946,61 @@
     },
     "a8": {
       "ps": 2,
-      "ag": 2,
-      "rs": 2,
+      "ag": 1,
+      "rs": 3,
       "rc": 2
     },
     "a9": {
       "ps": 2,
-      "ag": 2,
-      "rs": 3,
+      "ag": 1,
+      "rs": 4,
       "rc": 2
     },
     "pesos": {
       "ps": 2,
-      "ag": 2,
-      "rs": 3,
+      "ag": 1,
+      "rs": 4,
       "rc": 2
     },
-    "kitEquipo": "libre_ff_a6e0w1_guardia_222",
-    "arquetipoRC": "Duelista",
+    "kitEquipo": "libre_ff_a1e1w6_curva_621",
+    "arquetipoRC": "Vanguardia",
     "ordenHabilidades": [
-      "levitacion",
-      "resistencia_electrica",
-      "canalizacion_magnetica",
-      "electricidad_dirigida",
-      "hipercarga",
-      "invocacion_rayo",
-      "canalizacion_electrica"
+      "termodinamica_aplicada",
+      "adaptacion_refinada",
+      "defensas_adaptativas",
+      "infraestructura_de_red",
+      "adaptacion_absoluta",
+      "prototipos_de_robotica",
+      "deus_ex_machina"
     ],
     "modeloPorPunto": "200+30/20/10/1",
-    "cotrainScore": 0.5875,
+    "cotrainScore": 0.6979,
     "equipoLibre": {
-      "id": "libre_ff_a6e0w1_guardia_222",
-      "armaduraPeso": 6,
-      "escudoPeso": 0,
+      "id": "libre_ff_a1e1w6_curva_621",
+      "armaduraPeso": 1,
+      "escudoPeso": 1,
       "arma": {
-        "peso": 1,
+        "peso": 6,
         "grados": [
+          6,
           2,
-          2,
-          2
+          1
         ],
-        "tipoArma": "guardia",
+        "tipoArma": "curva",
         "tipoDano": "contundente"
       }
     },
-    "atrSecundario": "VOL",
+    "atrSecundario": "CON",
     "freeform": true,
     "heldoutN": 240,
-    "heldoutAcceptedPolish": false
+    "heldoutAcceptedPolish": true
   },
-  "futurista": {
+  "cronomante": {
     "ptsIniciales": {
-      "ps": 2,
-      "ag": 2,
-      "rs": 6,
-      "rc": 2
+      "ps": 1,
+      "ag": 3,
+      "rs": 2,
+      "rc": 6
     },
     "orden": [
       "ps",
@@ -967,16 +1076,17 @@
     "kitEquipo": "libre_ff_a0e0w6_guardia_342",
     "arquetipoRC": "Estratega",
     "ordenHabilidades": [
-      "ingenieria_improvisada",
-      "adaptacion_refinada",
-      "telemetria_avanzada",
-      "infraestructura_de_red",
-      "defensas_adaptativas",
-      "adaptacion_absoluta",
-      "deus_ex_machina"
+      "estasis",
+      "aceleracion",
+      "en_punto",
+      "reloj_de_bolsillo",
+      "tempo",
+      "crescendo",
+      "ajuste_de_agujas",
+      "fundicion_temporal"
     ],
     "modeloPorPunto": "200+30/20/10/1",
-    "cotrainScore": 0.7083,
+    "cotrainScore": 0.6257,
     "equipoLibre": {
       "id": "libre_ff_a0e0w6_guardia_342",
       "armaduraPeso": 0,
@@ -989,121 +1099,10 @@
           2
         ],
         "tipoArma": "guardia",
-        "tipoDano": "perforante"
-      }
-    },
-    "atrSecundario": "VOL",
-    "freeform": true,
-    "heldoutN": 240,
-    "heldoutAcceptedPolish": false
-  },
-  "cronomante": {
-    "ptsIniciales": {
-      "ps": 1,
-      "ag": 3,
-      "rs": 2,
-      "rc": 6
-    },
-    "orden": [
-      "rs",
-      "rc",
-      "ps",
-      "ag",
-      "rs",
-      "rc",
-      "ps",
-      "ag",
-      "rs"
-    ],
-    "a1": {
-      "ps": 0,
-      "ag": 0,
-      "rs": 1,
-      "rc": 0
-    },
-    "a2": {
-      "ps": 0,
-      "ag": 0,
-      "rs": 1,
-      "rc": 1
-    },
-    "a3": {
-      "ps": 1,
-      "ag": 0,
-      "rs": 1,
-      "rc": 1
-    },
-    "a4": {
-      "ps": 1,
-      "ag": 1,
-      "rs": 1,
-      "rc": 1
-    },
-    "a5": {
-      "ps": 1,
-      "ag": 1,
-      "rs": 2,
-      "rc": 1
-    },
-    "a6": {
-      "ps": 1,
-      "ag": 1,
-      "rs": 2,
-      "rc": 2
-    },
-    "a7": {
-      "ps": 2,
-      "ag": 1,
-      "rs": 2,
-      "rc": 2
-    },
-    "a8": {
-      "ps": 2,
-      "ag": 2,
-      "rs": 2,
-      "rc": 2
-    },
-    "a9": {
-      "ps": 2,
-      "ag": 2,
-      "rs": 3,
-      "rc": 2
-    },
-    "pesos": {
-      "ps": 2,
-      "ag": 2,
-      "rs": 3,
-      "rc": 2
-    },
-    "kitEquipo": "libre_ff_a0e0w3_precisa_cac_223",
-    "arquetipoRC": "Vanguardia",
-    "ordenHabilidades": [
-      "fundicion_temporal",
-      "fisura",
-      "prorroga",
-      "crescendo",
-      "en_punto",
-      "reverberacion",
-      "solsticio"
-    ],
-    "modeloPorPunto": "200+30/20/10/1",
-    "cotrainScore": 0.6278,
-    "equipoLibre": {
-      "id": "libre_ff_a0e0w3_precisa_cac_223",
-      "armaduraPeso": 0,
-      "escudoPeso": 0,
-      "arma": {
-        "peso": 3,
-        "grados": [
-          2,
-          2,
-          3
-        ],
-        "tipoArma": "precisa_cac",
         "tipoDano": "contundente"
       }
     },
-    "atrSecundario": "AGI",
+    "atrSecundario": "MEN",
     "freeform": true,
     "heldoutN": 240,
     "heldoutAcceptedPolish": false
@@ -1117,14 +1116,14 @@
     },
     "orden": [
       "rs",
-      "rc",
       "ps",
-      "ag",
       "rs",
+      "rs",
+      "ps",
       "rc",
       "ps",
-      "ag",
-      "rs"
+      "rs",
+      "ps"
     ],
     "a1": {
       "ps": 0,
@@ -1133,88 +1132,89 @@
       "rc": 0
     },
     "a2": {
-      "ps": 0,
+      "ps": 1,
       "ag": 0,
       "rs": 1,
-      "rc": 1
+      "rc": 0
     },
     "a3": {
       "ps": 1,
       "ag": 0,
-      "rs": 1,
-      "rc": 1
+      "rs": 2,
+      "rc": 0
     },
     "a4": {
       "ps": 1,
-      "ag": 1,
-      "rs": 1,
-      "rc": 1
+      "ag": 0,
+      "rs": 3,
+      "rc": 0
     },
     "a5": {
-      "ps": 1,
-      "ag": 1,
-      "rs": 2,
-      "rc": 1
+      "ps": 2,
+      "ag": 0,
+      "rs": 3,
+      "rc": 0
     },
     "a6": {
-      "ps": 1,
-      "ag": 1,
-      "rs": 2,
-      "rc": 2
+      "ps": 2,
+      "ag": 0,
+      "rs": 3,
+      "rc": 1
     },
     "a7": {
-      "ps": 2,
-      "ag": 1,
-      "rs": 2,
-      "rc": 2
+      "ps": 3,
+      "ag": 0,
+      "rs": 3,
+      "rc": 1
     },
     "a8": {
-      "ps": 2,
-      "ag": 2,
-      "rs": 2,
-      "rc": 2
+      "ps": 3,
+      "ag": 0,
+      "rs": 4,
+      "rc": 1
     },
     "a9": {
-      "ps": 2,
-      "ag": 2,
-      "rs": 3,
-      "rc": 2
+      "ps": 4,
+      "ag": 0,
+      "rs": 4,
+      "rc": 1
     },
     "pesos": {
-      "ps": 2,
-      "ag": 2,
-      "rs": 3,
-      "rc": 2
+      "ps": 4,
+      "ag": 0,
+      "rs": 4,
+      "rc": 1
     },
-    "kitEquipo": "libre_ff_a3e0w9_guardia_651",
-    "arquetipoRC": "Duelista",
+    "kitEquipo": "libre_ff_a0e3w9_guardia_615",
+    "arquetipoRC": "Vanguardia",
     "ordenHabilidades": [
-      "patada_con_impulso",
-      "proyectil_bramante",
-      "marana",
-      "retroceso_de_seda",
-      "sentido_aracnido",
+      "rechazo_enredado",
       "arma_viscosa",
-      "nodos_del_tejedor"
+      "proyectil_bramante",
+      "sentido_aracnido",
+      "jardin_de_seda",
+      "retroceso_de_seda",
+      "muneco_de_trapo",
+      "trampa_de_tarantula"
     ],
     "modeloPorPunto": "200+30/20/10/1",
-    "cotrainScore": 0.5514,
+    "cotrainScore": 0.5396,
     "equipoLibre": {
-      "id": "libre_ff_a3e0w9_guardia_651",
-      "armaduraPeso": 3,
-      "escudoPeso": 0,
+      "id": "libre_ff_a0e3w9_guardia_615",
+      "armaduraPeso": 0,
+      "escudoPeso": 3,
       "arma": {
         "peso": 9,
         "grados": [
           6,
-          5,
-          1
+          1,
+          5
         ],
         "tipoArma": "guardia",
         "tipoDano": "contundente"
       }
     },
-    "atrSecundario": "VOL",
+    "atrSecundario": "CAR",
     "freeform": true,
     "heldoutN": 240,
     "heldoutAcceptedPolish": false
@@ -1227,19 +1227,19 @@
       "rc": 6
     },
     "orden": [
-      "ag",
-      "ps",
-      "ps",
-      "ps",
-      "rs",
       "ps",
       "ag",
       "rs",
-      "rs"
+      "rc",
+      "ps",
+      "ag",
+      "rs",
+      "rc",
+      "ps"
     ],
     "a1": {
-      "ps": 0,
-      "ag": 1,
+      "ps": 1,
+      "ag": 0,
       "rs": 0,
       "rc": 0
     },
@@ -1250,79 +1250,79 @@
       "rc": 0
     },
     "a3": {
-      "ps": 2,
+      "ps": 1,
       "ag": 1,
-      "rs": 0,
+      "rs": 1,
       "rc": 0
     },
     "a4": {
-      "ps": 3,
+      "ps": 1,
       "ag": 1,
-      "rs": 0,
-      "rc": 0
+      "rs": 1,
+      "rc": 1
     },
     "a5": {
-      "ps": 3,
+      "ps": 2,
       "ag": 1,
       "rs": 1,
-      "rc": 0
+      "rc": 1
     },
     "a6": {
-      "ps": 4,
-      "ag": 1,
+      "ps": 2,
+      "ag": 2,
       "rs": 1,
-      "rc": 0
+      "rc": 1
     },
     "a7": {
-      "ps": 4,
-      "ag": 2,
-      "rs": 1,
-      "rc": 0
-    },
-    "a8": {
-      "ps": 4,
+      "ps": 2,
       "ag": 2,
       "rs": 2,
-      "rc": 0
+      "rc": 1
+    },
+    "a8": {
+      "ps": 2,
+      "ag": 2,
+      "rs": 2,
+      "rc": 2
     },
     "a9": {
-      "ps": 4,
+      "ps": 3,
       "ag": 2,
-      "rs": 3,
-      "rc": 0
+      "rs": 2,
+      "rc": 2
     },
     "pesos": {
-      "ps": 4,
+      "ps": 3,
       "ag": 2,
-      "rs": 3,
-      "rc": 0
+      "rs": 2,
+      "rc": 2
     },
-    "kitEquipo": "libre_ff_a0e0w3_doble_421",
-    "arquetipoRC": "Duelista",
+    "kitEquipo": "libre_ff_a0e0w6_guardia_342",
+    "arquetipoRC": "Estratega",
     "ordenHabilidades": [
-      "rabia_controlada",
-      "control_mental",
-      "exhalacion_psiquica",
-      "trance",
-      "posesion",
-      "mando_de_los_quebrados",
+      "gaslight_bueno",
       "posesion_de_chill",
+      "exhalacion_psiquica",
+      "gaslight_malo",
+      "rabia_controlada",
+      "posesion",
+      "imbuido_psionico",
       "pandemonium"
     ],
     "modeloPorPunto": "200+30/20/10/1",
-    "cotrainScore": 0.6444,
+    "cotrainScore": 0.6042,
     "equipoLibre": {
-      "id": "libre_ff_a0e0w3_doble_421",
+      "id": "libre_ff_a0e0w6_guardia_342",
       "armaduraPeso": 0,
       "escudoPeso": 0,
       "arma": {
-        "peso": 3,
+        "peso": 6,
         "grados": [
+          3,
           4,
-          2,
-          1
+          2
         ],
-        "tipoArma": "doble",
+        "tipoArma": "guardia",
         "tipoDano": "cortante"
       }
     },
@@ -1412,17 +1412,15 @@
     "kitEquipo": "libre_ff_a3e3w3_doble_232",
     "arquetipoRC": "Vanguardia",
     "ordenHabilidades": [
-      "tuneladora_de_metro",
-      "trampolin",
-      "desplazamiento",
+      "control_de_propiedad",
+      "terreno_moldeable",
+      "escombros",
       "placas_protectoras",
-      "rotonda",
-      "fuente",
-      "escultura",
-      "soterramiento_m30"
+      "desplazamiento",
+      "escultura"
     ],
     "modeloPorPunto": "200+30/20/10/1",
-    "cotrainScore": 0.6715,
+    "cotrainScore": 0.6271,
     "equipoLibre": {
       "id": "libre_ff_a3e3w3_doble_232",
       "armaduraPeso": 3,
@@ -1435,7 +1433,7 @@
           2
         ],
         "tipoArma": "doble",
-        "tipoDano": "contundente"
+        "tipoDano": "perforante"
       }
     },
     "atrSecundario": "VOL",
@@ -1451,81 +1449,81 @@
       "rc": 1
     },
     "orden": [
+      "rs",
       "rc",
-      "ag",
-      "ag",
+      "rs",
+      "ps",
       "rs",
       "ag",
-      "ps",
       "ag",
-      "ps",
+      "ag",
       "ps"
     ],
     "a1": {
       "ps": 0,
       "ag": 0,
-      "rs": 0,
-      "rc": 1
+      "rs": 1,
+      "rc": 0
     },
     "a2": {
       "ps": 0,
-      "ag": 1,
-      "rs": 0,
+      "ag": 0,
+      "rs": 1,
       "rc": 1
     },
     "a3": {
       "ps": 0,
-      "ag": 2,
-      "rs": 0,
+      "ag": 0,
+      "rs": 2,
       "rc": 1
     },
     "a4": {
-      "ps": 0,
-      "ag": 2,
-      "rs": 1,
+      "ps": 1,
+      "ag": 0,
+      "rs": 2,
       "rc": 1
     },
     "a5": {
-      "ps": 0,
-      "ag": 3,
-      "rs": 1,
+      "ps": 1,
+      "ag": 0,
+      "rs": 3,
       "rc": 1
     },
     "a6": {
       "ps": 1,
-      "ag": 3,
-      "rs": 1,
+      "ag": 1,
+      "rs": 3,
       "rc": 1
     },
     "a7": {
       "ps": 1,
-      "ag": 4,
-      "rs": 1,
+      "ag": 2,
+      "rs": 3,
       "rc": 1
     },
     "a8": {
-      "ps": 2,
-      "ag": 4,
-      "rs": 1,
+      "ps": 1,
+      "ag": 3,
+      "rs": 3,
       "rc": 1
     },
     "a9": {
-      "ps": 3,
-      "ag": 4,
-      "rs": 1,
+      "ps": 2,
+      "ag": 3,
+      "rs": 3,
       "rc": 1
     },
     "pesos": {
-      "ps": 3,
-      "ag": 4,
-      "rs": 1,
+      "ps": 2,
+      "ag": 3,
+      "rs": 3,
       "rc": 1
     },
-    "kitEquipo": "libre_ff_a0e0w6_curva_621",
-    "arquetipoRC": "Estratega",
+    "kitEquipo": "libre_ff_a0e1w6_asta_261",
+    "arquetipoRC": "Duelista",
     "ordenHabilidades": [
       "flanqueo_multiple",
-      "reposicion",
+      "recuperacion_grupal",
       "extrapolacion",
       "extrapolacion",
       "extrapolacion",
@@ -1534,26 +1532,26 @@
       "extrapolacion"
     ],
     "modeloPorPunto": "200+30/20/10/1",
-    "cotrainScore": 0.8833,
+    "cotrainScore": 0.6937,
     "equipoLibre": {
-      "id": "libre_ff_a0e0w6_curva_621",
+      "id": "libre_ff_a0e1w6_asta_261",
       "armaduraPeso": 0,
-      "escudoPeso": 0,
+      "escudoPeso": 1,
       "arma": {
         "peso": 6,
         "grados": [
-          6,
           2,
+          6,
           1
         ],
-        "tipoArma": "curva",
+        "tipoArma": "asta",
         "tipoDano": "cortante"
       }
     },
-    "atrSecundario": "FUE",
+    "atrSecundario": "AGI",
     "freeform": true,
     "heldoutN": 240,
-    "heldoutAcceptedPolish": true
+    "heldoutAcceptedPolish": false
   },
   "fenix": {
     "ptsIniciales": {
@@ -1566,12 +1564,12 @@
       "ps",
       "ag",
       "rs",
-      "rc",
-      "ps",
-      "ag",
+      "rs",
       "rs",
       "rc",
-      "ps"
+      "rc",
+      "rc",
+      "rc"
     ],
     "a1": {
       "ps": 1,
@@ -1594,70 +1592,70 @@
     "a4": {
       "ps": 1,
       "ag": 1,
-      "rs": 1,
-      "rc": 1
+      "rs": 2,
+      "rc": 0
     },
     "a5": {
-      "ps": 2,
+      "ps": 1,
       "ag": 1,
-      "rs": 1,
-      "rc": 1
+      "rs": 3,
+      "rc": 0
     },
     "a6": {
-      "ps": 2,
-      "ag": 2,
-      "rs": 1,
+      "ps": 1,
+      "ag": 1,
+      "rs": 3,
       "rc": 1
     },
     "a7": {
-      "ps": 2,
-      "ag": 2,
-      "rs": 2,
-      "rc": 1
+      "ps": 1,
+      "ag": 1,
+      "rs": 3,
+      "rc": 2
     },
     "a8": {
-      "ps": 2,
-      "ag": 2,
-      "rs": 2,
-      "rc": 2
+      "ps": 1,
+      "ag": 1,
+      "rs": 3,
+      "rc": 3
     },
     "a9": {
-      "ps": 3,
-      "ag": 2,
-      "rs": 2,
-      "rc": 2
+      "ps": 1,
+      "ag": 1,
+      "rs": 3,
+      "rc": 4
     },
     "pesos": {
-      "ps": 3,
-      "ag": 2,
-      "rs": 2,
-      "rc": 2
+      "ps": 1,
+      "ag": 1,
+      "rs": 3,
+      "rc": 4
     },
-    "kitEquipo": "libre_ff_a0e0w6_guardia_342",
-    "arquetipoRC": "Estratega",
+    "kitEquipo": "libre_ff_a1e1w6_duelo_261",
+    "arquetipoRC": "Duelista",
     "ordenHabilidades": [
-      "inmolacion",
+      "llamarada",
+      "forma_de_llama",
       "fogata",
       "resurgir_de_la_ceniza",
-      "forma_de_llama",
-      "lena",
-      "combustion",
-      "combustion_pura"
+      "tornado_de_fuego",
+      "fuego_blanco",
+      "carga_meteorica"
     ],
     "modeloPorPunto": "200+30/20/10/1",
-    "cotrainScore": 0.691,
+    "cotrainScore": 0.7208,
     "equipoLibre": {
-      "id": "libre_ff_a0e0w6_guardia_342",
-      "armaduraPeso": 0,
-      "escudoPeso": 0,
+      "id": "libre_ff_a1e1w6_duelo_261",
+      "armaduraPeso": 1,
+      "escudoPeso": 1,
       "arma": {
         "peso": 6,
         "grados": [
-          3,
-          4,
-          2
+          2,
+          6,
+          1
         ],
-        "tipoArma": "guardia",
+        "tipoArma": "duelo",
         "tipoDano": "cortante"
       }
     },

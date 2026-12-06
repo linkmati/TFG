@@ -64,6 +64,7 @@ function apiDe(ctx) {
     ANIMA_STATS_CONFIG, iniciativaEfectivaDe, reducirIniciativa,
     aplicarDano, aplicarEE, tieneEE, resolverAtaque,
     resolverAtaqueArea, objetivosArea, porcentajeArea,
+    zonalCarbon, resolverZonalCarbon, puedeAtaqueZonalCarbon, ejecutarAtaqueZonalCAC,
     recuperarAGPorMovimiento, ANIMA_POR_PUNTO_30_15, ANIMA_POR_PUNTO_30_20, ANIMA_POR_PUNTO_40_20,
     TABLA_DESARMADO_CARBON, danoDesarmadoPorStatCarbon, aplicarStatsTECCarbon, maxAATurnoDe,
     familiarUnidad, rentabilidadFamiliar,
@@ -6221,6 +6222,193 @@ seccion("45. Wave A: 7 variantes, perfiles RS, escuadron mixto, descanso y boss 
   probar("45.5 bossKitCarbon: turno 2/3 lanza area invocada + terreno dificil",
     boss45.est.bossTurnoCount === 2 && refBoss45.est.enTerrenoDificil === true,
     JSON.stringify({ turno: boss45.est.bossTurnoCount, dif: refBoss45.est.enTerrenoDificil }));
+}
+
+seccion("46. Ataque Zonal 0.14: AS o 20 AG, adyacente con exitos restantes y Curva");
+{
+  const RZ = api.reglasCarbon({ permitirContraataque: false });
+  const tiro4 = { n: 6, dados: [6, 6, 6, 6, 1, 1], exitos: 4, seises: 4 };
+
+  // 46.1: AS disponible -> consume AS. Sin AS -> paga 20 AG. Sin ninguno -> null.
+  const z1 = mk("guardian", 0);
+  z1.est.acciones = { ap: true, as: true, apExtra: false };
+  z1.est.ag = 100;
+  const zf1 = enemigo({ ag: 0, nombre: "Z1a" });
+  const zf2 = enemigo({ ag: 0, nombre: "Z1b" });
+  const rAS = api.zonalCarbon(z1, [zf1, zf2], {
+    defensa: "sin", objetivos: 2, tiroAtacante: tiro4,
+  }, RZ, 46);
+  probar("46.1 zonal consume AS cuando esta disponible",
+    Array.isArray(rAS) && z1.est.acciones.as === false && z1.est.ag === 100,
+    JSON.stringify({ as: z1.est.acciones.as, ag: z1.est.ag }));
+
+  const z2 = mk("guardian", 0);
+  z2.est.acciones = { ap: true, as: false, apExtra: false };
+  z2.est.ag = 20;
+  const zf3 = enemigo({ ag: 0, nombre: "Z2a" });
+  const zf4 = enemigo({ ag: 0, nombre: "Z2b" });
+  const rAG = api.zonalCarbon(z2, [zf3, zf4], {
+    defensa: "sin", objetivos: 2, tiroAtacante: tiro4,
+  }, RZ, 46);
+  probar("46.1 sin AS, zonal paga 20 AG",
+    Array.isArray(rAG) && z2.est.ag === 0 && (z2.est.stats.agGastado || 0) >= 20,
+    JSON.stringify({ ag: z2.est.ag, gastado: z2.est.stats.agGastado }));
+
+  z2.est.ag = 0;
+  const zf5 = enemigo({ ag: 0, nombre: "Z3a" });
+  const zf6 = enemigo({ ag: 0, nombre: "Z3b" });
+  probar("46.1 sin AS ni 20 AG, zonal falla",
+    api.zonalCarbon(z2, [zf5, zf6], {
+      defensa: "sin", objetivos: 2, tiroAtacante: tiro4,
+    }, RZ, 46) === null);
+
+  const zonalAtk = (extra) => {
+    const u = mk("guardian", 0, extra || {});
+    u.est.acciones = { ap: true, as: true, apExtra: false };
+    u.est.ag = 100;
+    return u;
+  };
+
+  // 46.2: AP + AS -> tirada TEC completa y primario + 1 adyacente.
+  const u2 = zonalAtk();
+  const f2a = enemigo({ ag: 0, nombre: "Prim2" });
+  const f2b = enemigo({ ag: 0, nombre: "Ady2" });
+  const log2 = [];
+  const r2 = api.ejecutarAtaqueZonalCAC(u2, f2a, [f2a, f2b],
+    { defensa: "sin", tiroAtacante: tiro4 }, RZ, log2, "46.2");
+  probar("46.2 AP+AS: golpea primario + 1 adyacente (2 objetivos)",
+    Array.isArray(r2) && r2.length === 2
+    && r2[0].objetivo === "Prim2" && r2[1].objetivo === "Ady2"
+    && u2.est.acciones.ap === false && u2.est.acciones.as === false,
+    JSON.stringify({ n: r2 && r2.length, ap: u2.est.acciones.ap, as: u2.est.acciones.as }));
+  probar("46.2 AP+AS: tirada TEC completa y exitos restantes",
+    r2[0].tiroAtacante.exitos === 4 && r2[1].tiroAtacante.exitos === 4
+    && log2.some(l => l.indexOf("Ataque Zonal") >= 0),
+    JSON.stringify({ e0: r2[0].tiroAtacante.exitos, e1: r2[1].tiroAtacante.exitos }));
+
+  // 46.3: AP + 20 AG cuando la AS ya se gasto.
+  const u3 = zonalAtk();
+  u3.est.acciones.as = false;
+  u3.est.ag = 100;
+  const agAntes3 = u3.est.ag;
+  const gastado3 = u3.est.stats.agGastado || 0;
+  const f3a = enemigo({ ag: 0, nombre: "Prim3" });
+  const f3b = enemigo({ ag: 0, nombre: "Ady3" });
+  const r3 = api.ejecutarAtaqueZonalCAC(u3, f3a, [f3a, f3b],
+    { defensa: "sin", tiroAtacante: tiro4 }, RZ, [], "46.3");
+  probar("46.3 AP + 20 AG: paga 20 AG y golpea 2 objetivos con restantes",
+    Array.isArray(r3) && r3.length === 2
+    && u3.est.ag === agAntes3 - 20
+    && (u3.est.stats.agGastado || 0) === gastado3 + 20
+    && r3[1].tiroAtacante.exitos === 4,
+    JSON.stringify({ n: r3 && r3.length, ag: u3.est.ag, gastado: u3.est.stats.agGastado }));
+
+  // 46.4: bloqueo parcial 2 de 4 -> 2 exitos restantes; bloqueo total -> 0.
+  const u4 = zonalAtk();
+  const f4a = enemigo({ ag: 500, nombre: "Block2" });
+  f4a.pj.atrs.FUE = 4;
+  const f4b = enemigo({ ag: 0, nombre: "BlockAdj" });
+  forzar(0.99);
+  const r4 = api.ejecutarAtaqueZonalCAC(u4, f4a, [f4a, f4b],
+    { defensa: "bloquear", tiroAtacante: tiro4 }, RZ, [], "46.4");
+  probar("46.4 bloqueo parcial 2: el adyacente recibe 2 exitos restantes",
+    Array.isArray(r4) && r4.length === 2
+    && r4[0].defensa === "bloquear" && r4[0].tiroDefensor.exitos === 2
+    && r4[0].exitosZonalDespues === 2
+    && r4[1].tiroAtacante.exitos === 2 && r4[1].defensa === "sin",
+    JSON.stringify({
+      def: r4 && r4[0].defensa, ex: r4 && r4[0].tiroDefensor && r4[0].tiroDefensor.exitos,
+      rest: r4 && r4[0].exitosZonalDespues, next: r4 && r4[1] && r4[1].tiroAtacante.exitos,
+    }));
+
+  const u4b = zonalAtk();
+  const f4c = enemigo({ ag: 500, nombre: "BlockAll" });
+  f4c.pj.atrs.FUE = 7;
+  const f4d = enemigo({ ag: 0, nombre: "NoHit" });
+  forzar(0.99);
+  const r4b = api.ejecutarAtaqueZonalCAC(u4b, f4c, [f4c, f4d],
+    { defensa: "bloquear", tiroAtacante: tiro4 }, RZ, [], "46.4b");
+  probar("46.4 bloqueo total 4: el adyacente NO recibe golpe",
+    Array.isArray(r4b) && r4b.length === 1 && r4b[0].exitosZonalDespues === 0,
+    JSON.stringify({ n: r4b && r4b.length, rest: r4b && r4b[0] && r4b[0].exitosZonalDespues }));
+
+  // 46.5: esquivar no reduce el pool compartido.
+  const u5 = zonalAtk();
+  const f5a = enemigo({ ag: 500, nombre: "Dodge" });
+  f5a.pj.atrs.AGI = 7;
+  const f5b = enemigo({ ag: 0, nombre: "DodgeAdj" });
+  forzar(0.99);
+  const r5 = api.ejecutarAtaqueZonalCAC(u5, f5a, [f5a, f5b],
+    { defensa: "esquivar", tiroAtacante: tiro4 }, RZ, [], "46.5");
+  probar("46.5 esquivar no reduce los exitos restantes",
+    Array.isArray(r5) && r5.length === 2
+    && r5[0].defensa === "esquivar"
+    && r5[0].exitosZonalDespues === 4
+    && r5[1].tiroAtacante.exitos === 4,
+    JSON.stringify({
+      def: r5 && r5[0].defensa, rest: r5 && r5[0].exitosZonalDespues,
+      next: r5 && r5[1] && r5[1].tiroAtacante.exitos,
+    }));
+
+  // 46.6: arma Curva (bonusZonal 1) -> primario + 2 adyacentes.
+  const u6 = zonalAtk({
+    equipoLibre: {
+      armaduraPeso: 0, escudoPeso: 0,
+      arma: { peso: 1, grados: [2, 2, 2], tipoArma: "curva" },
+    },
+  });
+  const f6 = [1, 2, 3].map(i => enemigo({ ag: 0, nombre: "Curva" + i }));
+  const r6 = api.ejecutarAtaqueZonalCAC(u6, f6[0], f6,
+    { defensa: "sin", tiroAtacante: tiro4 }, RZ, [], "46.6");
+  probar("46.6 arma Curva (bonusZonal 1): hasta 3 objetivos",
+    Array.isArray(r6) && r6.length === 3,
+    JSON.stringify({ n: r6 && r6.length }));
+
+  // 46.7: arma a distancia -> no hay Ataque Zonal CAC.
+  const u7 = mk("guardian", 0, {
+    equipoLibre: {
+      armaduraPeso: 0, escudoPeso: 0,
+      arma: { peso: 1, grados: [2, 2, 2], tipoArma: "precision_rango" },
+    },
+  });
+  u7.est.acciones = { ap: true, as: true, apExtra: false };
+  const f7 = [enemigo({}), enemigo({})];
+  probar("46.7 arma a distancia: puedeAtaqueZonalCarbon = false",
+    api.puedeAtaqueZonalCarbon(u7, f7, RZ) === false);
+
+  // 46.7b: Segador (corte_del_segador): zonal gratis sin AS ni AG.
+  const uSeg = mk("segador", 0);
+  uSeg.est.acciones = { ap: true, as: false, apExtra: false };
+  uSeg.est.ag = 0;
+  const fSeg1 = enemigo({ ag: 0, nombre: "SegPrim" });
+  const fSeg2 = enemigo({ ag: 0, nombre: "SegAdj" });
+  const rSeg = api.ejecutarAtaqueZonalCAC(uSeg, fSeg1, [fSeg1, fSeg2],
+    { defensa: "sin", tiroAtacante: tiro4 }, RZ, [], "46.7b");
+  probar("46.7b Segador corte_del_segador: zonal gratis sin AS ni AG",
+    Array.isArray(rSeg) && rSeg.length === 2
+    && uSeg.est.ag === 0 && uSeg.est.acciones.ap === false,
+    JSON.stringify({ n: rSeg && rSeg.length, ag: uSeg.est.ag, ids: idsDe(uSeg) }));
+
+  // 46.8: ATK_ZONAL en el catalogo ML + pesos antiguos sin desplazar logits.
+  const PILOTO = require(path.join(DIR, "ml/piloto_runtime.js"));
+  const catML = PILOTO.obtenerCatalogoClase("cazador", {
+    crearPJCarbon: api.crearPJCarbon, habilidadesConocidas: api.habilidadesConocidas,
+  }, RZ);
+  const modeloML = PILOTO.cargarModelo("cazador");
+  const rawML = JSON.parse(fs.readFileSync(path.join(DIR, "ml/pesos/cazador.json"), "utf8"));
+  const ziML = catML.idToIdx["ATK_ZONAL"];
+  let filaCero = true;
+  if (modeloML && ziML != null) {
+    for (let j = 0; j < modeloML.h2; j++) {
+      if (modeloML.w3[ziML * modeloML.h2 + j] !== 0) { filaCero = false; break; }
+    }
+  }
+  probar("46.8 catalogo ML expone ATK_ZONAL al final",
+    ziML != null && ziML === catML.nAct - 1 && modeloML.actions[ziML] === "ATK_ZONAL");
+  probar("46.8 pesos antiguos cargan sin desplazar logits (accion extra a cero)",
+    Boolean(modeloML) && modeloML.nAct === rawML.n_act + 1
+    && modeloML.actions.slice(0, rawML.n_act).join(",") === rawML.actions.join(",")
+    && modeloML.b3[ziML] === 0 && filaCero);
 }
 
 console.log(`\n${ok} ok, ${fallos} fallas`);

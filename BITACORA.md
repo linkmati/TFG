@@ -1080,6 +1080,18 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   - `BITACORA.md`
 - **Veredicto:** **9/9 suites en verde** (`test_sots_system` 18/18, `test_carbon` **220/220**, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 57/57, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **713/713**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 20` **111/111** [`Heur 51.7% → ML 75.6%`]; 0 archivos congelados mutados).
 
+---
+
+## 2026-12-04 — Ataque Zonal (`AS` o `20 AG` → criatura adyacente con éxitos restantes) en motor, heurística y piloto ML
+
+- **Cambio:**
+  - `core/motor_runtime.js`:
+    - `zonalCarbon`: consume `AS` si está libre, y si no permite pagar **`20 AG`** (`costeZonalAG * multCosteAturdCarbon`).
+    - Nuevos `puedeAtaqueZonalCarbon` y `ejecutarAtaqueZonalCAC`: para ataques CAC contra `≥ 2` enemigos vivos, cuesta **`AS` o `20 AG`** (gratis para Segador con `corte_del_segador`) y golpea al primario + **1 criatura adyacente** (`+1` con arma `curva`, `bonusZonal: 1`) usando los **éxitos restantes** tras `bloquear/desviar/rebatir/resistir` (`esquivar` no reduce el pool). Cableado en la heurística `turnoCarbonAcciones`.
+  - `ml/piloto_runtime.js` y `ml/rl_worker.js`: añadida la acción aprendible **`ATK_ZONAL`** al final del catálogo (`100%` retrocompatible con pesos guardados por mapeo por nombre sin desplazar logits) y soporte en el teacher BC.
+  - `test_nuevos_fixes.js`: añadida Sección 46 (+14 aserciones → **`727/727`**).
+- **Veredicto:** **9/9 suites en verde** (`test_sots_system` 18/18, `test_carbon` 220/220, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 57/57, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **727/727**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 10` **111/111** [`Heur 52.5% → ML 76.8%`]; 0 archivos congelados mutados).
+
 
 ---
 

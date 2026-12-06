@@ -482,6 +482,18 @@ function _heuristicTeacherAction(obs, mask, meta, ctx, reglasBase) {
     if (h.id === "deus_ex_machina" || h.id === "matriz_de_ejecucion") return idx;
   }
 
+  // 3b) Ataque Zonal CAC: con ≥2 rivales vivos y pago seguro, el profesor BC
+  // demuestra ATK_ZONAL para que reciba señal de entrenamiento.
+  const zonalIdx = cat && cat.idToIdx ? cat.idToIdx["ATK_ZONAL"] : -1;
+  if (zonalIdx != null && zonalIdx >= 0 && mask[zonalIdx]
+    && ctx.deps && typeof ctx.deps.puedeAtaqueZonalCarbon === "function") {
+    const vivosZ = typeof ctx.deps._enemigosVivosDe === "function"
+      ? ctx.deps._enemigosVivosDe(u, foe, rHeur) : [foe];
+    if (vivosZ.length >= 2 && ctx.deps.puedeAtaqueZonalCarbon(u, vivosZ, rHeur)) {
+      return zonalIdx;
+    }
+  }
+
   // 4) Mejor ataque (habilidad vs ATK_NORMAL) por valorAtaqueHabilidad / valorAtaqueNormal
   const esAS = !acc.ap && !acc.apExtra;
   const atkOpts = { esAS, accion: esAS ? "as" : "ap", preferAP: !esAS };

@@ -35,6 +35,10 @@
     "DEF_BLOQ",    // 6: bloquear
   ];
   const FIXED_COUNT = FIXED_ACTIONS.length; // 7
+  // Acción zonal (SOTS 0.14). Se añade AL FINAL del catálogo para no desplazar
+  // los índices históricos de las habilidades. Los pesos antiguos sin esta
+  // acción reciben una fila extra a cero al cargarse (ver `cargarModelo`).
+  const ZONAL_ACTION = "ATK_ZONAL";
 
   if (root && !root.SOTS_SIM_DIR && typeof __dirname === "string" && typeof require === "function") {
     try { root.SOTS_SIM_DIR = require("path").resolve(__dirname, ".."); } catch (e) {}
@@ -100,19 +104,34 @@
             w2: Float32Array.from(raw.weights.w2), b2: Float32Array.from(raw.weights.b2),
             w3: Float32Array.from(raw.weights.w3), b3: Float32Array.from(raw.weights.b3),
           };
+      // Backward compatibility: los pesos guardados antes de Ataque Zonal no
+      // tienen ATK_ZONAL. Se añade al final con una fila de pesos a cero, de
+      // modo que los logits/índices antiguos NO se desplazan.
+      const acciones = Array.isArray(raw.actions) ? raw.actions.slice() : [];
+      if (acciones.indexOf(ZONAL_ACTION) < 0) acciones.push(ZONAL_ACTION);
+      const nAct = acciones.length;
+      const nRaw = Number(raw.n_act) || (Array.isArray(raw.actions) ? raw.actions.length : nAct);
+      if (nAct > nRaw) {
+        const w3 = new Float32Array(nAct * raw.h2);
+        w3.set(dec.w3.subarray(0, Math.min(dec.w3.length, w3.length)));
+        const b3 = new Float32Array(nAct);
+        b3.set(dec.b3.subarray(0, Math.min(dec.b3.length, nAct)));
+        dec.w3 = w3;
+        dec.b3 = b3;
+      }
       const modelo = {
         clase: raw.clase,
         obsDim: raw.obs_dim || OBS_DIM,
         h1: raw.h1,
         h2: raw.h2,
-        nAct: raw.n_act,
-        actions: raw.actions,
-        actionToIdx: Object.fromEntries(raw.actions.map((a, i) => [a, i])),
+        nAct,
+        actions: acciones,
+        actionToIdx: Object.fromEntries(acciones.map((a, i) => [a, i])),
         ...dec,
         // Scratch buffers reutilizables (cero GC en el hot loop)
         _z1: new Float32Array(raw.h1),
         _z2: new Float32Array(raw.h2),
-        _logits: new Float32Array(raw.n_act),
+        _logits: new Float32Array(nAct),
       };
       _weightsCache.set(key, modelo);
       return modelo;
@@ -181,6 +200,7 @@
       }
     }
     const actions = FIXED_ACTIONS.concat(skillIds);
+    if (actions.indexOf(ZONAL_ACTION) < 0) actions.push(ZONAL_ACTION);
     const cat = {
       clase: claseId,
       actions,
@@ -631,6 +651,14 @@
         mask[idx] = 1;
       }
     }
+    // Ataque Zonal CAC: AP (o AS) + AS/20 AG contra ≥2 rivales vivos.
+    const idxZonal = cat.idToIdx ? cat.idToIdx[ZONAL_ACTION] : -1;
+    if (idxZonal != null && idxZonal >= 0 && !foe.est.caido
+      && typeof deps.puedeAtaqueZonalCarbon === "function") {
+      const vivosZ = typeof deps._enemigosVivosDe === "function"
+        ? deps._enemigosVivosDe(u, foe, reglas) : [foe];
+      if (deps.puedeAtaqueZonalCarbon(u, vivosZ, reglas)) mask[idxZonal] = 1;
+    }
     // Cronomante: con RC casi al máximo, no permitir que PASS/ATK_NORMAL
     // entierren una habilidad legal en el primer paso (evita el hoarding).
     let anyHabLegal = false;
@@ -761,6 +789,21 @@
     }
 
     const id = cat.actions[actionIdx];
+    if (id === ZONAL_ACTION) {
+      if (typeof deps.puedeAtaqueZonalCarbon !== "function"
+        || typeof deps.ejecutarAtaqueZonalCAC !== "function") {
+        return { done: true, attacked: false };
+      }
+      const vivosZ = typeof deps._enemigosVivosDe === "function"
+        ? deps._enemigosVivosDe(u, foe, reglas) : [foe];
+      const targetZ = deps.objetivoAtaqueDe ? deps.objetivoAtaqueDe(u, foe, reglas) : foe;
+      if (!targetZ || targetZ.est.caido
+        || !deps.puedeAtaqueZonalCarbon(u, vivosZ, reglas)) {
+        return { done: false, attacked: false };
+      }
+      const resZ = deps.ejecutarAtaqueZonalCAC(u, targetZ, vivosZ, {}, reglas, log, "ml:zonal");
+      return { done: false, attacked: Boolean(resZ && resZ.length) };
+    }
     const h = mapaHab.get(id);
     if (!h) return { done: true, attacked: false };
     usadasTurno.add(h.id);
@@ -798,7 +841,21 @@
     }
     const modelo = cargarModelo(claseId, reglas && reglas.mlPesosDir);
     if (!modelo) return -1;
-    return forwardArgmax(modelo, obs, mask);
+    const cat = ctx && ctx.cat;
+    if (!cat || !cat.idToIdx || !Array.isArray(modelo.actions)) {
+      return forwardArgmax(modelo, obs, mask);
+    }
+    // Mapeo por NOMBRE: un modelo antiguo solo puede elegir las acciones que
+    // conoce; ATK_ZONAL (o cualquier acción nueva) se enmascara sin desplazar
+    // ningún logit ni provocar errores de dimensión.
+    const maskModelo = new Uint8Array(modelo.nAct);
+    for (let i = 0; i < modelo.nAct; i++) {
+      const idxCat = cat.idToIdx[modelo.actions[i]];
+      maskModelo[i] = idxCat != null && mask[idxCat] ? 1 : 0;
+    }
+    const idxModelo = forwardArgmax(modelo, obs, maskModelo);
+    const idxCat = cat.idToIdx[modelo.actions[idxModelo]];
+    return idxCat != null ? idxCat : -1;
   }
 
   function tieneModeloDisponible(u, reglas) {
@@ -1025,6 +1082,8 @@
     CLASES_TODAS,
     FIXED_ACTIONS,
     FIXED_COUNT,
+    ZONAL_ACTION,
+    ATK_ZONAL: ZONAL_ACTION,
     cargarModelo,
     limpiarCacheModelos,
     obtenerCatalogoClase,
