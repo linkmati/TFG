@@ -1092,6 +1092,29 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   - `test_nuevos_fixes.js`: añadida Sección 46 (+14 aserciones → **`727/727`**).
 - **Veredicto:** **9/9 suites en verde** (`test_sots_system` 18/18, `test_carbon` 220/220, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` 57/57, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **727/727**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 10` **111/111** [`Heur 52.5% → ML 76.8%`]; 0 archivos congelados mutados).
 
+---
+
+## 2026-12-04 (Parte 2) — Auditoría desde logs reales: 16 fixes de fidelidad SOTS 0.14 + Logs de combate extensivos auditables (`docs/logs_combate_15clases.md`)
+
+- **Fixes aplicados (3 oleadas verificadas):**
+  1. **Nativas de las 15 clases (`carbon_ops.js`, `kits/carbon_extra.js`):** Guardián recibe sus 7 nativas gratis (`bendicion`, `alas_doradas`, `golpe_del_juicio`, `esquirla_luminosa`, `aleteo_majestuoso`, `aureola`, `fronteras_del_eden`) y las 5 clases extra llevan `catDoc: "nativa"` en todas sus nativas.
+  2. **Inicio de combate y recuperación (`core/motor_runtime.js`):** PJs arrancan siempre a **`AG = agMax`** y **`RC = ceil(rcMax / 2)`** (antes `floor(rcMax / 3)`); `recuperarAGPorMovimiento` usa `u.d.recup` real (no `10` fijo).
+  3. **RS discretas en decenas exactas (`core/motor_runtime.js`, `grupo/equipo.js`):** `repartirRSCarbon` (bloques de 10, `×2` no físicos repartidos equitativamente de 10 en 10), `cuantizarRSCarbon` y `aplicarPerfilRSEnemigoCarbon` garantizan que todo `rsSplit[t]` sea múltiplo exacto de `10` (nunca `54`/`21`/`39`/`14`).
+  4. **Escudos (`core/motor_runtime.js`):** eliminado `blindaje: p * 5` en `crearEscudoLibreCarbon` (`blindaje: 0` en todos; solo peso 9 da **`+30 RS` a todos los daños al bloquear**); eliminado el límite `1/ciclo` en `Proteger Aliado` de Escudo `6+`.
+  5. **Guardián (`Alas Doradas` y `Esquirla Luminosa`):** eliminados el `+40` de escudo plano y la postura inventada `+1 ventaja def`; acción = `Vuelo Sagrado` (enmascarada si ya vuela), reacción = `Bloqueo Divino` con **`TEC`** actuando como escudo peso `>3` (CAC/proyectil/área). `Esquirla Luminosa` marcada como **`proyectil: true, esRango: true`**.
+  6. **Flanqueo persistente:** eliminado el borrado tras el 1.º ataque (`motor_runtime.js:5132`); el flanqueo permanece hasta el próximo `inicioTurno` de la criatura flanqueada.
+  7. **Imbuidos y EE sobre imbuidos:** los imbuidos no se aplican si el ataque base hizo `0` daño real, y los EE sobre un imbuido no entran si el propio imbuido fue absorbido a `0`.
+  8. **Segador (`Sembrado`, `Vendaval`, `Hambre Espectral`):** `Sembrado` crea `+3 Semillas de Alma` que brotan al próximo `inicioTurno` salvo que se use `Vendaval` (brotación inmediata); eliminado suelo `Math.max(1)` en `Hambre Espectral` (0 Terror → 0 curación).
+  9. **Tormenta (`Sobrecarga`):** enmascarada cuando `ag >= agMax` (aclarado: recupera `AG`, no `PS`).
+  10. **Logs extensivos y auditables (`core/motor_runtime.js` + `docs/logs_combate_15clases.md`):** añadidos dados crudos `[6,5,3,2]` y modificadores (`vent/desv/prof/penal`) en ataque y defensa, desglose `bruto − RS(tipo) − esc = neto`, registro `[EE] +N cargas (actual/umbral)` en cada incremento y snapshot `[Fin turno]` completo. Regenerado `docs/logs_combate_15clases.md` (`381 KB`, `4.258` líneas, 7/7 variantes, `VERIFICADO — todas las comprobaciones en verde`).
+  11. **Nueva tabla de daño desarmado (`TABLA_DESARMADO_CARBON`) y CLI de alta `G`:** actualizadas filas `11 → [50, 60, 40]` y `12 → [50, 75, 40]` (tope estricto en `12`, `+3` celestial verificado para `Destructor`, `Arquitecto-F`, `Tejedor` y `Aberrante` Tentáculos); añadidos flags `--g`, `--heldout`, `--s1-eps`, `--s2-eps` en `ml/train_pilotos.py` (`test_nuevos_fixes` **`780/780`**).
+- **Archivos:**
+  - `simulador/nuevo_sim_carbon/systems/sots/habilidades/carbon_ops.js`, `kits/carbon_extra.js`
+  - `simulador/nuevo_sim_carbon/core/motor_runtime.js`, `grupo/equipo.js`, `ml/piloto_runtime.js`
+  - `simulador/nuevo_sim_carbon/test_nuevos_fixes.js` (Secciones 47, 48 y 49 → **777/777**), `test_carbon.js`, `test_sots_system.js`, `test_spec_usuario.js`
+  - `docs/logs_combate_15clases.md`, `BITACORA.md`
+- **Veredicto:** **9/9 suites en verde** (`test_sots_system` 18/18, `test_carbon` **220/220**, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` **57/57**, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **777/777**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 10` **111/111** [`Heur 57.6% → ML 81.3%`]; 0 archivos congelados mutados).
+
 
 ---
 

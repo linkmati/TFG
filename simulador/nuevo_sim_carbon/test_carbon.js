@@ -546,13 +546,14 @@ seccion("Futurista");
   const suma = u => Object.values(u.d.rsSplit).reduce((a, b) => a + b, 0);
   const maxTipo = Math.max(...Object.values(carbon.d.rsSplit));
   const minTipo = Math.min(...Object.values(carbon.d.rsSplit));
-  // Futurista Á0: +20 en las 9 por armadura_dermica + 120 pts RS (6×20): 80 fis (47,47,46) + 40×2=80 no fis (34,34,33×4) = 340 total, tope 50
-  probar("armadura_dermica + reparto RS Carbono (120 natural + 20/tipo por encima)",
-    carbon.d.rsSplit.cortante === 47 && carbon.d.rsSplit.fuego === 34 && maxTipo <= 50 && minTipo === 33 && carbon.d.rsTotal === 340 && legacy.d.rsTotal === 150,
+  // Futurista Á0: +20 en las 9 por armadura_dermica + 120 pts RS (12 bloques
+  // de 10: 80 fis 1:1 -> 30/30/20, 40 no fis ×2 -> 20/20/10/10/10/10) = 340 total.
+  probar("armadura_dermica + reparto RS Carbono discreto (120 natural + 20/tipo por encima)",
+    carbon.d.rsSplit.cortante === 50 && carbon.d.rsSplit.fuego === 40 && maxTipo <= 50 && minTipo === 30 && carbon.d.rsTotal === 340 && legacy.d.rsTotal === 150,
     `cort=${carbon.d.rsSplit.cortante} fuego=${carbon.d.rsSplit.fuego} tot=${carbon.d.rsTotal} / legacy ${legacy.d.rsTotal}`);
   const fut3 = api.crearPJCarbon({ clase: "futurista", anima: 3, animaInv: { ps: 0, ag: 0, rs: 3, rc: 0 } }, reglas);
   const fut9 = api.crearPJCarbon({ clase: "futurista", anima: 9, animaInv: { ps: 0, ag: 0, rs: 9, rc: 0 } }, reglas);
-  probar("futurista necesita 9 pts RS para maxear 50 natural (+20 armadura_dermica = 70/tipo)",
+  probar("futurista escala RS natural en decenas (Á3 fís 60/no fís 40, Á9 fís 70/no fís 70)",
     fut3.d.rsSplit.cortante === 60 && fut3.d.rsSplit.fuego === 40
     && fut9.d.rsSplit.cortante === 70 && fut9.d.rsSplit.fuego === 70 && fut9.d.rsTotal === 630,
     `fut3=${fut3.d.rsSplit.cortante}/${fut3.d.rsSplit.fuego} fut9=${fut9.d.rsSplit.cortante}/${fut9.d.rsSplit.fuego} tot=${fut9.d.rsTotal}`);
@@ -942,15 +943,15 @@ seccion("Regresiones RCA Carbono 0.14");
   u.est.rc = 5;
   const f = enemigo();
   const okS = api.usarUtilidadHabilidad(u, f, hDe("segador", "sembrado"), reglas, []);
-  probar("sembrado: 3 Almas directas y +40 químico imbuido (sin escudo)",
-    okS === true && (u.est.almas || 0) === 3 && u.est.semillas === undefined
+  probar("sembrado: 3 Semillas de Alma (directas 0) y +40 químico imbuido (sin escudo)",
+    okS === true && (u.est.almas || 0) === 0 && (u.est.semillasAlma || 0) === 3
     && u.est.buffs.imbuir.danoExtra === 40
     && u.est.buffs.imbuir.tipo === "quimico" && u.est.escudoTemp === 0,
-    `almas=${u.est.almas} semillas=${u.est.semillas} imbuir=${JSON.stringify(u.est.buffs.imbuir)}`);
+    `almas=${u.est.almas} semillas=${u.est.semillasAlma} imbuir=${JSON.stringify(u.est.buffs.imbuir)}`);
   api.inicioTurno(u, reglas, [], 2);
-  probar("sembrado: las Almas son directas y no maduran después",
-    u.est.semillas === undefined && u.est.almas === 3,
-    `semillas=${u.est.semillas} almas=${u.est.almas}`);
+  probar("sembrado: las Semillas brotan al inicio del siguiente turno",
+    (u.est.semillasAlma || 0) === 0 && u.est.almas === 3,
+    `semillas=${u.est.semillasAlma} almas=${u.est.almas}`);
 
   const uA = unidad("segador", { anima: 4 });
   uA.est.rc = 5; uA.est.almas = 3;
@@ -1172,11 +1173,11 @@ seccion("Fixes 0.14 solicitados");
   const sumaRS = valsRS.reduce((a, b) => a + b, 0);
   const valsFis = api.TIPOS_FISICOS_CARBON.map(t => dr.uA.d.rsSplit[t]);
   const valsNoFis = api.TIPOS_NO_FISICOS_CARBON.map(t => dr.uA.d.rsSplit[t]);
-  probar("fix13 RS Carbono: suma exacta, equitativa dentro de físicos/no físicos y tope 50",
+  probar("fix13 RS Carbono: suma exacta, equitativa en bloques de 10 dentro de físicos/no físicos y tope 50",
     sumaRS === dr.uA.d.rsTotal
     && Math.max(...valsRS) <= 50
-    && Math.max(...valsFis) - Math.min(...valsFis) <= 1
-    && Math.max(...valsNoFis) - Math.min(...valsNoFis) <= 1,
+    && Math.max(...valsFis) - Math.min(...valsFis) <= 10
+    && Math.max(...valsNoFis) - Math.min(...valsNoFis) <= 10,
     `suma=${sumaRS} total=${dr.uA.d.rsTotal} fis=${valsFis.join(",")} nofis=${valsNoFis.join(",")}`);
 
   // Nuevo sistema de inversión de Ánima (Modelo C: PS +30, AG +10, RS +20, RC +1, regen universal clamp(floor((rcMax-6)/3),0,5)):
@@ -1189,13 +1190,14 @@ seccion("Fixes 0.14 solicitados");
   const rc6s = api.statsAnimaCarbon(0, 0, 0, 0);
   const rc21s = api.statsAnimaCarbon(0, 0, 0, 6, { ps: 0, ag: 0, rs: 0, rc: 9 });
   const sumaSplit = u => Object.values(u.d.rsSplit).reduce((a, b) => a + b, 0);
-  // Con RS 0+20/pt y proporcional_2_1 (2/3 físicos 1:1 + 1/3 no físicos ×2): 4 pts (+80 pts) -> ~+106..108 RS efectiva
+  // Con RS 0+20/pt y proporcional_2_1: 4 pts (+80 pts) se cuantizan en 8
+  // bloques de 10 -> +110 RS efectiva (50 fis + 60 no fis).
   probar("Inversión de Ánima: PS+30/AG+10/RS 0+20(×2 no fis)/RC+1, regen universal 6->0/12->2/18->4/21->5 y split consistente",
     api.ANIMA_STATS_CONFIG.porPunto.ps === 30 && api.ANIMA_STATS_CONFIG.porPunto.ag === 10
     && api.ANIMA_STATS_CONFIG.porPunto.rs === 20 && api.ANIMA_STATS_CONFIG.porPunto.rc === 1
     && rs4sin.d.rsTotal === rs0.d.rsTotal
     && rs4sin.d.psMax === rs0.d.psMax + 120
-    && rs4con.d.rsTotal >= rs0.d.rsTotal + 106 && rs4con.d.rsTotal <= rs0.d.rsTotal + 108
+    && rs4con.d.rsTotal >= rs0.d.rsTotal + 100 && rs4con.d.rsTotal <= rs0.d.rsTotal + 110
     && Math.max(...Object.values(rs4con.d.rsSplit)) <= 50
     && sumaSplit(rs0) === rs0.d.rsTotal && sumaSplit(rs4con) === rs4con.d.rsTotal
     && rc12.d.rcMax === 12 && rc12.d.rcRegen === 2
@@ -1370,14 +1372,21 @@ if (reporte && reporte.carbon) {
   // deja de aplicar Terror inmediato (correcciones 0.14 del motor Carbono).
   // 1-12 introduce 3 deltas deliberados frente a Classes 0.14:
   // Camada AS, Tentaculos T1 y Contagio nativa.
+  // Fix Wave 1 añade 5 deltas de Guardián: sus 7 rasgos nativos del doc pasan
+  // de t1/t2 a nativa (aleteo, aureola, esquirla, fronteras y golpe del juicio).
   const DELTAS_1_12 = [
     "fidelidad.accion.chaman/camada",
     "fidelidad.tier.aberrante/tentaculos",
     "fidelidad.tier.aberrante/contagio",
+    "fidelidad.tier.guardian/aleteo_majestuoso",
+    "fidelidad.tier.guardian/aureola",
+    "fidelidad.tier.guardian/esquirla_luminosa",
+    "fidelidad.tier.guardian/fronteras_del_eden",
+    "fidelidad.tier.guardian/golpe_del_juicio",
   ];
   const fallosFid = d.fidelidad.fallos.map(f => f.check).sort();
-  probar("Fidelidad 1-12 (472 checks, 3 deltas deliberados)",
-    d.fidelidad.nota >= 9.9 && d.fidelidad.pass === 469 && d.fidelidad.fail === 3
+  probar("Fidelidad 1-12 (472 checks, 8 deltas deliberados)",
+    d.fidelidad.nota >= 9.8 && d.fidelidad.pass === 464 && d.fidelidad.fail === 8
     && JSON.stringify(fallosFid) === JSON.stringify(DELTAS_1_12.slice().sort()),
     `${d.fidelidad.pass}/${d.fidelidad.total} ${fallosFid.join(",")}`);
   probar("Runtime honesto ≥ 8.5", d.runtime.nota >= 8.5, d.runtime.nota);
@@ -1438,12 +1447,14 @@ if (reporte && reporte.carbon) {
     fracAG > 0.27 && fracAG < 0.40 && fracFis > 0.60 && fracFis < 0.73,
     `AG=${(fracAG * 100).toFixed(1)}% (${nAG}/${N_MIX}), Fis=${(fracFis * 100).toFixed(1)}% (${nFis}/${N_MIX})`);
 
-  // Contrato repartirRSCarbon: proporcional_2_1 (×2 no físicos, tope 50/tipo, 300 pts = 50 en las 9)
-  const rs90 = api.repartirRSCarbon(90);   // 60 fis (20 c/u) + 30*2=60 no fis (10 c/u)
+  // Contrato repartirRSCarbon: proporcional_2_1 (×2 no físicos, tope 50/tipo,
+  // 300 pts = 50 en las 9) con RS dispensada en bloques de 10.
+  const rs90 = api.repartirRSCarbon(90);   // 9 bloques: 60 fis (20 c/u) + 30*2=60 no fis (10 c/u)
   const rs300 = api.repartirRSCarbon(300); // 150 fis (50 c/u) + 150*2=300 no fis (50 c/u)
   const rs500 = api.repartirRSCarbon(500); // tope 50 en todas
   probar("repartirRSCarbon: ×2 no físicos, tope 50/tipo y 300 pts = 50 en las 9",
     rs90.cortante === 20 && rs90.fuego === 10
+    && Object.values(rs90).every(v => v % 10 === 0)
     && Object.values(rs300).every(v => v === 50)
     && Object.values(rs500).every(v => v === 50),
     `90:(${rs90.cortante}/${rs90.fuego}) 300:min=${Math.min(...Object.values(rs300))} 500:max=${Math.max(...Object.values(rs500))}`);

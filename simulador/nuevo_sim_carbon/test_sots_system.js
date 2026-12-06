@@ -31,8 +31,8 @@ function sha(v) { return crypto.createHash("sha256").update(JSON.stringify(v)).d
 
 // Goldens fijados antes de Fase 4 (stack legacy de 4 archivos).
 const SHA_KITS_BASE = "ff97e65fe14db0e473e8cd162f93a3e5c77212c063c955b716a54f4e592fc0a9";
-const SHA_KITS_CARBON = "2949de9f755e8dca5c9713f1d690c7ad917f6bddda43ebbf31e93723bd5a25f5";
-const SHA_PARCHES = "203651578e43d714eb9a01697f404c6f8498296424866aae51792a6b23b6d734";
+const SHA_KITS_CARBON = "8471c73e18fc73479d4932ba522c22ffbed29d8c5e4c9e58b498cf877912db20";
+const SHA_PARCHES = "35c28c4531449905e90e1f98e680321dc6760d219c066d9eab046ee24c2e9c31";
 const SHA_CAPACIDADES = "963e5b3221d9d63277fc6770a5b592017317f9f6104b91dd7c61b1b50ce05c77";
 const SHA_CLASES_CARBON = "3ba9c782b8c5c4fe4dfd5282d1d833d3dbd65292f0b3d6a326db79e596e8eb7c";
 
@@ -225,8 +225,8 @@ const build = H.construirKitsCarbon(H.HABILIDADES_9_POR_CLASE);
 const clasesCarb = JSON.parse(JSON.stringify(C.CLASES_BASE));
 const golden = H.instalarOverlayCarbon({ CLASES: clasesCarb }, H.HABILIDADES_9_POR_CLASE);
 
-  check("overlay: 321 parches en orden literal + SHA-256", () => {
-    assert.strictEqual(build.parches.length, 321);
+  check("overlay: 341 parches en orden literal + SHA-256", () => {
+    assert.strictEqual(build.parches.length, 341);
   assert.strictEqual(sha(build.parches), SHA_PARCHES);
   assert.deepStrictEqual(build.parches, legCarbData.PARCHES);
   assert.strictEqual(build.parches[0].id, "tsunami");

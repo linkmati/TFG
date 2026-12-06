@@ -16,7 +16,7 @@
 
   var FENIX_HABS = [
     {
-      id: "dominio_flamigero", nombre: "Dominio Flamigero", cat: "nativa", activa: true,
+      id: "dominio_flamigero", nombre: "Dominio Flamigero", cat: "nativa", catDoc: "nativa", activa: true,
       condiciones: [], estados: [],
       efecto: "Imbuye un ataque con +40 de dano de fuego. Rojo anade +2 a la potencia del siguiente EE; Azul cura al Fenix el dano imbuido infligido.",
       fuente: { archivo: "Classes 0.14.md", lineas: [] },
@@ -106,7 +106,7 @@
 
   var FENIX_PAS = [
     {
-      id: "aura_de_llamas", nombre: "Aura de Llamas", cat: "nativa", pasiva: true,
+      id: "aura_de_llamas", nombre: "Aura de Llamas", cat: "nativa", catDoc: "nativa", pasiva: true,
       condiciones: [], estados: [],
       efecto: "Rojo: +20 RS contra todos los danos fisicos. Azul: las reacciones cuestan la mitad de AG (minimo 10).",
       fuente: { archivo: "Classes 0.14.md", lineas: [] },
@@ -167,7 +167,7 @@
 
   var ARQ_HABS = [
     {
-      id: "creacion_de_terreno", nombre: "Creacion de Terreno", cat: "nativa", activa: true,
+      id: "creacion_de_terreno", nombre: "Creacion de Terreno", cat: "nativa", catDoc: "nativa", activa: true,
       condiciones: [], estados: [],
       efecto: "Anade 2 muros (murosArquitecto) y aplica terreno dificil a los enemigos: -25% flanqueo y +20% de foco contra el PJ con mas vida.",
       fuente: { archivo: "Classes 0.14.md", lineas: [] },
@@ -175,7 +175,7 @@
       sim: { creacionTerreno: true }
     },
     {
-      id: "remodelacion", nombre: "Remodelacion", cat: "nativa", activa: true,
+      id: "remodelacion", nombre: "Remodelacion", cat: "nativa", catDoc: "nativa", activa: true,
       condiciones: [], estados: [],
       efecto: "Proyectil Rango 3 que usa el dano desarmado escalado por FUE + 3 Celestial; elige dano fisico (cortante/perforante/contundente).",
       fuente: { archivo: "Classes 0.14.md", lineas: [] },
@@ -327,7 +327,7 @@
   // ── Wave 2B: Tejedor (FUE) ──────────────────────────────────────────
   var TEJ_HABS = [
     {
-      id: "movimiento_aracnido", nombre: "Movimiento Ara\u00f1nido", cat: "nativa", activa: false,
+      id: "movimiento_aracnido", nombre: "Movimiento Ara\u00f1nido", cat: "nativa", catDoc: "nativa", activa: false,
       condiciones: [], estados: [],
       efecto: "Reaccion (1 RC): permite esquivar usando FUE en lugar de AGI cuando FUE > AGI; como AS o AP a\u00f1ade movilidad sin provocar ataques de oportunidad.",
       fuente: { archivo: "Classes 0.14.md", lineas: [] },
@@ -335,7 +335,7 @@
       sim: { esquivaConFUE: true }
     },
     {
-      id: "hilos", nombre: "Hilos", cat: "nativa", activa: true,
+      id: "hilos", nombre: "Hilos", cat: "nativa", catDoc: "nativa", activa: true,
       condiciones: [], estados: [],
       efecto: "Agarre o proyectil a Rango 6 (1 RC). Tirada TEC; si vence, competicion FUE vs FUE: aplica Prision FUE 1 o lanza un objeto (30 contundente).",
       fuente: { archivo: "Classes 0.14.md", lineas: [] },
@@ -487,7 +487,7 @@
   // ── Wave 2B: Multiple (VOL) ─────────────────────────────────────────
   var MUL_HABS = [
     {
-      id: "multiplicacion", nombre: "Multiplicaci\u00f3n", cat: "nativa", activa: true,
+      id: "multiplicacion", nombre: "Multiplicaci\u00f3n", cat: "nativa", catDoc: "nativa", activa: true,
       condiciones: [], estados: [],
       efecto: "Crea presencia(s) hasta el maximo (3 + Extrapolacion). Con AS crea +1; con AP crea tantas como quiera hasta el maximo (1 RC).",
       fuente: { archivo: "Classes 0.14.md", lineas: [] },
@@ -563,7 +563,7 @@
 
   var MUL_PAS = [
     {
-      id: "movimiento_de_colmena", nombre: "Movimiento de Colmena", cat: "nativa", pasiva: true,
+      id: "movimiento_de_colmena", nombre: "Movimiento de Colmena", cat: "nativa", catDoc: "nativa", pasiva: true,
       condiciones: [], estados: [],
       efecto: "Cada presencia adicional (presencias - 1) otorga +1 ataque AS natural en el turno del Multiple; todas las copias (incluidas las de Armada) atacan con AS y el arma equipada.",
       fuente: { archivo: "Classes 0.14.md", lineas: [] },
@@ -621,7 +621,7 @@
   // ── Wave 2B: Psionico (MEN) ─────────────────────────────────────────
   var PSI_HABS = [
     {
-      id: "potenciacion_mental", nombre: "Potenciaci\u00f3n Mental", cat: "nativa", activa: true,
+      id: "potenciacion_mental", nombre: "Potenciaci\u00f3n Mental", cat: "nativa", catDoc: "nativa", activa: true,
       condiciones: [], estados: [],
       efecto: "AP o AS (1 RC): tira MEN y otorga ventaja igual a los exitos al proximo ataque del aliado con mas dano (o propio). Con AP, cada 2 ventajas se convierte en 1 proficiencia.",
       fuente: { archivo: "Classes 0.14.md", lineas: [] },
@@ -630,7 +630,7 @@
       sim: { potenciacionMental: true }
     },
     {
-      id: "interferencia_neural", nombre: "Interferencia Neural", cat: "nativa", activa: false,
+      id: "interferencia_neural", nombre: "Interferencia Neural", cat: "nativa", catDoc: "nativa", activa: false,
       condiciones: [], estados: [],
       efecto: "Reaccion / AP / AS (1 RC): desvio defensivo con MEN. Si falla anula toda la tirada; al ganar inflige 20 dano psiquico + Rabia 1 por exito sobrante al atacante.",
       fuente: { archivo: "Classes 0.14.md", lineas: [] },
@@ -724,7 +724,7 @@
 
   var PSI_PAS = [
     {
-      id: "sinapsis_abierta", nombre: "Sinapsis Abierta", cat: "nativa", pasiva: true,
+      id: "sinapsis_abierta", nombre: "Sinapsis Abierta", cat: "nativa", catDoc: "nativa", pasiva: true,
       condiciones: [], estados: [],
       efecto: "Los hechizos y el Trance usan MEN como atributo tecnologico.",
       fuente: { archivo: "Classes 0.14.md", lineas: [] },

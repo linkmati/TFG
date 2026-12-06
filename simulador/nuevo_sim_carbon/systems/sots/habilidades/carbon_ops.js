@@ -13,7 +13,13 @@
   // Ubicación editorial real de cada rasgo (Classes 0.14.md).
   var CAT_DOC_RASGOS_9 = {
   "guardian": {
-    "aureola": "t1",
+    "bendicion": "nativa",
+    "alas_doradas": "nativa",
+    "golpe_del_juicio": "nativa",
+    "esquirla_luminosa": "nativa",
+    "aleteo_majestuoso": "nativa",
+    "aureola": "nativa",
+    "fronteras_del_eden": "nativa",
     "halo": "t2",
     "providencia": "t2"
   },
@@ -2236,6 +2242,23 @@
   { "clase": "aberrante", "id": "depredacion", "mergeSim": { "emanacionDebilidad": 1, "emanacionArea": 1 }, "fuenteLinea": 1473, "motivo": "1-12: Depredacion crea una emanacion de Debilidad 1 (Circular 1) al morir un enemigo en el Pozo." },
   // Velocista: Vibracion solo con exitos sobrantes y concede 1 recuperacion.
   { "clase": "velocista", "id": "vibracion", "mergeSim": { "vibracionAG": 0, "vibracionRecup": 1 }, "fuenteLinea": 1594, "motivo": "1-12: Vibracion exige exitos sobrantes y da 1 recuperacion." },
+  // Guardian: las 7 habilidades/pasivas nativas del doc (Update 1-12) no
+  // cuestan Anima y siempre estan activas. Se fija `cat` y `catDoc` de forma
+  // explicita para que ningun parche posterior las reclasifique como T1/T2.
+  { "clase": "guardian", "id": "bendicion", "campo": "cat", "valor": "nativa", "fuenteLinea": 190, "motivo": "1-12: Bendicion es Nativa." },
+  { "clase": "guardian", "id": "bendicion", "campo": "catDoc", "valor": "nativa", "fuenteLinea": 190, "motivo": "1-12: Bendicion es Nativa." },
+  { "clase": "guardian", "id": "alas_doradas", "campo": "cat", "valor": "nativa", "fuenteLinea": 428, "motivo": "1-12: Alas Doradas es Nativa." },
+  { "clase": "guardian", "id": "alas_doradas", "campo": "catDoc", "valor": "nativa", "fuenteLinea": 428, "motivo": "1-12: Alas Doradas es Nativa." },
+  { "clase": "guardian", "id": "golpe_del_juicio", "campo": "cat", "valor": "nativa", "fuenteLinea": 190, "motivo": "1-12: Golpe del Juicio es Nativa." },
+  { "clase": "guardian", "id": "golpe_del_juicio", "campo": "catDoc", "valor": "nativa", "fuenteLinea": 190, "motivo": "1-12: Golpe del Juicio es Nativa." },
+  { "clase": "guardian", "id": "esquirla_luminosa", "campo": "cat", "valor": "nativa", "fuenteLinea": 151, "motivo": "1-12: Esquirla Luminosa es Nativa." },
+  { "clase": "guardian", "id": "esquirla_luminosa", "campo": "catDoc", "valor": "nativa", "fuenteLinea": 151, "motivo": "1-12: Esquirla Luminosa es Nativa." },
+  { "clase": "guardian", "id": "aleteo_majestuoso", "campo": "cat", "valor": "nativa", "fuenteLinea": 420, "motivo": "1-12: Aleteo Majestuoso es Nativa." },
+  { "clase": "guardian", "id": "aleteo_majestuoso", "campo": "catDoc", "valor": "nativa", "fuenteLinea": 420, "motivo": "1-12: Aleteo Majestuoso es Nativa." },
+  { "clase": "guardian", "id": "aureola", "campo": "cat", "valor": "nativa", "fuenteLinea": 215, "motivo": "1-12: Aureola es Nativa." },
+  { "clase": "guardian", "id": "aureola", "campo": "catDoc", "valor": "nativa", "fuenteLinea": 215, "motivo": "1-12: Aureola es Nativa." },
+  { "clase": "guardian", "id": "fronteras_del_eden", "campo": "cat", "valor": "nativa", "fuenteLinea": 218, "motivo": "1-12: Fronteras del Eden es Nativa." },
+  { "clase": "guardian", "id": "fronteras_del_eden", "campo": "catDoc", "valor": "nativa", "fuenteLinea": 218, "motivo": "1-12: Fronteras del Eden es Nativa." },
 ];
 
   var OPS_CAT_DOC = [];

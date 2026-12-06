@@ -777,7 +777,8 @@ def _vecinos_pesos(gen, design):
 
 
 def _extraer_build_conjunto_freeform(worker, clase, weights, eps_base_s1, eps_base_s2,
-                                     design, bandits, batch_eps=256, seed=0, extra_az=0):
+                                     design, bandits, batch_eps=256, seed=0, extra_az=0,
+                                     heldout_req=240):
     """2-Stage CRN Successive Halving + Full Atomic Coordinate-Descent Polish
     + Block-Move Polish + Held-Out CRN Confirmation Gate."""
     cands = _genomas_diversos(design, bandits, 16, seed=0x5EED)
@@ -974,7 +975,12 @@ def _extraer_build_conjunto_freeform(worker, clase, weights, eps_base_s1, eps_ba
     # ── Held-Out CRN Confirmation Gate: elimina el winner's curse del polish ──
     # Set nuevo jamás visto (offset de semilla disjunto de val_eps, s1 y s2).
     pol_s2_sc = best_sc
-    heldout_n = max(24, min(240, int(batch_eps)))
+    # `--heldout` manda en runs largos (batch >= 64); en smokes pequeños
+    # (batch 16/32) se acota al tamaño del batch para no frenar.
+    if int(batch_eps) >= 64:
+        heldout_n = max(24, int(heldout_req))
+    else:
+        heldout_n = max(24, min(int(heldout_req), int(batch_eps)))
     heldout_seed = int(seed) * 100000 + 777777
     eval_eps_heldout = sample_train_episodes(
         random.Random(heldout_seed), clase, heldout_n, heldout_seed,
@@ -1086,7 +1092,7 @@ class NodeWorker:
 
 def train_class(args_tuple):
     (clase, iters, batch_eps, seed, h1, h2, bc_epochs, force_overwrite,
-     cotrain, habs_mode, pesos_dir, genomas) = args_tuple
+     cotrain, habs_mode, pesos_dir, g_req, heldout_req, s1_eps, s2_eps) = args_tuple
     torch.set_num_threads(1)
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -1155,6 +1161,7 @@ def train_class(args_tuple):
         opt = torch.optim.Adam(net.parameters(), lr=2.5e-3, eps=1e-5)
 
         best_wr = -1.0
+        hist_wr = []
         best_weights = net.export_actor_b64()
         best_per_tag = {}
         best_top_acts = []
@@ -1234,7 +1241,9 @@ def train_class(args_tuple):
             chunk_gens = []
             if cotrain and design:
                 n_train = len(train_eps)
-                G = max(1, min(genomas, n_train // 4, n_train))
+                # `--g` genomas distintos por iter, con >=8 eps por genoma:
+                # batch 512 + g 32 → 32×16; g 64 → 64×8.
+                G = min(g_req, max(1, n_train // 8))
                 genomes_per_iter = G
                 fase1_end = max(1, int(math.ceil(0.35 * iters)))
                 for g in range(G):
@@ -1355,6 +1364,17 @@ def train_class(args_tuple):
                          for i in range(n_act) if ev["act_counts"][i] > 0],
                         key=lambda x: -x[1],
                     )[:6]
+                hist_wr.append({
+                    "it": it,
+                    "wr": round(wr, 4),
+                    "n": ev["n"],
+                    "best_wr_so_far": round(best_wr, 4),
+                })
+                print(
+                    f"[{clase}] it {it}/{iters} val_wr={wr:.4f} "
+                    f"best={best_wr:.4f}@{best_iter} n={ev['n']}",
+                    flush=True,
+                )
 
         # ── Final Joint Build Extraction (solo --cotrain): evalúa con CRN los
         # top-8 tuples bajo la política final 66-dim y guarda el ganador.
@@ -1364,15 +1384,16 @@ def train_class(args_tuple):
             # batch pequeño (p.ej. 16) → 16/16; batch >= 128 → 40/120.
             eval_eps_s1 = sample_train_episodes(
                 random.Random(seed * 31337 + 7), clase,
-                max(12, min(40, batch_eps)), seed * 100000 + 999999, extra_az=extra_az,
+                max(12, min(s1_eps, batch_eps)), seed * 100000 + 999999, extra_az=extra_az,
             )
             eval_eps_s2 = sample_train_episodes(
                 random.Random(seed * 31337 + 11), clase,
-                max(16, min(120, batch_eps)), seed * 100000 + 1500000, extra_az=extra_az,
+                max(16, min(s2_eps, batch_eps)), seed * 100000 + 1500000, extra_az=extra_az,
             )
             joint_build = _extraer_build_conjunto_freeform(
                 worker, clase, best_weights, eval_eps_s1, eval_eps_s2,
                 design, bandits, batch_eps=batch_eps, seed=seed, extra_az=extra_az,
+                heldout_req=heldout_req,
             )
             joint_build["genomes_per_iter"] = genomes_per_iter
 
@@ -1423,6 +1444,9 @@ def train_class(args_tuple):
         if write_ok:
             with open(out_path, "w", encoding="utf-8") as f:
                 json.dump(artifact, f, separators=(",", ":"))
+        hist_path = os.path.join(pesos_dir, f"{clase}_hist.json")
+        with open(hist_path, "w", encoding="utf-8") as f:
+            json.dump(hist_wr, f, separators=(",", ":"))
         kb = os.path.getsize(out_path) / 1024.0 if os.path.exists(out_path) else 0.0
         elapsed = time.time() - t0
         return {
@@ -1442,9 +1466,16 @@ def main():
     ap.add_argument("--clases", default=",".join(ALL_CLASES))
     ap.add_argument("--iters", type=int, default=320)
     ap.add_argument("--batch", type=int, default=256)
-    ap.add_argument("--genomas", type=int, default=16,
-                    help="Máx. genomas por iteración en --cotrain (default 16; "
-                         "con batch=256 use 64 para 64 genomas × 4 eps).")
+    ap.add_argument("--g", "--genomas", dest="g", type=int, default=16,
+                    help="Número de genomas distintos por iteración en --cotrain "
+                         "(default: 16; ej. 32 o 64 con batch >= 512).")
+    ap.add_argument("--heldout", type=int, default=240,
+                    help="Número de episodios CRN held-out para confirmar el polish "
+                         "(default: 240).")
+    ap.add_argument("--s1-eps", type=int, default=40,
+                    help="Episodios CRN base del Stage 1 del halving (default: 40).")
+    ap.add_argument("--s2-eps", type=int, default=120,
+                    help="Episodios CRN base del Stage 2 del halving (default: 120).")
     ap.add_argument("--workers", type=int, default=5)
     ap.add_argument("--h1", type=int, default=96)
     ap.add_argument("--h2", type=int, default=96)
@@ -1470,7 +1501,8 @@ def main():
     clases = [c.strip() for c in args.clases.split(",") if c.strip()]
     tasks = [(cl, args.iters, args.batch, 4200 + i * 131, args.h1, args.h2,
               args.bc_epochs, args.force_overwrite, args.cotrain, habs_mode, pesos_dir,
-              max(1, args.genomas))
+              max(1, args.g), max(24, args.heldout),
+              max(1, args.s1_eps), max(1, args.s2_eps))
              for i, cl in enumerate(clases)]
 
     t_all = time.time()

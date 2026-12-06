@@ -12,7 +12,7 @@
  *      1 inmunidad del Familiar si cura a un aliado.
  *   8. Futurista: 1→2→3 ranuras de pieza y sin escudo gratis.
  *   9. Cazador: sin imbuido; Fijar Objetivo solo marca/ignora escudos.
- *  10. Segador: 0 Almas iniciales; Sembrado concede 3 directas.
+ *  10. Segador: 0 Almas iniciales; Sembrado siembra 3 Semillas.
  *  11. Cronomante: hooks de iniciativa, acciones, prórroga, anulación...
  *  12. Aberrante: CON se usa como TEC.
  *  13. RS: reparto exacto, sin +10 por tipo, suma = pool.
@@ -59,6 +59,7 @@ function cargar(files) {
 function apiDe(ctx) {
   return vm.runInContext(`({
     HABILIDADES_9_POR_CLASE,
+    SOTS_PILOTO_ML,
     SOTS_SYS_HABILIDADES,
     crearPJCarbon, crearUnidad, crearEnemigo, reglasCarbon,
     ANIMA_STATS_CONFIG, iniciativaEfectivaDe, reducirIniciativa,
@@ -106,7 +107,7 @@ function apiDe(ctx) {
   })`, ctx);
 }
 
-const ctx = cargar(["datos.js", "habilidades_9.js", "habilidades_9_carbon.js", "motor_carbon.js"]);
+const ctx = cargar(["datos.js", "habilidades_9.js", "habilidades_9_carbon.js", "motor_carbon.js", "ml/piloto_runtime.js"]);
 const api = apiDe(ctx);
 const R = api.reglasCarbon();
 
@@ -426,7 +427,7 @@ seccion("Cazador: sin imbuido");
     JSON.stringify(foe.est.eeContadores));
 }
 
-// ── 10. Segador: 0 Almas iniciales; Sembrado 3 directas ────────────────
+// ── 10. Segador: 0 Almas iniciales; Sembrado siembra 3 Semillas ────────
 seccion("Segador: Almas y Sembrado");
 {
   const s = mk("segador", 0);
@@ -439,7 +440,7 @@ seccion("Segador: Almas y Sembrado");
   const log = [];
   const okUso = api.usarUtilidadHabilidad(s, foe, sm, R, log);
   probar("Sembrado se puede usar", okUso === true);
-  probar("Sembrado concede 3 Almas directamente", s.est.almas === 3, s.est.almas);
+  probar("Sembrado siembra 3 Semillas (0 Almas directas)", s.est.semillasAlma === 3 && s.est.almas === 0, `semillas=${s.est.semillasAlma} almas=${s.est.almas}`);
   probar("Sembrado no aplica Terror de inmediato",
     !api.tieneEE(foe, "terror") && !((foe.est.eeContadores.terror || 0) > 0),
     JSON.stringify(foe.est.eeContadores));
@@ -547,9 +548,10 @@ seccion("RS: reparto exacto");
   const suma = vals.reduce((a, b) => a + b, 0);
   probar("la suma del split es exactamente 100", suma === 100, suma);
   probar("rsTotal también es 100", u.d.rsTotal === 100, u.d.rsTotal);
-  probar("no hay +10 por tipo", Math.max(...vals) <= 12, Math.max(...vals));
-  probar("el residuo va round-robin (11/12)", vals.every(v => v === 11 || v === 12),
+  probar("RS en decenas discretas (sin restos 11/12)", vals.every(v => v % 10 === 0),
     vals.join(","));
+  probar("un pool de 100 se reparte en 10 bloques (mín 10, máx 20 por tipo)",
+    Math.max(...vals) === 20 && Math.min(...vals) === 10, vals.join(","));
 
   const g = mk("guardian", 0);
   api.uniformarRSJugadorCarbon(g);
@@ -2178,6 +2180,8 @@ seccion("28. Fixes de habilidades de las 9 clases (Classes 0.14)");
       `exitosDef=${rCel && rCel.tiroDefensor && rCel.tiroDefensor.exitos} ps=${defCel.est.ps}/${defCel.d.psMax}`);
 
     const defSin = mk("guardian", 0);
+    // Aísla la mecánica de esquiva parcial: sin RS, el golpe neto debe pasar.
+    Object.keys(defSin.d.rsSplit).forEach(t => { defSin.d.rsSplit[t] = 0; });
     forzarSecuencia([0.9, 0.9, 0.9, 0.5, 0.2, 0.2]);
     const rSin = api.resolverAtaque(atkCel, defSin, { defensa: "esquivar", accion: "ap" }, R, "sinCel");
     probar("28.9 sin Celeridad la esquiva parcial deja pasar dano",
@@ -2317,9 +2321,11 @@ seccion("29. Regresiones globales: areas, Futurista 0.14, Cazador, Velocista, To
       const sumRS = Object.keys(u.d.blindaje).reduce((s, k) => s + (Number(u.d.blindaje[k]) || 0), 0);
       const arm = (EQ.ARMADURAS || []).find(a => a.id === u.pj.armaduraId) || null;
       const poolData = arm ? (Number(arm.rsPool) || 0) : 0;
-      // El rsPool son puntos: 2/3 van a fisicos (1 RS/pt) y 1/3 a no fisicos
-      // (2 RS/pt); con reparto 2:1 un pool P produce 2 * round(2P/3) RS.
-      const esperadoRS = rsPool === 0 ? 0 : 2 * Math.round(rsPool * 2 / 3);
+      // El rsPool se consume en bloques de 10: cada bloque fisico +10 RS y
+      // cada bloque no fisico +20 RS (reparto 2:1 en puntos, RS discreta).
+      const bloques = Math.round(rsPool / 10);
+      const pFis = Math.round(bloques * 2 / 3);
+      const esperadoRS = rsPool === 0 ? 0 : pFis * 10 + (bloques - pFis) * 20;
       const okPerfil = !valores || valores.every((v, i) => Number(va.valores[i]) === v);
       probar("29.5 " + kitId + ": arma " + armaId + " " + (valores ? valores.join("/") : "punos") + " " + tipo
         + " + rsPool " + rsPool + " (" + esperadoRS + " RS tras reparto 2:1)",
@@ -2420,10 +2426,15 @@ seccion("29. Regresiones globales: areas, Futurista 0.14, Cazador, Velocista, To
     probar("30.3 Crítico asegurado 2+ éxitos = Bas + Agr + Crit (145)",
       rCA2.tier === "critico" && rCA2.danoBruto === vCA[0] + vCA[1] + vCA[2],
       `tier=${rCA2.tier} bruto=${rCA2.danoBruto} valores=${vCA.join(",")}`);
-    probar("30.3 el ataque consume la retaguardia (el defensor gira gratis)",
+    probar("30.3 el flanqueo persiste tras el ataque (gira solo en su inicioTurno)",
+      api.tieneRetaguardiaSobre(atkE, defE) === true
+      && (defE.est.flanqueadoPor || []).length === 1,
+      `ret=${(atkE.est.retaguardiaDe || []).length} flanq=${(defE.est.flanqueadoPor || []).length}`);
+    api.inicioTurno(defE, R, [], 2);
+    probar("30.3 el flanqueo se limpia en el inicioTurno del flanqueado",
       api.tieneRetaguardiaSobre(atkE, defE) === false
       && (defE.est.flanqueadoPor || []).length === 0,
-      JSON.stringify({ ret: atkE.est.retaguardiaDe, flanq: defE.est.flanqueadoPor }));
+      `flanq=${(defE.est.flanqueadoPor || []).length}`);
 
     // Sin reacción el defensor se gira: se anula el crítico asegurado.
     const atkE2 = mk("guardian", 9, { kitEquipo: "kit3_ps", atrs: { TEC: 1 } });
@@ -2737,17 +2748,18 @@ seccion("29. Regresiones globales: areas, Futurista 0.14, Cazador, Velocista, To
       api.ANIMA_POR_PUNTO_30_15.ps === 30 && api.ANIMA_POR_PUNTO_30_15.rs === 15
       && api.ANIMA_POR_PUNTO_30_15.ag === 10 && api.ANIMA_POR_PUNTO_30_15.rc === 1,
       JSON.stringify(api.ANIMA_POR_PUNTO_30_15));
-    // 20 puntos de RS -> 26 RS tras el reparto 2/3 fisico + 1/3 no fisico x2.
+    // RS Carbono discreta en bloques de 10: el delta depende del redondeo
+    // del pool a decenas (no de 2 * round(2P/3) del reparto antiguo).
     probar("29.10 animaPorPunto default = Modelo C 30 PS / 20 RS / 10 AG / 1 RC por punto",
-      dDef.ps === 30 && dDef.rs === 26 && dDef.ag === 10 && dDef.rc === 1, JSON.stringify(dDef));
+      dDef.ps === 30 && dDef.rs === 30 && dDef.ag === 10 && dDef.rc === 1, JSON.stringify(dDef));
     probar("29.10 reglas.animaPorPunto configurable = 30 PS / 15 RS / 10 AG / 1 RC",
-      d30.ps === 30 && d30.rs === 20 && d30.ag === 10 && d30.rc === 1, JSON.stringify(d30));
+      d30.ps === 30 && d30.rs === 10 && d30.ag === 10 && d30.rc === 1, JSON.stringify(d30));
     probar("29.10 ANIMA_POR_PUNTO_40_20 = {ps:40,ag:10,rs:20,rc:1} (legacy A/B)",
       !!api.ANIMA_POR_PUNTO_40_20 && api.ANIMA_POR_PUNTO_40_20.ps === 40
       && api.ANIMA_POR_PUNTO_40_20.ag === 10 && api.ANIMA_POR_PUNTO_40_20.rs === 20
       && api.ANIMA_POR_PUNTO_40_20.rc === 1, JSON.stringify(api.ANIMA_POR_PUNTO_40_20));
     probar("29.10 override legacy 40/20/10/1 sigue operativo",
-      d40.ps === 40 && d40.rs === 26 && d40.ag === 10 && d40.rc === 1, JSON.stringify(d40));
+      d40.ps === 40 && d40.rs === 30 && d40.ag === 10 && d40.rc === 1, JSON.stringify(d40));
   }
 
   // ── 31. Canon 0.14: Modelo C, STAT=TEC, tabla desarmado, Fundición y Fractura ──
@@ -2779,7 +2791,7 @@ seccion("29. Regresiones globales: areas, Futurista 0.14, Cazador, Velocista, To
     const ESPERADO_DES = {
       3: [10, 15, 20], 4: [20, 15, 20], 5: [20, 30, 20], 6: [20, 30, 40],
       7: [30, 30, 40], 8: [30, 45, 40], 9: [40, 45, 40], 10: [40, 60, 40],
-      11: [40, 60, 60], 12: [50, 60, 60],
+      11: [50, 60, 40], 12: [50, 75, 40],
     };
     let tablaDesOk = true;
     for (let s = 3; s <= 12; s++) {
@@ -2789,7 +2801,7 @@ seccion("29. Regresiones globales: areas, Futurista 0.14, Cazador, Velocista, To
     probar("31.3 tabla desarmado STAT 3..12 exacta", tablaDesOk);
     probar("31.3 STAT<=3 y tope estricto en 12 FUE",
       api.danoDesarmadoPorStatCarbon(1).join(",") === "10,15,20"
-      && api.danoDesarmadoPorStatCarbon(13).join(",") === "50,60,60",
+      && api.danoDesarmadoPorStatCarbon(13).join(",") === "50,75,40",
       JSON.stringify(api.danoDesarmadoPorStatCarbon(13)));
     const uDesC = api.crearPJCarbon({ clase: "destructor", atrs: { TEC: 5, FUE: 5 }, armaId: "desarmado" }, R);
     probar("31.3 Celestial FUE desarmado: STAT 5 + 3 = tabla 8 (30/45/40)",
@@ -2799,6 +2811,20 @@ seccion("29. Regresiones globales: areas, Futurista 0.14, Cazador, Velocista, To
     probar("31.3 Tentáculos (CON): STAT 6 + 3 = tabla 9 (40/45/40)",
       api.valoresArma(uDesT.pj, R).valores.join(",") === "40,45,40",
       JSON.stringify(api.valoresArma(uDesT.pj, R).valores));
+    // Celestial FUE +3 para TODAS las clases con FUE celestial (Destructor,
+    // Arquitecto y Tejedor): FUE 8+3=11, 9+3=12 y 10+3=13 (tope estricto 12).
+    const uArqF = api.crearPJCarbon({ clase: "arquitecto", atrs: { FUE: 8 }, armaId: "desarmado" }, R);
+    probar("31.3 Arquitecto-F (FUE celestial): 8 + 3 = tabla 11 (50/60/40)",
+      api.valoresArma(uArqF.pj, R).valores.join(",") === "50,60,40",
+      JSON.stringify(api.valoresArma(uArqF.pj, R).valores));
+    const uTejF = api.crearPJCarbon({ clase: "tejedor", atrs: { FUE: 9 }, armaId: "desarmado" }, R);
+    probar("31.3 Tejedor (FUE celestial): 9 + 3 = tabla 12 (50/75/40)",
+      api.valoresArma(uTejF.pj, R).valores.join(",") === "50,75,40",
+      JSON.stringify(api.valoresArma(uTejF.pj, R).valores));
+    const uTejCap = api.crearPJCarbon({ clase: "tejedor", atrs: { FUE: 10 }, armaId: "desarmado" }, R);
+    probar("31.3 Tejedor (FUE celestial): 10 + 3 = 13, tope estricto 12 (50/75/40)",
+      api.valoresArma(uTejCap.pj, R).valores.join(",") === "50,75,40",
+      JSON.stringify(api.valoresArma(uTejCap.pj, R).valores));
 
     // 31.4 Flanqueo AS: 50% empírico en 1000 intentos.
     const uAS2 = mk("guardian", 9, { kitEquipo: "kit2_ps" });
@@ -4023,8 +4049,15 @@ seccion("34. Fixes canónicos 0.14: Tormenta, Guardián, Destructor, Cazador, Ch
     rA0.length === nativasG.length && rA0.every(id => nativasG.indexOf(id) >= 0),
     `r0=${rA0.length}/${nativasG.length}`);
 
-  const vStar1 = api.validarBuildHabilidadesAnima(kitG, ["fronteras_del_eden"], 1);
-  const vStar2 = api.validarBuildHabilidadesAnima(kitG, ["fronteras_del_eden"], 2);
+  // Fronteras del Edén ya es nativa (Fix Wave 1): el coste ★ se prueba con una
+  // entrada T1 sintética para no depender del catálogo de Guardian.
+  const kitStar = Object.assign({}, kitG, {
+    habilidades: kitG.habilidades.concat([
+      { id: "_star_test", nombre: "Star", cat: "t1", "\u2605": true },
+    ]),
+  });
+  const vStar1 = api.validarBuildHabilidadesAnima(kitStar, ["_star_test"], 1);
+  const vStar2 = api.validarBuildHabilidadesAnima(kitStar, ["_star_test"], 2);
   probar("35.5 ★ cuesta 2 pts (falla con Á1, pasa con Á2)",
     vStar1.ok === false && vStar2.ok === true,
     `Á1=${vStar1.motivo} Á2=${vStar2.ok}`);
@@ -4040,17 +4073,27 @@ seccion("34. Fixes canónicos 0.14: Tormenta, Guardián, Destructor, Cazador, Ch
     && vRep.costeTotal === 2,
     `ok=${vRep.ok} coste=${vRep.costeTotal} copias=${vRep.activas.filter(x => x === "_rep_test").length}`);
 
-  const vT2SinT1 = api.validarBuildHabilidadesAnima(kitG, ["omnipresencia"], 4);
-  const vT2Ok = api.validarBuildHabilidadesAnima(kitG,
-    ["golpe_del_juicio", "esquirla_luminosa", "aleteo_majestuoso", "omnipresencia"], 4);
+  // Las 7 nativas de Guardian ya no cuentan como puntos T1 (Fix Wave 1):
+  // los gates T2/T3 se prueban con entradas T1 sintéticas.
+  const kitGate35 = Object.assign({}, kitG, {
+    habilidades: kitG.habilidades.concat([
+      { id: "_t1_gate_a", nombre: "T1a", cat: "t1" },
+      { id: "_t1_gate_b", nombre: "T1b", cat: "t1" },
+      { id: "_t1_gate_c", nombre: "T1c", cat: "t1" },
+    ]),
+  });
+  const T1GATE = ["_t1_gate_a", "_t1_gate_b", "_t1_gate_c"];
+  const vT2SinT1 = api.validarBuildHabilidadesAnima(kitGate35, ["omnipresencia"], 4);
+  const vT2Ok = api.validarBuildHabilidadesAnima(kitGate35,
+    T1GATE.concat(["omnipresencia"]), 4);
   probar("35.5 T2 exige Á≥4 y ptsT1≥3",
     vT2SinT1.ok === false && vT2Ok.ok === true,
     `sinT1=${vT2SinT1.motivo} ok=${vT2Ok.ok}`);
 
-  const vT3Sin = api.validarBuildHabilidadesAnima(kitG,
-    ["golpe_del_juicio", "esquirla_luminosa", "aleteo_majestuoso", "dies_irae"], 8);
-  const vT3Ok = api.validarBuildHabilidadesAnima(kitG,
-    ["golpe_del_juicio", "esquirla_luminosa", "aleteo_majestuoso", "dies_irae"], 9);
+  const vT3Sin = api.validarBuildHabilidadesAnima(kitGate35,
+    T1GATE.concat(["dies_irae"]), 8);
+  const vT3Ok = api.validarBuildHabilidadesAnima(kitGate35,
+    T1GATE.concat(["dies_irae"]), 9);
   probar("35.5 T3 exige Á≥9",
     vT3Sin.ok === false && vT3Ok.ok === true,
     `Á8=${vT3Sin.motivo} Á9=${vT3Ok.ok}`);
@@ -4058,15 +4101,15 @@ seccion("34. Fixes canónicos 0.14: Tormenta, Guardián, Destructor, Cazador, Ch
   const uGate = mk("guardian", 9);
   uGate.pj.clase = Object.assign({}, uGate.pj.clase, {
     pasivas: (uGate.pj.clase.pasivas || []).concat([
-      { id: "_pasiva_gate", nombre: "Gate", cat: "t1", sim: { bonoIniciativa: 5 } },
+      { id: "_pasiva_gate", nombre: "Gate", cat: "t1", sim: { gateHook47: 5 } },
     ]),
   });
   uGate.pj.habilidadesAnima = (uGate.pj.habilidadesAnima || []).filter(id => id !== "_pasiva_gate");
   const hFuera = api.habilidadDe(uGate, "_pasiva_gate");
-  const simFuera = api.pasivaSimDe(uGate, "bonoIniciativa");
+  const simFuera = api.pasivaSimDe(uGate, "gateHook47");
   uGate.pj.habilidadesAnima = (uGate.pj.habilidadesAnima || []).concat(["_pasiva_gate"]);
   const hDentro = api.habilidadDe(uGate, "_pasiva_gate");
-  const simDentro = api.pasivaSimDe(uGate, "bonoIniciativa");
+  const simDentro = api.pasivaSimDe(uGate, "gateHook47");
   probar("35.5 pasivas no nativas también se gatean por habilidadesAnima",
     hFuera === null && simFuera === 0 && !!hDentro && simDentro > 0,
     `fuera=${!!hFuera}/${simFuera} dentro=${!!hDentro}/${simDentro}`);
@@ -5279,9 +5322,10 @@ seccion("40. Wave 2: equipo libre, targeting por PS y variantes de enemigo");
     const dif = t => (conArm.d.rsSplit[t] || 0) - (sinArm.d.rsSplit[t] || 0);
     const difFis = dif("cortante") + dif("perforante") + dif("contundente");
     const difNoFis = dif("fuego") + dif("hielo") + dif("electrico") + dif("quimico") + dif("arcano") + dif("psiquico");
-    // 80 pts repartidos igual que RS del Anima (2/3 fisicos 1:1 = 53, 1/3 no fisicos x2 = 54 → 107).
+    // 80 pts en bloques de 10: 5 bloques fisicos (+10 c/u) y 3 no fisicos
+    // (+20 c/u) = 50 RS fisicos + 60 RS no fisicos (suma discreta de decenas).
     probar("40.1 Armadura 6 reparte 80 pts entre los 9 tipos (1:1 fisicos, x2 no fisicos)",
-      difFis >= 50 && difFis <= 56 && difNoFis >= 50 && difNoFis <= 58
+      difFis === 50 && difNoFis === 60
       && conArm.d.rsTotal - sinArm.d.rsTotal === difFis + difNoFis,
       JSON.stringify({ difFis, difNoFis, cortante: dif("cortante"), psiquico: dif("psiquico") }));
   }
@@ -5311,11 +5355,16 @@ seccion("40. Wave 2: equipo libre, targeting por PS y variantes de enemigo");
     herido.est.aliadosUnidades = [prot, herido];
     herido.est.ps = 40;
     const enem = enemigo({ ps: 1000 });
-    probar("40.2 Escudo 6 intercepta 1 vez por ciclo",
+    probar("40.2 Escudo 6 intercepta aliados (sin límite por ciclo)",
       api.interceptaProtegerAliadoCarbon(herido, enem, R) === prot);
     prot.est.protegerAliadoCiclo = true;
-    probar("40.2 Escudo 6 no repite tras protegerAliadoCiclo",
+    probar("40.2 Escudo 6 puede proteger varias veces en el mismo ciclo",
+      api.interceptaProtegerAliadoCarbon(herido, enem, R) === prot);
+    const agProt = prot.est.ag;
+    prot.est.ag = 0;
+    probar("40.2 Escudo 6 sin AG para la reacción no intercepta",
       api.interceptaProtegerAliadoCarbon(herido, enem, R) === null);
+    prot.est.ag = agProt;
   }
 
   // 40.3 Armas: grados por peso, valores y rasgos de los 14 tipos.
@@ -5869,8 +5918,8 @@ seccion("42. Vanguardia on-targeting + utilidades unmasked + curva en perfilArma
 
   // 43.3 Desarmado tope estricto en 12 FUE.
   probar("43.3 Daño desarmado no sube por encima de 12 FUE",
-    api.danoDesarmadoPorStatCarbon(12).join(",") === "50,60,60"
-    && api.danoDesarmadoPorStatCarbon(15).join(",") === "50,60,60",
+    api.danoDesarmadoPorStatCarbon(12).join(",") === "50,75,40"
+    && api.danoDesarmadoPorStatCarbon(15).join(",") === "50,75,40",
     JSON.stringify(api.danoDesarmadoPorStatCarbon(15)));
 
   // 43.4 Segador tiene AGI+ celestial.
@@ -6405,10 +6454,412 @@ seccion("46. Ataque Zonal 0.14: AS o 20 AG, adyacente con exitos restantes y Cur
   }
   probar("46.8 catalogo ML expone ATK_ZONAL al final",
     ziML != null && ziML === catML.nAct - 1 && modeloML.actions[ziML] === "ATK_ZONAL");
-  probar("46.8 pesos antiguos cargan sin desplazar logits (accion extra a cero)",
-    Boolean(modeloML) && modeloML.nAct === rawML.n_act + 1
-    && modeloML.actions.slice(0, rawML.n_act).join(",") === rawML.actions.join(",")
-    && modeloML.b3[ziML] === 0 && filaCero);
+  probar("46.8 pesos actuales incluyen ATK_ZONAL sin desplazar logits",
+    Boolean(modeloML) && modeloML.nAct === rawML.n_act
+    && modeloML.actions.join(",") === rawML.actions.join(",")
+    && ziML === modeloML.nAct - 1 && modeloML.actions[ziML] === "ATK_ZONAL");
+}
+
+// == 47. Fix Wave 1: nativas de clase, AG/RC inicial, RS decenas, escudos. ==
+seccion("47. Fix Wave 1: nativas, AG/RC, RS decenas y escudos");
+{
+  const TIPOS47 = ["cortante", "perforante", "contundente", "fuego", "hielo",
+    "electrico", "quimico", "arcano", "psiquico"];
+
+  // 47.1 Guardián: las 7 nativas del doc no cuestan Ánima y siempre están.
+  {
+    const NATIVAS_G = ["bendicion", "alas_doradas", "golpe_del_juicio",
+      "esquirla_luminosa", "aleteo_majestuoso", "aureola", "fronteras_del_eden"];
+    const kit = api.HABILIDADES_9_POR_CLASE.guardian;
+    const todas = [].concat(kit.habilidades || [], kit.pasivas || []);
+    const malas = NATIVAS_G.filter(id => {
+      const h = todas.find(x => x && x.id === id);
+      return !h || h.cat !== "nativa" || h.catDoc !== "nativa";
+    });
+    probar("47.1 Guardián: 7 nativas con cat y catDoc = nativa",
+      malas.length === 0, malas.join(","));
+    const v = api.validarBuildHabilidadesAnima(kit, NATIVAS_G, 0);
+    probar("47.1 Guardián: 7 nativas gratis (coste 0) en Ánima 0",
+      v.ok === true && v.costeTotal === 0
+      && NATIVAS_G.every(id => v.activas.indexOf(id) >= 0),
+      JSON.stringify({ ok: v.ok, coste: v.costeTotal, motivo: v.motivo }));
+    const res = api.resolverHabilidadesAnimaCarbon(kit, 0, []);
+    probar("47.1 Guardián: resolver Ánima 0 incluye las 7 nativas",
+      Array.isArray(res) && NATIVAS_G.every(id => res.indexOf(id) >= 0),
+      JSON.stringify(res));
+    const sandwich = todas.find(x => x && x.id === "el_sandwich_de_la_doble_muerte_de_historias_corrientes");
+    probar("47.1 Sándwich sigue siendo comprable (no nativa)",
+      !sandwich || ((sandwich.catDoc || sandwich.cat) !== "nativa"));
+  }
+
+  // 47.1b Clases extra: toda entrada nativa declara catDoc nativo.
+  {
+    const extra = api.HABILIDADES_CARBON_EXTRA || {};
+    const malas = [];
+    for (const cid of Object.keys(extra)) {
+      const kit = extra[cid] || {};
+      const lista = [].concat(kit.habilidades || [], kit.pasivas || []);
+      for (const h of lista) {
+        if (h && h.cat === "nativa" && h.catDoc !== "nativa") malas.push(cid + ":" + h.id);
+      }
+    }
+    probar("47.1b Clases extra: nativa siempre con catDoc nativo",
+      malas.length === 0, malas.join(","));
+  }
+
+  // 47.2 AG llena y RC = ceil(rcMax / 2) al iniciar combate.
+  {
+    const p0 = mk("guardian", 0);
+    const p9 = mk("cazador", 9);
+    probar("47.2 PJ inicia con AG = agMax (Ánima 0)",
+      p0.est.ag === p0.d.agMax, `${p0.est.ag}/${p0.d.agMax}`);
+    probar("47.2 PJ inicia con RC = ceil(rcMax / 2) (Ánima 0)",
+      p0.est.rc === Math.ceil(p0.d.rcMax / 2), `${p0.est.rc}/${p0.d.rcMax}`);
+    probar("47.2 PJ inicia con AG = agMax y RC = ceil(rcMax/2) (Ánima 9)",
+      p9.est.ag === p9.d.agMax && p9.est.rc === Math.ceil(p9.d.rcMax / 2),
+      JSON.stringify({ ag: p9.est.ag, agMax: p9.d.agMax, rc: p9.est.rc, rcMax: p9.d.rcMax }));
+  }
+
+  // 47.3 RS de PJ (base + Ánima + armadura libre) y enemigos: múltiplos de 10.
+  {
+    const malos = [];
+    const revisar = (etq, d) => {
+      TIPOS47.forEach(t => {
+        const v = Number(d && d.rsSplit && d.rsSplit[t]) || 0;
+        if (v % 10 !== 0) malos.push(`${etq}:${t}=${v}`);
+      });
+    };
+    for (const cl of ["guardian", "cazador", "fenix", "multiple", "psionico"]) {
+      const u = mk(cl, 0, {
+        equipoLibre: { armaduraPeso: 9, escudoPeso: 0, arma: { peso: 0 } },
+      });
+      revisar(cl, u.d);
+      api.uniformarRSJugadorCarbon(u);
+      revisar(cl + "-uniformado", u.d);
+    }
+    for (const perfil of ["acorazado", "oseo", "agil_piel"]) {
+      const e = enemigo({ rs: 255, ps: 1000, ag: 100, nombre: "E47" + perfil });
+      api.aplicarPerfilRSEnemigoCarbon(e, perfil);
+      revisar("enemigo-" + perfil, e.d);
+      const suma = TIPOS47.reduce((s, t) => s + (Number(e.d.rsSplit[t]) || 0), 0);
+      if (suma !== 260) malos.push(`suma-${perfil}=${suma}`);
+    }
+    probar("47.3 RS de PJ y enemigos siempre en decenas exactas (v % 10 === 0)",
+      malos.length === 0, malos.join(" | "));
+    const rep = api.repartirRSCarbon(255, { estrategia: "proporcional_2_1" });
+    probar("47.3 repartirRSCarbon cuantiza el pool a bloques de 10",
+      TIPOS47.every(t => (Number(rep[t]) || 0) % 10 === 0), JSON.stringify(rep));
+  }
+
+  // 47.4 Escudos: blindaje 0; solo peso 9 aporta +30 RS al bloquear.
+  {
+    const b1 = api.crearEscudoLibreCarbon(1);
+    const b3 = api.crearEscudoLibreCarbon(3);
+    const b6 = api.crearEscudoLibreCarbon(6);
+    const b9 = api.crearEscudoLibreCarbon(9);
+    probar("47.4 Escudos 1/3/6 sin blindaje (0)",
+      b1.blindaje === 0 && b3.blindaje === 0 && b6.blindaje === 0,
+      JSON.stringify({ b1: b1.blindaje, b3: b3.blindaje, b6: b6.blindaje }));
+    probar("47.4 Escudo 9: blindaje 0 y +30 RS al bloquear",
+      b9.blindaje === 0 && b9.rsAlBloquear === 30,
+      JSON.stringify({ blindaje: b9.blindaje, rs: b9.rsAlBloquear }));
+    probar("47.4 ESCUDOS_PESO_CARBON nunca declara blindaje plano",
+      [0, 1, 3, 6, 9].every(p => api.ESCUDOS_PESO_CARBON[p].blindaje == null));
+    const neto = (tipo, extra) => {
+      const u = enemigo({ ps: 10000, ag: 0, rs: 90, blindaje: 0 });
+      const r = api.aplicarDano(u, 100, tipo, R, [], null, { rsExtraBloqueo: extra });
+      return r.aAG + r.aPS;
+    };
+    const difFis = neto("cortante", 0) - neto("cortante", 30);
+    const difNoFis = neto("fuego", 0) - neto("fuego", 30);
+    probar("47.4 +30 RS del escudo 9 se aplica a daño físico y no físico",
+      difFis === 30 && difNoFis === 30, JSON.stringify({ difFis, difNoFis }));
+  }
+
+  // 47.5 Escudo 6+ protege aliados varias veces en el mismo ciclo.
+  {
+    const prot = mk("guardian", 0, {
+      equipoLibre: { armaduraPeso: 0, escudoPeso: 6, arma: { peso: 0 } },
+    });
+    const herido = mk("cazador", 0, {
+      equipoLibre: { armaduraPeso: 0, escudoPeso: 0, arma: { peso: 0 } },
+    });
+    prot.est.ag = 300;
+    prot.est.pos = { x: 0, y: 0 };
+    herido.est.pos = { x: 1, y: 0 };
+    prot.est.aliadosUnidades = [prot, herido];
+    herido.est.aliadosUnidades = [prot, herido];
+    herido.est.ps = 40;
+    const enem = enemigo({ ps: 1000, ag: 100, nombre: "E47prot" });
+    enem.est.pos = { x: 2, y: 0 };
+    const r1 = api.interceptaProtegerAliadoCarbon(herido, enem, R);
+    const r2 = api.interceptaProtegerAliadoCarbon(herido, enem, R);
+    const r3 = api.interceptaProtegerAliadoCarbon(herido, enem, R);
+    probar("47.5 Escudo 6+ intercepta varias veces en el mismo ciclo",
+      r1 === prot && r2 === prot && r3 === prot,
+      JSON.stringify({ r1: !!r1, r2: !!r2, r3: !!r3 }));
+    prot.est.ag = 0;
+    probar("47.5 Escudo 6+ sin AG para la reacción no intercepta",
+      api.interceptaProtegerAliadoCarbon(herido, enem, R) === null);
+  }
+}
+
+// ── 48. Fix Wave 2: Alas, Esquirla, flanqueo, imbuidos, Sembrado, Sobrecarga ──
+seccion("48. Fix Wave 2 (Guardián, flanqueo, imbuidos, Segador, Tormenta)");
+{
+  // 48.1 Alas Doradas: acción = solo Vuelo Sagrado; reacción = Bloqueo Divino TEC.
+  const gA = mk("guardian", 0);
+  const foeA = enemigo();
+  const hAlas = hDe("guardian", "alas_doradas");
+  gA.est.rc = 9;
+  gA.est.acciones = { ap: true, as: true };
+  gA.est.escudoTemp = 0;
+  gA.est.ventajaDef = 0;
+  const okAlas = api.usarUtilidadHabilidad(gA, foeA, hAlas, R, []);
+  probar("48.1 Alas Doradas (acción) activa Vuelo Sagrado",
+    okAlas === true && gA.est.vuelo === true);
+  probar("48.1 Alas Doradas (acción) no concede escudo plano",
+    (gA.est.escudoTemp || 0) === 0, gA.est.escudoTemp);
+  probar("48.1 Alas Doradas (acción) no concede +1 ventaja def",
+    (gA.est.ventajaDef || 0) === 0, gA.est.ventajaDef);
+  const rcAlas = gA.est.rc;
+  probar("48.1 Alas Doradas no se re-castea en vuelo",
+    api.usarUtilidadHabilidad(gA, foeA, hAlas, R, []) === false && gA.est.rc === rcAlas);
+
+  const reaccionAlas = (nombre, extra) => {
+    const g = mk("guardian", 0, {
+      atrs: { TEC: 6, AGI: 1, FUE: 1, CON: 1 },
+      equipoLibre: { armaduraPeso: 0, escudoPeso: 0, arma: { peso: 0 } },
+    });
+    const atk = enemigo({ tec: 1, agi: 1, fue: 1, nombre: "E48" + nombre });
+    g.est.ag = Math.floor(g.d.agMax * 0.4);
+    g.est.rc = 0;
+    g.est.ps = g.d.psMax;
+    g.est.alasBloqueoTurno = false;
+    return api.resolverAtaque(atk, g, Object.assign({
+      defensa: "auto", tipoDano: "contundente",
+      tiroAtacante: { n: 2, dados: [4, 4], exitos: 2, seises: 0 },
+    }, extra), R, "48.1-" + nombre);
+  };
+  const rCAC = reaccionAlas("cac", { distancia: 0 });
+  probar("48.1 reacción Alas Doradas bloquea CAC con TEC (sin escudo físico)",
+    rCAC.defensa === "bloquear" && rCAC.tiroDefensor && rCAC.tiroDefensor.n === 4
+    && (rCAC.log || []).some(l => /Bloqueo Divino con Técnica/.test(l)),
+    `def=${rCAC.defensa} n=${rCAC.tiroDefensor && rCAC.tiroDefensor.n}`);
+  const rProy = reaccionAlas("proy", { distancia: 6, proyectil: true });
+  probar("48.1 reacción Alas Doradas bloquea proyectiles sin escudo físico con TEC",
+    rProy.defensa === "bloquear" && rProy.tiroDefensor.n === 4
+    && (rProy.log || []).some(l => /Bloqueo Divino con Técnica/.test(l)),
+    `def=${rProy.defensa} n=${rProy.tiroDefensor && rProy.tiroDefensor.n}`);
+  const rArea = reaccionAlas("area", { area: true, distancia: 0 });
+  probar("48.1 reacción Alas Doradas bloquea área proyectada sin escudo físico con TEC",
+    rArea.defensa === "bloquear" && rArea.tiroDefensor.n === 4
+    && (rArea.log || []).some(l => /Bloqueo Divino con Técnica/.test(l)),
+    `def=${rArea.defensa} n=${rArea.tiroDefensor && rArea.tiroDefensor.n}`);
+
+  // 48.2 Esquirla Luminosa = proyectil real.
+  const gE = mk("guardian", 0, { atrs: { TEC: 6, AGI: 5 } });
+  const defE = mk("cazador", 0, {
+    atrs: { FUE: 9, CON: 1, AGI: 1, TEC: 1 },
+    equipoLibre: { armaduraPeso: 0, escudoPeso: 0, arma: { peso: 0 } },
+  });
+  gE.est.rc = 9; gE.est.ag = 500; gE.est.acciones = { ap: true, as: true };
+  defE.est.ag = 500;
+  const rEsq = api.ejecutarAtaqueHabilidad(gE, defE, hDe("guardian", "esquirla_luminosa"), R, [], {});
+  probar("48.2 Esquirla Luminosa no puede bloquearse sin escudo (proyectil)",
+    !!rEsq && rEsq.defensa !== "bloquear", rEsq && rEsq.defensa);
+  probar("48.2 un ataque CAC normal sí permite bloquear al mismo defensor",
+    api.opcionesDefensa(defE, { distancia: 0 }, R).some(o => o.modo === "bloquear"));
+  probar("48.2 sin escudo, el proyectil no ofrece bloqueo en la matriz de defensa",
+    api.opcionesDefensa(defE, { distancia: 6, proyectil: true }, R).every(o => o.modo !== "bloquear"));
+
+  // 48.3 Flanqueo persistente hasta el inicioTurno del flanqueado.
+  const atkF = mk("guardian", 0);
+  const defF = enemigo();
+  api.establecerRetaguardia(atkF, defF);
+  const optsF = { defensa: "sin", tiroAtacante: { n: 1, dados: [4], exitos: 1, seises: 0 } };
+  api.resolverAtaque(atkF, defF, optsF, R, "48.3-1");
+  probar("48.3 el flanqueo persiste tras el primer ataque",
+    api.tieneRetaguardiaSobre(atkF, defF) === true);
+  api.resolverAtaque(atkF, defF, optsF, R, "48.3-2");
+  probar("48.3 el flanqueo persiste tras el segundo ataque",
+    api.tieneRetaguardiaSobre(atkF, defF) === true);
+  api.inicioTurno(defF, R, [], 2);
+  probar("48.3 el flanqueo se limpia solo en el inicioTurno del flanqueado",
+    api.tieneRetaguardiaSobre(atkF, defF) === false);
+
+  // 48.4 Imbuidos y sus EE sólo con daño real.
+  const atkI = mk("cazador", 0);
+  const defI = enemigo({ rs: 0 });
+  for (const k of Object.keys(defI.d.rsSplit)) defI.d.rsSplit[k] = 0;
+  defI.d.rsSplit.contundente = 300;
+  atkI.est.buffs.imbuidoElectrico = { dano: 40, aturd: 1 };
+  const rI0 = api.resolverAtaque(atkI, defI, {
+    defensa: "sin", perfil: [10, 0, 0], tipoDano: "contundente",
+    tiroAtacante: { n: 1, dados: [4], exitos: 1, seises: 0 },
+  }, R, "48.4-0");
+  probar("48.4 el imbuido no dispara si el ataque base hace 0 daño",
+    (rI0.aAG || 0) + (rI0.aPS || 0) === 0
+    && !(rI0.log || []).some(l => /Imbuido: \+40/.test(l)),
+    `dano=${(rI0.aAG || 0) + (rI0.aPS || 0)}`);
+
+  const atkI2 = mk("cazador", 0);
+  const defI2 = enemigo({ rs: 0 });
+  for (const k of Object.keys(defI2.d.rsSplit)) defI2.d.rsSplit[k] = 0;
+  defI2.d.rsSplit.electrico = 300;
+  atkI2.est.buffs.imbuir = { danoExtra: 40, tipo: "electrico", ee: "terror", eePot: 1 };
+  const rI1 = api.resolverAtaque(atkI2, defI2, {
+    defensa: "sin", perfil: [60, 0, 0], tipoDano: "cortante",
+    tiroAtacante: { n: 1, dados: [4], exitos: 1, seises: 0 },
+  }, R, "48.4-1");
+  const terrorI2 = (defI2.est.eeContadores && defI2.est.eeContadores.terror) || 0;
+  probar("48.4 el EE del imbuido no se aplica si el imbuido se absorbe a 0",
+    (rI1.aAG || 0) + (rI1.aPS || 0) === 60 && terrorI2 === 0 && api.tieneEE(defI2, "terror") === false,
+    `dano=${(rI1.aAG || 0) + (rI1.aPS || 0)} terror=${terrorI2}`);
+  const atkI3 = mk("cazador", 0);
+  const defI3 = enemigo({ rs: 0 });
+  for (const k of Object.keys(defI3.d.rsSplit)) defI3.d.rsSplit[k] = 0;
+  atkI3.est.buffs.imbuir = { danoExtra: 40, tipo: "electrico", ee: "terror", eePot: 1 };
+  const rI2 = api.resolverAtaque(atkI3, defI3, {
+    defensa: "sin", perfil: [60, 0, 0], tipoDano: "cortante",
+    tiroAtacante: { n: 1, dados: [4], exitos: 1, seises: 0 },
+  }, R, "48.4-2");
+  const terrorI3 = (defI3.est.eeContadores && defI3.est.eeContadores.terror) || 0;
+  probar("48.4 el EE del imbuido sí se aplica cuando el imbuido impacta",
+    (rI2.aAG || 0) + (rI2.aPS || 0) === 100 && terrorI3 > 0,
+    `dano=${(rI2.aAG || 0) + (rI2.aPS || 0)} terror=${terrorI3}`);
+  // 48.5 Sembrado (1 turno) y Vendaval (brotación inmediata).
+  const sS = mk("segador", 0);
+  const foeS = enemigo();
+  sS.est.rc = 9;
+  const okSem = api.usarUtilidadHabilidad(sS, foeS, hDe("segador", "sembrado"), R, []);
+  probar("48.5 Sembrado crea 3 Semillas de Alma y 0 Almas el mismo turno",
+    okSem === true && sS.est.semillasAlma === 3 && sS.est.almas === 0,
+    `semillas=${sS.est.semillasAlma} almas=${sS.est.almas}`);
+  api.inicioTurno(sS, R, [], 2);
+  probar("48.5 las Semillas brotan al inicio del siguiente turno",
+    sS.est.semillasAlma === 0 && sS.est.almas === 3,
+    `semillas=${sS.est.semillasAlma} almas=${sS.est.almas}`);
+  const sV = mk("segador", 0);
+  sV.est.rc = 9;
+  sV.est.acciones = { ap: true, as: true };
+  sV.est.semillasAlma = 2;
+  const okV = api.usarUtilidadHabilidad(sV, enemigo(), hDe("segador", "vendaval"), R, []);
+  probar("48.5 Vendaval brota las Semillas pendientes de inmediato",
+    okV === true && sV.est.semillasAlma === 0 && sV.est.almas >= 2,
+    `semillas=${sV.est.semillasAlma} almas=${sV.est.almas}`);
+
+  // 48.6 Hambre Espectral sin Terror: sin suelo de Math.max(1).
+  const sH = mk("segador", 9);
+  const foeH = enemigo();
+  sH.est.rc = 9; sH.est.acciones = { ap: true, as: true }; sH.est.ps = 100;
+  const okH0 = api.usarUtilidadHabilidad(sH, foeH, hDe("segador", "hambre_espectral"), R, []);
+  probar("48.6 Hambre Espectral sin Terror devuelve false y no cura",
+    okH0 === false && sH.est.ps === 100, `ok=${okH0} ps=${sH.est.ps}`);
+  api.aplicarEE(foeH, "terror", 3, R, []);
+  sH.est.rc = 9; sH.est.acciones = { ap: true, as: true };
+  const okH1 = api.usarUtilidadHabilidad(sH, foeH, hDe("segador", "hambre_espectral"), R, []);
+  probar("48.6 Hambre Espectral con Terror 3 cura 30 PS",
+    okH1 === true && sH.est.ps === 130, `ok=${okH1} ps=${sH.est.ps}`);
+
+  // 48.7 Sobrecarga (Tormenta) sólo si el AG no está al máximo.
+  const tS = mk("tormenta", 0);
+  const foeT = enemigo();
+  const hSob = api.habilidadesConocidas(tS).find(h => h.id === "sobrecarga");
+  probar("48.7 Tormenta conoce Sobrecarga", !!hSob);
+  const depsSob = {
+    tieneEE: api.tieneEE,
+    rcDeCoste: api.rcDeCoste,
+    _rcEfectivoCarbon: api._rcEfectivoCarbon,
+    puedeUsarPieza: api.puedeUsarPieza,
+  };
+  tS.est.ag = tS.d.agMax; tS.est.rc = 9; tS.est.acciones = { ap: true, as: true };
+  const puedeFull = api.SOTS_PILOTO_ML._puedeUsarHabilidadTurno(tS, foeT, hSob, R, depsSob, new Set());
+  probar("48.7 Sobrecarga enmascarada con AG al máximo", puedeFull === false);
+  tS.est.ag = 0;
+  const puedeLow = api.SOTS_PILOTO_ML._puedeUsarHabilidadTurno(tS, foeT, hSob, R, depsSob, new Set());
+  probar("48.7 Sobrecarga disponible con AG bajo", puedeLow === true);
+  probar("48.7 elegirUtilidadCarbon nunca elige Sobrecarga con AG lleno",
+    (api.elegirUtilidadCarbon(tS, foeT, R, {}) || {}).id !== "sobrecarga");
+
+  seccion("49. Fix Wave 3: logs de combate auditables");
+  // 49.1 Tirada de ataque: dados crudos + modificadores no nulos.
+  const atkL = mk("guardian", 0);
+  const defL = enemigo();
+  const rAtaqueL = api.resolverAtaque(atkL, defL, {
+    defensa: "sin",
+    tiroAtacante: { n: 1, dados: [4], exitos: 1, seises: 0 },
+  }, R, "49.1");
+  const lineasAtaqueL = rAtaqueL.log || [];
+  probar("49.1 el log de ataque incluye dados crudos y modificadores",
+    lineasAtaqueL.some(l => /\[dados\(\d+\): \[[0-9,]+\]/.test(l)),
+    lineasAtaqueL.find(l => l.indexOf(" ataca a ") >= 0));
+
+  // 49.2 Tirada defensiva: se registra también cuando la defensa falla.
+  const defDL = enemigo();
+  defDL.est.ag = defDL.d.agMax;
+  const rDefL = api.resolverAtaque(atkL, defDL, {
+    defensa: "esquivar",
+    tiroAtacante: { n: 3, dados: [6, 6, 6], exitos: 3, seises: 3 },
+  }, R, "49.2");
+  probar("49.2 la defensa (exitosa o fallida) registra pool, dados y éxitos",
+    (rDefL.log || []).some(l => /^\[Defensa .+\] esquivar \(pool \d+.*\): \[[0-9,]+\] → \d+ éxito/.test(l)),
+    (rDefL.log || []).find(l => l.indexOf("[Defensa ") === 0));
+
+  // 49.3 Desglose de daño: bruto − RS(tipo) − blindaje/escudo.
+  const defDanoL = enemigo({ rs: 0 });
+  for (const k of Object.keys(defDanoL.d.rsSplit)) defDanoL.d.rsSplit[k] = 0;
+  defDanoL.d.rsSplit.cortante = 40;
+  const atkDanoL = mk("guardian", 0);
+  const rDanoL = api.resolverAtaque(atkDanoL, defDanoL, {
+    defensa: "sin", perfil: [100, 0, 0], tipoDano: "cortante",
+    tiroAtacante: { n: 1, dados: [4], exitos: 1, seises: 0 },
+  }, R, "49.3");
+  probar("49.3 el impacto incluye el desglose bruto − RS(...)",
+    (rDanoL.log || []).some(l => /→ Impacto sobre .+ \| desglose: .+ bruto \d+ \[cortante\] − RS\(cortante\) 40/.test(l)),
+    (rDanoL.log || []).find(l => l.indexOf("→ Impacto") >= 0));
+
+  const defDanoL2 = enemigo({ rs: 0 });
+  for (const k of Object.keys(defDanoL2.d.rsSplit)) defDanoL2.d.rsSplit[k] = 0;
+  defDanoL2.d.rsSplit.cortante = 40;
+  const dL = api.aplicarDano(defDanoL2, 100, "cortante", R, [], atkDanoL, {});
+  probar("49.3 aplicarDano expone brutoOriginal, rsAplicada, blindajeAplicado y escudoAbsorbido",
+    dL.brutoOriginal === 100 && dL.rsAplicada === 40
+    && typeof dL.blindajeAplicado === "number" && typeof dL.escudoAbsorbido === "number",
+    `bruto=${dL.brutoOriginal} rs=${dL.rsAplicada} blind=${dL.blindajeAplicado} esc=${dL.escudoAbsorbido}`);
+
+  // 49.4 Toda carga de EE deja rastro, incluso por debajo del umbral.
+  const uEEL = mk("guardian", 0);
+  const logEEL = [];
+  api.aplicarEE(uEEL, "terror", 1, R, logEEL, { ignoraInmunidad: true });
+  probar("49.4 [EE] registra cada incremento de cargas bajo el umbral",
+    logEEL.some(l => /^\[EE\] .+: \+1 carga\(s\) de Terror \(\d+\/\d+\)$/.test(l)),
+    logEEL.join(" | "));
+
+  // 49.5 Snapshot de fin de turno con PS/AG/RC y flags activos.
+  const uFTL = mk("guardian", 0);
+  uFTL.est.enTurnoActivo = true;
+  uFTL.est.vuelo = true;
+  uFTL.est.enTerrenoDificil = true;
+  const logFTL = [];
+  api.finTurno(uFTL, R, logFTL);
+  const lineaFTL = logFTL.find(l => /^\[Fin turno .+\] PS \d+\/\d+ · AG \d+\/\d+ · RC \d+\/\d+/.test(l));
+  probar("49.5 [Fin turno] incluye PS/AG/RC, Vuelo y TerrenoDif",
+    !!lineaFTL && lineaFTL.indexOf("Vuelo") >= 0 && lineaFTL.indexOf("TerrenoDif") >= 0,
+    lineaFTL);
+
+  // 49.6 El imbuido audita su daño neto y la RS que lo recortó.
+  const atkIL = mk("cazador", 0);
+  const defIL = enemigo({ rs: 0 });
+  for (const k of Object.keys(defIL.d.rsSplit)) defIL.d.rsSplit[k] = 0;
+  atkIL.est.buffs.imbuir = { danoExtra: 40, tipo: "electrico", ee: "terror", eePot: 1 };
+  const rIL = api.resolverAtaque(atkIL, defIL, {
+    defensa: "sin", perfil: [60, 0, 0], tipoDano: "cortante",
+    tiroAtacante: { n: 1, dados: [4], exitos: 1, seises: 0 },
+  }, R, "49.6");
+  probar("49.6 el imbuido registra +daño, neto y RS aplicada",
+    (rIL.log || []).some(l => /^Imbuido: \+40 electrico → neto \d+ \(RS \d+\)$/.test(l)),
+    (rIL.log || []).find(l => l.indexOf("Imbuido:") === 0));
 }
 
 console.log(`\n${ok} ok, ${fallos} fallas`);

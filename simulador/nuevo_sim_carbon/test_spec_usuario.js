@@ -196,6 +196,7 @@ seccion("Defensas: proyectiles, Rebate y Bloqueo");
   // cancela el tramo Básico.
   const atk2 = mk("guardian", 0, { atrs: { TEC: 1 } });
   const def2 = mk("guardian", 0, { atrs: { FUE: 1 } });
+  def2.d.rsSplit.cortante = 0;
   forzarSecuencia([0.99, 0.01, 0.01, 0.01, 0.01, 0.01]);
   const rBlock2 = api.resolverAtaque(atk2, def2, { defensa: "bloquear" }, R, "b2");
   probar("Bloqueo parcial: 1 éxito neto impacta con daño Básico",

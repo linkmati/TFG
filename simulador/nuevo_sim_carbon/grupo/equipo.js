@@ -227,7 +227,8 @@
     const split = u.d.rsSplit;
     const fuerte = Number(split[cfg.fuerte]) || 0;
     const debil = Number(split[cfg.debil]) || 0;
-    const delta = Math.min(debil, Math.max(1, Math.round(Math.min(fuerte, debil) * 0.30)));
+    const brutoDelta = Math.floor((Math.min(fuerte, debil) * 0.35) / 10) * 10;
+    const delta = debil >= 10 ? Math.max(10, Math.min(debil, brutoDelta)) : 0;
     split[cfg.fuerte] = fuerte + delta;
     split[cfg.debil] = debil - delta;
     if (u.pj) u.pj.perfilRS = perfil;

@@ -1,7 +1,7 @@
 {
   "meta": {
     "titulo": "Auditoría 0.14 — 9 clases (baseline vs carbono)",
-    "generado": "2026-12-05T02:46:56.774Z",
+    "generado": "2026-12-06T02:08:14.432Z",
     "documento": "D:\\TFG\\design\\Classes 0.14.md",
     "pesos": {
       "contrato": 0.3,
@@ -959,13 +959,13 @@
     }
   },
   "carbon": {
-    "notaGlobal": 9.57,
+    "notaGlobal": 9.53,
     "dimensiones": {
       "contrato": {
         "nota": 10,
-        "pass": 1685,
+        "pass": 1691,
         "fail": 0,
-        "total": 1685,
+        "total": 1691,
         "fallos": [],
         "conteos": {
           "habilidades": 97,
@@ -979,11 +979,31 @@
         }
       },
       "fidelidad": {
-        "nota": 9.94,
-        "pass": 469,
-        "fail": 3,
+        "nota": 9.83,
+        "pass": 464,
+        "fail": 8,
         "total": 472,
         "fallos": [
+          {
+            "check": "fidelidad.tier.guardian/golpe_del_juicio",
+            "detalle": "doc=t1 kit=nativa"
+          },
+          {
+            "check": "fidelidad.tier.guardian/esquirla_luminosa",
+            "detalle": "doc=t1 kit=nativa"
+          },
+          {
+            "check": "fidelidad.tier.guardian/aleteo_majestuoso",
+            "detalle": "doc=t1 kit=nativa"
+          },
+          {
+            "check": "fidelidad.tier.guardian/fronteras_del_eden",
+            "detalle": "doc=t1 kit=nativa"
+          },
+          {
+            "check": "fidelidad.tier.guardian/aureola",
+            "detalle": "doc=t1 kit=nativa"
+          },
           {
             "check": "fidelidad.accion.chaman/camada",
             "detalle": "doc=AP coste={\"rc\":3,\"as\":1}"
@@ -1268,7 +1288,7 @@
       ],
       "errores": []
     },
-    "parches": 321,
+    "parches": 341,
     "parchesMuestra": [
       {
         "clase": "aberrante",
@@ -1528,10 +1548,10 @@
   },
   "comparativa": {
     "baseline": 7.42,
-    "carbon": 9.57,
-    "delta": 2.15,
+    "carbon": 9.53,
+    "delta": 2.11,
     "deltaContrato": 0.01,
-    "deltaFidelidad": 2.1,
+    "deltaFidelidad": 1.99,
     "deltaRuntime": 4.36,
     "ganador": "carbon"
   },

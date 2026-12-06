@@ -478,6 +478,9 @@
     if ((h.id === "apoptosis" || h.id === "aullido" || h.id === "fusion_espiritual" || h.id === "caverna")
       && !deps.familiarListo(u)) return false;
     // Pozo Protector crea/activa su propio pozo: no exige uno previo.
+    // Fix Wave 2 (Guardián): Alas Doradas solo da Vuelo Sagrado; no se
+    // re-lanza mientras el Guardián ya está en vuelo.
+    if (h.id === "alas_doradas" && u.est.vuelo) return false;
     if (h.id === "tiempo_en_una_botella" && u.est.botellaCiclo === (u.est.cicloActual || 1)) return false;
     if (h.id === "calamidad" && u.est.calamidadUsada) return false;
     if (h.id === "matriz_de_ejecucion" && u.est.buffs && u.est.buffs.matrizEjecucion) return false;
