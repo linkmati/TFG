@@ -1,0 +1,4 @@
+# Artefactos regenerables del RAG (vectores grandes incluidos).
+indice/
+__pycache__/
+*.pyc

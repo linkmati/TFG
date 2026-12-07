@@ -23,10 +23,12 @@ function check(nombre, cond, extra) {
 // ── Tablas canónicas ────────────────────────────────────────────────────
 check("AZ20 tiene 20 niveles", tablas.AZ20.length === 20, tablas.AZ20.length);
 check("AZ1 canónico", JSON.stringify(tablas.AZ20[0])
-  === JSON.stringify({ az: 1, ps: 185, ag: 110, rs: 200, des: 4, dano: 220, at: 27, rc: 1 }));
+  === JSON.stringify({ az: 1, ps: 260, ag: 145, rs: 220, des: 5, dano: 270, danoUsual: 150, danoMax: 270, at: 27, rc: 2 }));
 check("AZ20 canónico", JSON.stringify(tablas.AZ20[19])
-  === JSON.stringify({ az: 20, ps: 740, ag: 390, rs: 430, des: 9, dano: 600, at: 46, rc: 8 }));
+  === JSON.stringify({ az: 20, ps: 640, ag: 335, rs: 410, des: 9, dano: 555, danoUsual: 270, danoMax: 555, at: 46, rc: 6 }));
 check("AZ20 monótona en PS", tablas.AZ20.every((f, i) => i === 0 || f.ps > tablas.AZ20[i - 1].ps));
+check("AZ20 incluye danoUsual/danoMax sincronizados con AZ20_CARBON",
+  tablas.AZ20.every(f => Number.isFinite(f.danoUsual) && f.danoMax === f.dano && f.danoUsual <= f.danoMax));
 check("CLASES_9 = 9 clases únicas", tablas.CLASES_9.length === 9
   && new Set(tablas.CLASES_9).size === 9
   && tablas.CLASES_9.indexOf("guardian") >= 0);
@@ -83,7 +85,7 @@ check("serializarCSV termina en salto de línea",
     o.psAZ === 3 && o.agAZ === 3 && o.rsAZ === 3 && o.danoAZ === 3 && o.tecAZ === 3
     && o.rcTurno === 2 && o.nombre === "AZ3 canónico");
   check("crearAmenazaAZ fija blindaje/tipo/daño de tabla",
-    e.blindaje === null && e.tipoDano === "contundente" && e.danoTabla === 270);
+    e.blindaje === null && e.tipoDano === "contundente" && e.danoTabla === 300);
 }
 {
   const llamadas = [];
@@ -113,7 +115,7 @@ check("serializarCSV termina en salto de línea",
   });
   check("danoCalibradoPara redondea el bruto", r.dano === 124 && r.dm === dm, r.dano);
   check("danoCalibradoPara pasa el contrato de la tirada",
-    capturado[0] === 220 && capturado[1] === 4 && capturado[2].marca === "reglas"
+    capturado[0] === 270 && capturado[1] === 5 && capturado[2].marca === "reglas"
     && capturado[3].defExtra === 1 && capturado[3].defStatPlus === true
     && capturado[3].rsDefensor === 90 && capturado[3].blindajeTipo === 7
     && capturado[3].tipo === "contundente" && capturado[3].espaldaP === 0.15);
@@ -177,7 +179,7 @@ function cargarUMD(rel, extra) {
   check("CLI az_grupo.js ≤ 65 líneas", lineas("az_grupo.js") <= 65, lineas("az_grupo.js"));
 }
 check("AZ20 no se mutó al cargar los módulos",
-  tablas.AZ20[0].dano === 220 && tablas.AZ20[19].dano === 600);
+  tablas.AZ20[0].dano === 270 && tablas.AZ20[19].dano === 555);
 
 console.log(`\n${ok} ok, ${fallas} fallas`);
 if (fallas) {

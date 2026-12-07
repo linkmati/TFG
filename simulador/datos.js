@@ -522,14 +522,14 @@ const REGLAS_DEF = {
   // "Método para recuperar Resonancia: dañar enemigos aporta 1 RC"
   // (Core book SOTS 0.14, ≈línea 2907). Modelo del simulador: 1 RC por
   // instancia de daño con daño neto a PS > 0 (no por puntos), con tope
-  // `regen/turno + rcPorDanoCapExtra`. El daño verdadero (`directoPS`,
+  // `rcMax` (sin cap extra por defecto). El daño verdadero (`directoPS`,
   // p. ej. Fulguración) NO genera RC para no duplicar la economía de
   // reacciones.
   // `rcPorDanoModo: "por_instancia"` activa este modelo; cualquier otro
   // valor conserva el camino legacy por puntos (`rcPorDano` daño → 1 RC).
   rcPorDano: 1,
   rcPorDanoModo: "por_instancia",
-  rcPorDanoCapExtra: 2,
+  rcPorDanoCapExtra: null,
   rcPorDanoActivo: true,
   rcCostes: { "0": 0, "1": 1, "2": 3, "3": 6 },
   catalizacion: false,

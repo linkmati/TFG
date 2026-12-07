@@ -333,9 +333,11 @@ function runEpisode(clase, ep, reglas, policyHook, epBuf) {
         eqAZ2 = tablas.crearEquipoMixtoAZ(
           Math.max(1, Math.round(sumPresupuesto / 2)), nB2, eqPJ, reglas, motor);
       } else if (ep.sumBudget != null) {
-        eqAZ2 = tablas.crearEquipoAZPresupuesto(Math.max(1, Math.round(Number(ep.sumBudget) / 2)), nB2, eqPJ, reglas, motor);
+        // Presupuesto fraccional: mitad exacta del AZ total, sin clamp a 1.
+        eqAZ2 = tablas.crearEquipoAZPresupuesto(
+          Math.max(0.25 * nB2, Number(ep.sumBudget) * 0.5), nB2, eqPJ, reglas, motor);
       } else {
-        eqAZ2 = tablas.crearEquipoAZ(az2, nB2, tablas.AZ20[az2 - 1].dano, reglas, motor);
+        eqAZ2 = tablas.crearEquipoAZ(az2, nB2, tablas.filaAZ(az2).dano, reglas, motor);
       }
       tablas.aplicarContratoGrupo(eqPJ, eqAZ2, motor);
       const r2 = combatir(eqPJ, eqAZ2);
@@ -422,7 +424,12 @@ function _heuristicTeacherAction(obs, mask, meta, ctx, reglasBase) {
   if (mode === "def") {
     const ch = elegirDefensa(ctx.u, ctx.opts || {}, rHeur);
     if (!ch || ch.modo === "sin") return 0;
+    const catD = ctx.cat;
+    const iReb = catD && catD.idToIdx ? catD.idToIdx["DEF_REB"] : -1;
+    const iRes = catD && catD.idToIdx ? catD.idToIdx["DEF_RES"] : -1;
     if (ch.modo === "esquivar" && mask[4]) return 4;
+    if (ch.modo === "rebatir" && iReb >= 0 && mask[iReb]) return iReb;
+    if (ch.modo === "resistir" && iRes >= 0 && mask[iRes]) return iRes;
     if ((ch.modo === "desviar" || ch.modo === "rebatir" || ch.modo === "resistir") && mask[5]) return 5;
     if (ch.modo === "bloquear" && mask[6]) return 6;
     return mask[5] ? 5 : (mask[4] ? 4 : (mask[6] ? 6 : 0));
@@ -430,16 +437,37 @@ function _heuristicTeacherAction(obs, mask, meta, ctx, reglasBase) {
   if (mode === "contra") {
     const u = ctx.u;
     const quiere = u && u.est && u.d && u.est.ag > Math.max(40, u.d.agMax * 0.45);
-    return (quiere && mask[4]) ? 4 : 0;
+    const catC = ctx.cat;
+    const iContra = catC && catC.idToIdx ? catC.idToIdx["CONTRA_SI"] : -1;
+    if (!quiere) return 0;
+    if (iContra >= 0 && mask[iContra]) return iContra;
+    return mask[4] ? 4 : 0;
   }
   if (mode === "reac") {
     for (let i = 7; i < mask.length; i++) if (mask[i]) return i;
     if (mask[4]) return 4;
     return 0;
   }
+  // Wave 7: selección explícita de objetivo (target_en / target_al). El
+  // profesor BC demuestra la preferencia canónica de cada bloque.
+  if (mode === "target_en" || mode === "target_al") {
+    const catT = ctx.cat;
+    const orden = mode === "target_en"
+      ? ["TGT_EN_LOW_PS", "TGT_EN_HIGH_EFF", "TGT_EN_THREAT", "TGT_EN_EE"]
+      : ["TGT_AL_HERIDO", "TGT_AL_LOW_RC", "TGT_AL_CARRY", "TGT_AL_SELF"];
+    if (catT && catT.idToIdx) {
+      for (const idT of orden) {
+        const iT = catT.idToIdx[idT];
+        if (iT != null && iT >= 0 && mask[iT]) return iT;
+      }
+    }
+    for (let i = 0; i < mask.length; i++) if (mask[i]) return i;
+    return 0;
+  }
 
   // mode === "turn"
   const { u, foe, cat, mapaHab } = ctx;
+  const _idxT = (id) => (cat && cat.idToIdx && cat.idToIdx[id] != null) ? cat.idToIdx[id] : -1;
   const target = (typeof objetivoAtaqueDe === "function" ? objetivoAtaqueDe(u, foe, rHeur) : foe) || foe;
   const acc = u.est.acciones || {};
   const agFrac = u.d && u.d.agMax ? u.est.ag / u.d.agMax : 1;
@@ -458,6 +486,11 @@ function _heuristicTeacherAction(obs, mask, meta, ctx, reglasBase) {
 
   // 2) Recuperar AG (sobrecarga) solo cuando AG < 40% (y no sabotear forma_tormenta a punto de activarse)
   if (agFrac < 0.40) {
+    // Wave 7: SOBRECARGA_n explícita (colapsa el slot RC genérico).
+    for (let n = 3; n >= 1; n--) {
+      const iSob = _idxT("SOBRECARGA_" + n);
+      if (iSob >= 0 && mask[iSob]) return iSob;
+    }
     for (let idx = 7; idx < mask.length; idx++) {
       if (!mask[idx]) continue;
       const h = mapaHab.get(cat.actions[idx]);
@@ -467,6 +500,11 @@ function _heuristicTeacherAction(obs, mask, meta, ctx, reglasBase) {
 
   // 3) Utilidades fuertes (curación cuando PS < 72%, equinoccio, deus_ex_machina, en_punto, bucle_de_epoca, refuerzoEstado)
   const psFrac = u.d && u.d.psMax ? u.est.ps / u.d.psMax : 1;
+  // Wave 7: REFUERZO_EST_n explícito (Canalización Magnética).
+  for (let n = 3; n >= 1; n--) {
+    const iRef = _idxT("REFUERZO_EST_" + n);
+    if (iRef >= 0 && mask[iRef]) return iRef;
+  }
   for (let idx = 7; idx < mask.length; idx++) {
     if (!mask[idx]) continue;
     const h = mapaHab.get(cat.actions[idx]);
@@ -493,6 +531,33 @@ function _heuristicTeacherAction(obs, mask, meta, ctx, reglasBase) {
       return zonalIdx;
     }
   }
+
+  // 3c) Wave 7: demostraciones tácticas explícitas (Torreta, Tándem, Colmena,
+  // Hipercarga, Carga, Aproximación, Kite y Flanqueo asegurado).
+  const iTorreta = _idxT("TORRETA_ATK");
+  if (iTorreta >= 0 && mask[iTorreta]) return iTorreta;
+  const iTandem = _idxT("TANDEM_ATK");
+  if (iTandem >= 0 && mask[iTandem]) return iTandem;
+  const iColmena = _idxT("COLMENA_ATK");
+  if (iColmena >= 0 && mask[iColmena]) return iColmena;
+  const iExtraAP = _idxT("ATK_EXTRA_AP");
+  if (iExtraAP >= 0 && mask[iExtraAP]) return iExtraAP;
+  let posHeur = { alcanza: true };
+  try {
+    if (ctx.deps && ctx.deps.opcionesAtaqueCarbon && ctx.deps.armaDePJ) {
+      posHeur = ctx.deps.opcionesAtaqueCarbon(u, target, rHeur, ctx.deps.armaDePJ(u.pj)) || posHeur;
+    }
+  } catch (e) { posHeur = { alcanza: true }; }
+  const iCarga = _idxT("ATK_CARGA");
+  if (iCarga >= 0 && mask[iCarga] && !posHeur.alcanza) return iCarga;
+  const iApproach = _idxT("MOVE_APPROACH");
+  if (iApproach >= 0 && mask[iApproach] && !posHeur.alcanza) return iApproach;
+  const iKite = _idxT("MOVE_KITE");
+  if (iKite >= 0 && mask[iKite] && agFrac < 0.35) return iKite;
+  const iFlankAP = _idxT("FLANK_AP");
+  if (iFlankAP >= 0 && mask[iFlankAP] && acc.ap
+    && ctx.deps && typeof ctx.deps.tieneRetaguardiaSobre === "function"
+    && !ctx.deps.tieneRetaguardiaSobre(u, target)) return iFlankAP;
 
   // 4) Mejor ataque (habilidad vs ATK_NORMAL) por valorAtaqueHabilidad / valorAtaqueNormal
   const esAS = !acc.ap && !acc.apExtra;
@@ -524,6 +589,11 @@ function _heuristicTeacherAction(obs, mask, meta, ctx, reglasBase) {
     && (u.est.aaUsadas || 0) < aaMaxHeur))) {
     return 2;
   }
+  // Wave 7: Fundición Temporal RC explícita cuando BUY_AA_* solo gasta AG.
+  const iFundAS = _idxT("FUNDICION_AS");
+  if (iFundAS >= 0 && mask[iFundAS] && agFrac < 0.45) return iFundAS;
+  const iFundAP = _idxT("FUNDICION_AP");
+  if (iFundAP >= 0 && mask[iFundAP] && agFrac < 0.25) return iFundAP;
   if (mask[0]) return 0;
   for (let i = 0; i < mask.length; i++) if (mask[i]) return i;
   return 0;

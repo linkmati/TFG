@@ -13,7 +13,8 @@
 "use strict";
 
 (function (root) {
-  const OBS_DIM = 72;
+  // Wave 7: 84 = 72 históricos (cero shift en 0..71) + 12 features tácticos.
+  const OBS_DIM = 84;
   // Wave 3: catálogo completo de clases jugables SOTS 0.14 (10 base + 5 nuevas).
   const CLASES_TODAS = [
     "cazador", "destructor", "guardian", "cronomante", "futurista",
@@ -39,6 +40,78 @@
   // los índices históricos de las habilidades. Los pesos antiguos sin esta
   // acción reciben una fila extra a cero al cargarse (ver `cargarModelo`).
   const ZONAL_ACTION = "ATK_ZONAL";
+  // Acciones cola SOTS 0.14: sintonización explícita del Especialista. Se
+  // añaden al final del catálogo para no desplazar índices ni pesos históricos.
+  const SINTONIZAR_AS_ACTION = "SINTONIZAR_AS";
+  const SINTONIZAR_AP_ACTION = "SINTONIZAR_AP";
+  // ── Wave 7: exposiciones ML tácticas (10 bloques) ───────────────────────
+  // 1. Flanqueo explícito.
+  const FLANK_AS_ACTION = "FLANK_AS";
+  const FLANK_AP_ACTION = "FLANK_AP";
+  // 2. Movimiento táctico / retirada.
+  const MOVE_KITE_ACTION = "MOVE_KITE";
+  const MOVE_APPROACH_ACTION = "MOVE_APPROACH";
+  // 3. Carga explícita.
+  const ATK_CARGA_ACTION = "ATK_CARGA";
+  // 4. Rebatir / Resistir separados de Desviar.
+  const DEF_REB_ACTION = "DEF_REB";
+  const DEF_RES_ACTION = "DEF_RES";
+  // 6. Contraataque explícito.
+  const CONTRA_SI_ACTION = "CONTRA_SI";
+  // 7. Fundición Temporal RC explícita.
+  const FUNDICION_AS_ACTION = "FUNDICION_AS";
+  const FUNDICION_AP_ACTION = "FUNDICION_AP";
+  // 8. Hipercarga + Torreta + Tándem + Presencias.
+  const TORRETA_ATK_ACTION = "TORRETA_ATK";
+  const TANDEM_ATK_ACTION = "TANDEM_ATK";
+  const COLMENA_ATK_ACTION = "COLMENA_ATK";
+  const ATK_EXTRA_AP_ACTION = "ATK_EXTRA_AP";
+  // 9. RC variable explícito (Sobrecarga / Canalización Magnética).
+  const SOBRECARGA_1_ACTION = "SOBRECARGA_1";
+  const SOBRECARGA_2_ACTION = "SOBRECARGA_2";
+  const SOBRECARGA_3_ACTION = "SOBRECARGA_3";
+  const REFUERZO_EST_1_ACTION = "REFUERZO_EST_1";
+  const REFUERZO_EST_2_ACTION = "REFUERZO_EST_2";
+  const REFUERZO_EST_3_ACTION = "REFUERZO_EST_3";
+  // 10a. Objetivo enemigo.
+  const TGT_EN_LOW_PS_ACTION = "TGT_EN_LOW_PS";
+  const TGT_EN_HIGH_EFF_ACTION = "TGT_EN_HIGH_EFF";
+  const TGT_EN_THREAT_ACTION = "TGT_EN_THREAT";
+  const TGT_EN_EE_ACTION = "TGT_EN_EE";
+  // 10b. Objetivo aliado.
+  const TGT_AL_HERIDO_ACTION = "TGT_AL_HERIDO";
+  const TGT_AL_CARRY_ACTION = "TGT_AL_CARRY";
+  const TGT_AL_SELF_ACTION = "TGT_AL_SELF";
+  const TGT_AL_LOW_RC_ACTION = "TGT_AL_LOW_RC";
+  // Centinela histórico: un modelo entrenado con reacciones separadas incluye
+  // DEF_REB; uno antiguo (trigger-only) no, y conserva el fallback idx = 4.
+  const REACTION_SPLIT_SENTINEL = DEF_REB_ACTION;
+  const TAIL_ACTIONS = [
+    ZONAL_ACTION, SINTONIZAR_AS_ACTION, SINTONIZAR_AP_ACTION,
+    FLANK_AS_ACTION, FLANK_AP_ACTION,
+    MOVE_KITE_ACTION, MOVE_APPROACH_ACTION,
+    ATK_CARGA_ACTION,
+    DEF_REB_ACTION, DEF_RES_ACTION,
+    CONTRA_SI_ACTION,
+    FUNDICION_AS_ACTION, FUNDICION_AP_ACTION,
+    TORRETA_ATK_ACTION, TANDEM_ATK_ACTION, COLMENA_ATK_ACTION, ATK_EXTRA_AP_ACTION,
+    SOBRECARGA_1_ACTION, SOBRECARGA_2_ACTION, SOBRECARGA_3_ACTION,
+    REFUERZO_EST_1_ACTION, REFUERZO_EST_2_ACTION, REFUERZO_EST_3_ACTION,
+    TGT_EN_LOW_PS_ACTION, TGT_EN_HIGH_EFF_ACTION, TGT_EN_THREAT_ACTION, TGT_EN_EE_ACTION,
+    TGT_AL_HERIDO_ACTION, TGT_AL_CARRY_ACTION, TGT_AL_SELF_ACTION, TGT_AL_LOW_RC_ACTION,
+  ];
+  const TARGET_EN_ACTIONS = [
+    TGT_EN_LOW_PS_ACTION, TGT_EN_HIGH_EFF_ACTION, TGT_EN_THREAT_ACTION, TGT_EN_EE_ACTION,
+  ];
+  const TARGET_AL_ACTIONS = [
+    TGT_AL_HERIDO_ACTION, TGT_AL_CARRY_ACTION, TGT_AL_SELF_ACTION, TGT_AL_LOW_RC_ACTION,
+  ];
+  // Habilidades cuyo objetivo es un aliado (override `_aliadoObjetivoML`).
+  const HABS_OBJETIVO_ALIADO = new Set([
+    "fronteras_del_eden", "en_punto", "recuperacion_grupal", "exhalacion_psiquica",
+    "posesion_de_chill", "imbuido_psionico", "potenciacion_mental", "gaslight_bueno",
+    "adquisicion", "combustion_pura", "renovacion_animica", "providencia",
+  ]);
 
   if (root && !root.SOTS_SIM_DIR && typeof __dirname === "string" && typeof require === "function") {
     try { root.SOTS_SIM_DIR = require("path").resolve(__dirname, ".."); } catch (e) {}
@@ -104,11 +177,12 @@
             w2: Float32Array.from(raw.weights.w2), b2: Float32Array.from(raw.weights.b2),
             w3: Float32Array.from(raw.weights.w3), b3: Float32Array.from(raw.weights.b3),
           };
-      // Backward compatibility: los pesos guardados antes de Ataque Zonal no
-      // tienen ATK_ZONAL. Se añade al final con una fila de pesos a cero, de
-      // modo que los logits/índices antiguos NO se desplazan.
+      // Backward compatibility: los pesos guardados antes de las acciones cola
+      // (ATK_ZONAL / SINTONIZAR_AS / SINTONIZAR_AP) no las tienen. Se añaden al
+      // final con filas de pesos a cero, sin desplazar los índices antiguos.
       const acciones = Array.isArray(raw.actions) ? raw.actions.slice() : [];
-      if (acciones.indexOf(ZONAL_ACTION) < 0) acciones.push(ZONAL_ACTION);
+      const trainedActions = new Set(acciones);
+      for (const a of TAIL_ACTIONS) if (acciones.indexOf(a) < 0) acciones.push(a);
       const nAct = acciones.length;
       const nRaw = Number(raw.n_act) || (Array.isArray(raw.actions) ? raw.actions.length : nAct);
       if (nAct > nRaw) {
@@ -126,6 +200,7 @@
         h2: raw.h2,
         nAct,
         actions: acciones,
+        trainedActions,
         actionToIdx: Object.fromEntries(acciones.map((a, i) => [a, i])),
         ...dec,
         // Scratch buffers reutilizables (cero GC en el hot loop)
@@ -199,12 +274,32 @@
         skillIds.push(h.id);
       }
     }
+    // Reacciones [REAC]: habilidades con trigger, solo-reacción o de disparo.
+    // Se añaden al final del catálogo (nunca desplazan índices) y se marcan en
+    // `reactionIds` para que `legalMaskTurno` no las habilite en el turno.
+    const reacciones = [];
+    const seenR = new Set(seen);
+    const claseDef = uMax && uMax.pj ? uMax.pj.clase : null;
+    const todasClase = [].concat(
+      (claseDef && claseDef.habilidades) || [],
+      (claseDef && claseDef.pasivas) || []
+    );
+    for (const h of todasClase) {
+      if (!h || !h.id || seenR.has(h.id)) continue;
+      if (h.trigger || HABS_SOLO_REACCION.has(h.id) || (h.sim && h.sim.reaccion)
+        || h.id === "calcificacion" || h.id === "nigromancia") {
+        seenR.add(h.id);
+        reacciones.push(h.id);
+      }
+    }
     const actions = FIXED_ACTIONS.concat(skillIds);
-    if (actions.indexOf(ZONAL_ACTION) < 0) actions.push(ZONAL_ACTION);
+    for (const a of TAIL_ACTIONS) if (actions.indexOf(a) < 0) actions.push(a);
+    for (const r of reacciones) if (actions.indexOf(r) < 0) actions.push(r);
     const cat = {
       clase: claseId,
       actions,
       skillIds,
+      reactionIds: new Set(reacciones),
       nAct: actions.length,
       idToIdx: Object.fromEntries(actions.map((a, i) => [a, i])),
     };
@@ -248,7 +343,9 @@
     return c;
   }
 
-  // Vector de observación normalizado de longitud fija OBS_DIM = 72.
+  // Vector de observación normalizado de longitud fija OBS_DIM = 84.
+  // 0..71 son idénticos a las versiones anteriores (cero shift); 72..83 añaden
+  // el contexto táctico de las exposiciones Wave 7.
   function extractObs(u, foe, reglas, deps, meta) {
     const m = meta || {};
     const orden = reglas && reglas._ordenActual ? reglas._ordenActual : null;
@@ -408,6 +505,30 @@
     obs[k++] = ["guardia", "duelo", "doble"].includes(tipoArma) ? 1 : 0;
     obs[k++] = (u.est && u.est.armaNecesitaRecarga) ? 1 : 0;
     obs[k++] = ((u.pj && u.pj.atrs && u.pj.atrs.FUE) ? u.pj.atrs.FUE : 3) / 9;
+
+    // 72..83: exposiciones tácticas Wave 7 (12).
+    let posObs = null;
+    try {
+      posObs = deps.opcionesAtaqueCarbon ? deps.opcionesAtaqueCarbon(u, foe, reglas, arma) : null;
+    } catch (e) { posObs = null; }
+    posObs = posObs || { alcanza: false, distanciaCasillas: 0 };
+    const costeContraObs = (reglas && reglas.costeContraataque != null ? reglas.costeContraataque : 0)
+      * _multAturdCarbon(reglas, deps, u);
+    const tandemDispObs = Boolean(deps.pasivaSimDe && deps.pasivaSimDe(u, "tandemFamiliar") > 0
+      && typeof deps.familiarListo === "function" && deps.familiarListo(u));
+    obs[k++] = m.mode === "def" ? 1 : (m.mode === "contra" ? -1 : (m.mode === "reac" ? 0.5
+      : (m.mode === "target_en" ? 0.25 : (m.mode === "target_al" ? 0.75 : 0))));
+    obs[k++] = (u.est.acciones && u.est.acciones.apExtra) ? 1 : 0;
+    obs[k++] = (typeof deps.tieneRetaguardiaSobre === "function" && foe && deps.tieneRetaguardiaSobre(u, foe)) ? 1 : 0;
+    obs[k++] = (u.est && u.est.retiradaDistancia) ? 1 : 0;
+    obs[k++] = posObs.alcanza ? 1 : 0;
+    obs[k++] = Math.min(2, (posObs.distanciaCasillas || 0) / 6);
+    obs[k++] = Math.max(-1, Math.min(1, ((u.est.ag || 0) - costeContraObs) / agMax));
+    obs[k++] = (u.est.torretaActiva && !u.est.torretaDisparadaTurno) ? 1 : 0;
+    obs[k++] = (u.est.colmenaUsadaTurno) ? 0 : Math.min(1, Math.max(0, (u.est.presencias || 1) - 1) / 5);
+    obs[k++] = (typeof deps.familiarListo === "function" && deps.familiarListo(u) && tandemDispObs) ? 1 : 0;
+    obs[k++] = Math.min(1, Math.max(0, rE.vivos - 1) / 5);
+    obs[k++] = Math.max(0, 1 - rA.minPs);
 
     for (let i = 0; i < OBS_DIM; i++) if (!Number.isFinite(obs[i])) obs[i] = 0;
     return obs;
@@ -594,7 +715,7 @@
     return _puedePagarAccion(u, h, reglas, deps);
   }
 
-  function legalMaskTurno(u, foe, reglas, deps, cat, usadasTurno, paso) {
+  function legalMaskTurno(u, foe, reglas, deps, cat, usadasTurno, paso, atacado) {
     const mask = new Uint8Array(cat.nAct);
     const acc = u.est.acciones || {};
     const hayAccion = Boolean(acc.ap || acc.as);
@@ -606,7 +727,13 @@
     mask[0] = (paso > 0 || !hayAccion || esEspFaltaRC) ? 1 : 0;
 
     // 1: ATK_NORMAL (AP, apExtra, AS, o Carga con AP si está fuera de alcance)
-    const hayAtaqueAcc = Boolean(acc.ap || acc.apExtra || acc.as);
+    // Wave 7: con ATK_EXTRA_AP entrenado, ATK_NORMAL solo usa AP/AS; con
+    // ATK_CARGA entrenado exige alcance (la Carga deja de ser auto-hijack).
+    const extraTrainedMask = _modeloEntrenadoCon(u, ATK_EXTRA_AP_ACTION, reglas);
+    const cargaTrainedMask = _modeloEntrenadoCon(u, ATK_CARGA_ACTION, reglas);
+    const hayAtaqueAcc = extraTrainedMask
+      ? Boolean(acc.ap || acc.as)
+      : Boolean(acc.ap || acc.apExtra || acc.as);
     if (!foe.est.caido && hayAtaqueAcc) {
       const arma = deps.armaDePJ(u.pj);
       const pos = deps.opcionesAtaqueCarbon(u, foe, reglas, arma);
@@ -614,18 +741,21 @@
         // Wave 4 (detonación): recargar cuesta 1 AS y nunca consume AP.
         // Sin AS la máscara deja comprar AA AS (o pasar), evitando atascos.
         if (acc.as) mask[1] = 1;
-      } else if (pos.alcanza || acc.ap) {
+      } else if (pos.alcanza || (acc.ap && !cargaTrainedMask)) {
         mask[1] = 1;
       }
     }
 
     // 2: BUY_AA_AS (-20 AG, 0 AG con aguanteGratis, o Fundición Temporal 1 RC) y 3: BUY_AA_AP (-60 AG)
     const maxAA = deps.maxAATurnoDe(u, reglas);
+    // Wave 7: si el modelo entrena Fundición explícita, BUY_AA_AS/AP gastan
+    // SOLO AG y la vía RC se expone como FUNDICION_AS (1 RC) / FUNDICION_AP (3 RC).
+    const fundTrained = _modeloEntrenadoCon(u, FUNDICION_AS_ACTION, reglas);
     const puedeFundicion = !acc.as && deps.pasivaSimDe && deps.pasivaSimDe(u, "fundicionTemporal") > 0
       && !u.est.fundicionUsada && u.est.rc >= 1
       && (u.est.aaUsadas || 0) < maxAA;
     if (!foe.est.caido) {
-      if (puedeFundicion) {
+      if (puedeFundicion && !fundTrained) {
         mask[2] = 1;
       } else if ((u.est.aaUsadas || 0) < maxAA) {
         const cAS = (u.est.buffs && u.est.buffs.aguanteGratis) ? 0 : deps.costeAACarbon(u, reglas, "as");
@@ -635,7 +765,7 @@
         const cAP = (u.est.buffs && u.est.buffs.descuentoFlujoAP)
           ? u.est.buffs.descuentoFlujoAP * _multAturdCarbon(reglas, deps, u)
           : deps.costeAACarbon(u, reglas, "ap");
-        const fundAP = deps.pasivaSimDe && deps.pasivaSimDe(u, "fundicionTemporal") > 0
+        const fundAP = !fundTrained && deps.pasivaSimDe && deps.pasivaSimDe(u, "fundicionTemporal") > 0
           && !u.est.fundicionUsadaAP && u.est.rc >= 3 && !acc.ap;
         if (!acc.ap && (u.est.ag > cAP || fundAP)) mask[3] = 1;
       }
@@ -648,11 +778,18 @@
       const h = conocidas[i];
       if (h && h.id) mapaHab.set(h.id, h);
     }
-    for (let idx = FIXED_COUNT; idx < cat.nAct; idx++) {
+    // Solo habilidades de turno: las reacciones (cat.reactionIds) NUNCA se
+    // habilitan aquí (se deciden en elegirReaccion).
+    const skillEnd = FIXED_COUNT + cat.skillIds.length;
+    for (let idx = FIXED_COUNT; idx < skillEnd; idx++) {
       const h = mapaHab.get(cat.actions[idx]);
-      if (h && _puedeUsarHabilidadTurno(u, foe, h, reglas, deps, usadasTurno)) {
-        mask[idx] = 1;
-      }
+      if (!h || !_puedeUsarHabilidadTurno(u, foe, h, reglas, deps, usadasTurno)) continue;
+      // Wave 7: al entrenar SOBRECARGA_n / REFUERZO_EST_n, el slot colapsado
+      // de la habilidad RC genérica queda enmascarado.
+      const colapsa = (h.sim && h.sim.recuperaAGPorRC
+          && _modeloEntrenadoCon(u, SOBRECARGA_1_ACTION, reglas))
+        || (h.refuerzoEstadoPorRC && _modeloEntrenadoCon(u, REFUERZO_EST_1_ACTION, reglas));
+      if (!colapsa) mask[idx] = 1;
     }
     // Ataque Zonal CAC: AP (o AS) + AS/20 AG contra ≥2 rivales vivos.
     const idxZonal = cat.idToIdx ? cat.idToIdx[ZONAL_ACTION] : -1;
@@ -662,6 +799,123 @@
         ? deps._enemigosVivosDe(u, foe, reglas) : [foe];
       if (deps.puedeAtaqueZonalCarbon(u, vivosZ, reglas)) mask[idxZonal] = 1;
     }
+    // Sintonización explícita del Especialista (SOTS 0.14): AS/AP disponibles
+    // y RC todavía fuera del tope.
+    const esEspSintoniza = Boolean(reglas && reglas.modoCarbon && reglas.arquetiposRCCarbon !== false
+      && typeof deps.arquetipoRCDe === "function" && deps.arquetipoRCDe(u, reglas) === "Especialista"
+      && u.d && u.est.rc < (u.d.rcMax || 0));
+    if (esEspSintoniza) {
+      const idxSAS = cat.idToIdx ? cat.idToIdx[SINTONIZAR_AS_ACTION] : -1;
+      if (idxSAS != null && idxSAS >= 0 && u.est.acciones && u.est.acciones.as) mask[idxSAS] = 1;
+      const idxSAP = cat.idToIdx ? cat.idToIdx[SINTONIZAR_AP_ACTION] : -1;
+      if (idxSAP != null && idxSAP >= 0 && u.est.acciones && u.est.acciones.ap) mask[idxSAP] = 1;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // Wave 7: máscaras de las exposiciones ML tácticas.
+    // ══════════════════════════════════════════════════════════════════════
+    const idxDe = (id) => (cat.idToIdx ? cat.idToIdx[id] : -1);
+    const accTac = u.est.acciones || {};
+    const vivosRival = typeof deps._enemigosVivosDe === "function"
+      ? deps._enemigosVivosDe(u, foe, reglas).filter(x => x && x.est && !x.est.caido && x.est.ps > 0)
+      : (foe && foe.est && !foe.est.caido ? [foe] : []);
+    const armaTac = deps.armaDePJ ? deps.armaDePJ(u.pj) : null;
+    let posTac = { alcanza: false };
+    try {
+      if (deps.opcionesAtaqueCarbon && foe && foe.est) {
+        posTac = deps.opcionesAtaqueCarbon(u, foe, reglas, armaTac) || posTac;
+      }
+    } catch (e) { posTac = { alcanza: false }; }
+    const maxAATac = deps.maxAATurnoDe(u, reglas);
+    const pasivaFund = Boolean(deps.pasivaSimDe && deps.pasivaSimDe(u, "fundicionTemporal") > 0);
+
+    // 1. Flanqueo explícito (AS / AP).
+    const rivalFlanqueable = vivosRival.some(t =>
+      !(typeof deps.tieneRetaguardiaSobre === "function" && deps.tieneRetaguardiaSobre(u, t))
+      && !t.est.expuesto
+      && !(deps.tieneEE && deps.tieneEE(t, "vision_remota")) && !t.est.visionRemota
+      && !(deps.pasivaSimDe && deps.pasivaSimDe(t.pj, "inmuneEspalda")));
+    if (rivalFlanqueable && foe && !foe.est.caido && !u.est.inmovilizado && !u.est.derribado) {
+      const iFlankAS = idxDe(FLANK_AS_ACTION);
+      if (iFlankAS >= 0 && accTac.as) mask[iFlankAS] = 1;
+      const iFlankAP = idxDe(FLANK_AP_ACTION);
+      if (iFlankAP >= 0 && accTac.ap) mask[iFlankAP] = 1;
+    }
+
+    // 2. Movimiento táctico / retirada.
+    const iKite = idxDe(MOVE_KITE_ACTION);
+    if (iKite >= 0 && typeof deps.puedeMoverTacticoCarbon === "function"
+      && deps.puedeMoverTacticoCarbon(u, foe, "kite", reglas)) mask[iKite] = 1;
+    const iApproach = idxDe(MOVE_APPROACH_ACTION);
+    if (iApproach >= 0 && typeof deps.puedeMoverTacticoCarbon === "function"
+      && deps.puedeMoverTacticoCarbon(u, foe, "approach", reglas)) mask[iApproach] = 1;
+
+    // 3. Carga explícita.
+    const iCarga = idxDe(ATK_CARGA_ACTION);
+    if (iCarga >= 0 && foe && !foe.est.caido && accTac.ap && !u.est.armaNecesitaRecarga) {
+      const costeCargaAG = Number(reglas && reglas.cargadoCosteAG) || 20;
+      const refBal = Boolean(deps.pasivaSimDe && deps.pasivaSimDe(u, "refuerzoBalistico") > 0
+        && armaTac && !armaTac.cac);
+      const legalCarga = !posTac.alcanza
+        || Boolean(armaTac && armaTac.statPlusCargado)
+        || refBal
+        || (u.est.ag || 0) >= costeCargaAG
+        || Boolean(accTac.as);
+      if (legalCarga) mask[iCarga] = 1;
+    }
+
+    // 7. Fundición Temporal RC explícita.
+    const iFundAS = idxDe(FUNDICION_AS_ACTION);
+    if (iFundAS >= 0 && fundTrained && pasivaFund && foe && !foe.est.caido
+      && !accTac.as && !u.est.fundicionUsada && u.est.rc >= 1
+      && (u.est.aaUsadas || 0) < maxAATac) mask[iFundAS] = 1;
+    const iFundAP = idxDe(FUNDICION_AP_ACTION);
+    if (iFundAP >= 0 && fundTrained && pasivaFund && foe && !foe.est.caido
+      && !accTac.ap && !u.est.fundicionUsadaAP && u.est.rc >= 3
+      && (u.est.aaUsadas || 0) < maxAATac) mask[iFundAP] = 1;
+
+    // 8. Hipercarga / Torreta / Tándem / Presencias.
+    const iExtraAP = idxDe(ATK_EXTRA_AP_ACTION);
+    if (iExtraAP >= 0 && accTac.apExtra && foe && !foe.est.caido) mask[iExtraAP] = 1;
+    const iTorreta = idxDe(TORRETA_ATK_ACTION);
+    if (iTorreta >= 0 && foe && !foe.est.caido && u.est.torretaActiva
+      && !u.est.torretaDisparadaTurno && (u.est.aaUsadas || 0) < maxAATac) mask[iTorreta] = 1;
+    const iTandem = idxDe(TANDEM_ATK_ACTION);
+    if (iTandem >= 0 && atacado !== false && foe && !foe.est.caido
+      && deps.pasivaSimDe && deps.pasivaSimDe(u, "tandemFamiliar") > 0
+      && typeof deps.familiarListo === "function" && deps.familiarListo(u)
+      && (u.est.tandemUsados || (u.est.tandemUsado ? 1 : 0)) < (1 + (u.est.familiaresExtra || 0))) {
+      const hFamT = (deps.habilidadesConocidas ? deps.habilidadesConocidas(u) : [])
+        .find(deps.esInvocacionFamiliar) || null;
+      const costeHabT = Math.max(1, (deps.rcDeCoste && deps.rcDeCoste(hFamT)) || 1);
+      const tandemN = u.est.tandemUsados || (u.est.tandemUsado ? 1 : 0);
+      const sinergiaT = tandemN === 0 && deps.pasivaSimDe(u, "sinergiaFamiliar") > 0;
+      const costeBaseT = sinergiaT ? costeHabT : costeHabT + 1;
+      const costeT = deps._rcEfectivoCarbon ? deps._rcEfectivoCarbon(u, costeBaseT) : costeBaseT;
+      if (u.est.rc >= costeT) mask[iTandem] = 1;
+    }
+    const iColmena = idxDe(COLMENA_ATK_ACTION);
+    if (iColmena >= 0 && foe && !foe.est.caido && (u.est.presencias || 1) > 1
+      && !u.est.colmenaUsadaTurno) mask[iColmena] = 1;
+
+    // 9. RC variable explícito.
+    const habSobrecarga = conocidas.find(x => x && x.sim && x.sim.recuperaAGPorRC) || null;
+    if (habSobrecarga && _modeloEntrenadoCon(u, SOBRECARGA_1_ACTION, reglas)) {
+      const maxRCSob = Math.max(1, Math.min(3, (habSobrecarga.sim && habSobrecarga.sim.maxRC) || 3));
+      for (let n = 1; n <= 3; n++) {
+        const iSob = idxDe("SOBRECARGA_" + n);
+        if (iSob >= 0 && n <= maxRCSob && accTac.as && u.est.ag < u.d.agMax
+          && u.est.rc >= n) mask[iSob] = 1;
+      }
+    }
+    const habRefuerzo = conocidas.find(x => x && x.refuerzoEstadoPorRC) || null;
+    if (habRefuerzo && _modeloEntrenadoCon(u, REFUERZO_EST_1_ACTION, reglas)) {
+      for (let n = 1; n <= 3; n++) {
+        const iRef = idxDe("REFUERZO_EST_" + n);
+        if (iRef >= 0 && !u.est.refuerzoEstado && u.est.rc >= n) mask[iRef] = 1;
+      }
+    }
+
     // Cronomante: con RC casi al máximo, no permitir que PASS/ATK_NORMAL
     // entierren una habilidad legal en el primer paso (evita el hoarding).
     let anyHabLegal = false;
@@ -676,6 +930,127 @@
     for (let i = 0; i < cat.nAct; i++) if (mask[i]) { any = 1; break; }
     if (!any) mask[0] = 1;
     return { mask, mapaHab };
+  }
+
+  // ¿La acción cola está expuesta/entrenada por el modelo activo? Durante RL
+  // el hook recibe el catálogo completo, así que la acción explícita existe y
+  // la heurística legacy de auto-sintonizar nunca debe pisarla.
+  function _modeloTrainedAction(u, accion, reglas) {
+    const claseId = _claseIdDe(u);
+    if (!claseId) return false;
+    const modelo = cargarModelo(claseId, reglas && reglas.mlPesosDir);
+    return Boolean(modelo && modelo.trainedActions && modelo.trainedActions.has(accion));
+  }
+
+  function _modeloEntrenadoCon(u, accion, reglas) {
+    if (reglas && typeof reglas._pilotoMLHook === "function") return true;
+    return _modeloTrainedAction(u, accion, reglas);
+  }
+
+  // ¿El modelo activo entrenó reacciones separadas (DEF_REB/DEF_RES/CONTRA_SI)?
+  // Los pesos antiguos (trigger-only, 72-dim) devuelven false y conservan el
+  // mapeo legacy `desviar|rebatir|resistir → mask[5]` e `idx = 4`.
+  function _modeloConReaccionesSeparadas(u, reglas) {
+    if (reglas && typeof reglas._pilotoMLHook === "function") return true;
+    return _modeloTrainedAction(u, REACTION_SPLIT_SENTINEL, reglas);
+  }
+
+  // ══ 10. Selección de objetivo ML (target_en / target_al) ════════════════
+  function _psFracUnidad(x) {
+    return (x && x.est && x.d && x.d.psMax > 0)
+      ? Math.max(0, Math.min(1, x.est.ps / x.d.psMax)) : 0;
+  }
+
+  function _seleccionarObjetivoEnemigoML(u, foe, reglas, deps) {
+    if (!_modeloEntrenadoCon(u, TGT_EN_LOW_PS_ACTION, reglas)) return foe;
+    let vivos = [];
+    try {
+      vivos = (typeof deps._enemigosVivosDe === "function"
+        ? deps._enemigosVivosDe(u, foe, reglas) : [foe]) || [];
+    } catch (e) { vivos = [foe]; }
+    vivos = vivos.filter(x => x && x.est && !x.est.caido && x.est.ps > 0);
+    if (vivos.length < 2) return (foe && foe.est && !foe.est.caido) ? foe : (vivos[0] || foe);
+    const claseId = _claseIdDe(u);
+    if (!claseId) return foe;
+    const cat = obtenerCatalogoClase(claseId, deps, reglas);
+    const mask = new Uint8Array(cat.nAct);
+    for (const a of TARGET_EN_ACTIONS) {
+      const i = cat.idToIdx ? cat.idToIdx[a] : -1;
+      if (i != null && i >= 0) mask[i] = 1;
+    }
+    const meta = { mode: "target_en" };
+    const obs = extractObs(u, foe, reglas, deps, meta);
+    const act = _decidir(claseId, obs, mask, reglas, meta, { u, foe, cat, deps });
+    const accion = act >= 0 ? cat.actions[act] : null;
+    let pick = (foe && foe.est && !foe.est.caido) ? foe : vivos[0];
+    const vidaEfectiva = (x) => (x.est.ps || 0) + (x.est.escudoTemp || 0)
+      + (((x.d && x.d.rsSplit) ? Object.values(x.d.rsSplit).reduce((a, b) => a + (Number(b) || 0), 0) : 0) / 4);
+    const amenaza = (x) => (x.est.ag || 0) + ((x.d && x.d.psMax) || 0) * 0.5
+      + ((x.pj && x.pj.esBoss) ? 200 : 0);
+    const cargasEE = (x) => {
+      let c = 0;
+      if (x.est.eeActivos) for (const k in x.est.eeActivos) if (x.est.eeActivos[k]) c++;
+      if (x.est.eeContadores) for (const k in x.est.eeContadores) c += Math.max(0, Number(x.est.eeContadores[k]) || 0);
+      return c;
+    };
+    if (accion === TGT_EN_LOW_PS_ACTION) {
+      pick = vivos.reduce((a, b) => (_psFracUnidad(b) < _psFracUnidad(a) ? b : a), vivos[0]);
+    } else if (accion === TGT_EN_HIGH_EFF_ACTION) {
+      pick = vivos.reduce((a, b) => (vidaEfectiva(b) < vidaEfectiva(a) ? b : a), vivos[0]);
+    } else if (accion === TGT_EN_THREAT_ACTION) {
+      pick = vivos.reduce((a, b) => (amenaza(b) > amenaza(a) ? b : a), vivos[0]);
+    } else if (accion === TGT_EN_EE_ACTION) {
+      pick = vivos.reduce((a, b) => (cargasEE(b) > cargasEE(a) ? b : a), vivos[0]);
+    }
+    return pick || foe;
+  }
+
+  function _seleccionarObjetivoAliadoML(u, reglas, deps) {
+    if (!_modeloEntrenadoCon(u, TGT_AL_HERIDO_ACTION, reglas)) return null;
+    let aliados = [];
+    try {
+      aliados = (typeof deps._aliadosVivosDe === "function"
+        ? deps._aliadosVivosDe(u, reglas, true) : [u]) || [];
+    } catch (e) { aliados = [u]; }
+    aliados = aliados.filter(x => x && x.est && !x.est.caido);
+    if (!aliados.some(x => x === u)) aliados.push(u);
+    if (aliados.length < 2) return null;
+    const claseId = _claseIdDe(u);
+    if (!claseId) return null;
+    const cat = obtenerCatalogoClase(claseId, deps, reglas);
+    const mask = new Uint8Array(cat.nAct);
+    for (const a of TARGET_AL_ACTIONS) {
+      const i = cat.idToIdx ? cat.idToIdx[a] : -1;
+      if (i != null && i >= 0) mask[i] = 1;
+    }
+    const meta = { mode: "target_al" };
+    const obs = extractObs(u, null, reglas, deps, meta);
+    const act = _decidir(claseId, obs, mask, reglas, meta, { u, foe: null, cat, deps });
+    const accion = act >= 0 ? cat.actions[act] : null;
+    const otros = aliados.filter(x => x !== u);
+    let pick = otros.reduce((a, b) => (_psFracUnidad(b) < _psFracUnidad(a) ? b : a), otros[0]);
+    if (accion === TGT_AL_CARRY_ACTION) {
+      pick = otros.reduce((a, b) => (((b.d && b.d.psMax) || 0) > ((a.d && a.d.psMax) || 0) ? b : a), otros[0]);
+    } else if (accion === TGT_AL_SELF_ACTION) {
+      pick = u;
+    } else if (accion === TGT_AL_LOW_RC_ACTION) {
+      pick = aliados.reduce((a, b) => ((b.est.rc || 0) < (a.est.rc || 0) ? b : a), aliados[0]);
+    }
+    return pick || null;
+  }
+
+  // Ejecuta una acción aliada con el override `_aliadoObjetivoML` acotado.
+  function _conObjetivoAliadoML(u, h, reglas, deps, fn) {
+    if (!h || !HABS_OBJETIVO_ALIADO.has(h.id)) return fn();
+    const aliado = _seleccionarObjetivoAliadoML(u, reglas, deps);
+    if (!aliado) return fn();
+    const previo = u.est._aliadoObjetivoML;
+    u.est._aliadoObjetivoML = aliado;
+    try {
+      return fn();
+    } finally {
+      u.est._aliadoObjetivoML = previo != null ? previo : null;
+    }
   }
 
   function ejecutarAccionTurno(u, foe, actionIdx, cat, mapaHab, reglas, log, deps, usadasTurno) {
@@ -698,15 +1073,21 @@
         log.push(`${u.pj.nombre}: recarga ${(arma && arma.tipoArma) || "arma"} (AS)`);
         return { done: false, attacked: false };
       }
-      const target = deps.objetivoAtaqueDe ? deps.objetivoAtaqueDe(u, foe, reglas) : foe;
+      const baseTarget = deps.objetivoAtaqueDe ? deps.objetivoAtaqueDe(u, foe, reglas) : foe;
+      // 10a. Objetivo enemigo ML (target_en): manda sobre el targeting canónico.
+      const target = _seleccionarObjetivoEnemigoML(u, baseTarget, reglas, deps);
       const pos = deps.opcionesAtaqueCarbon(u, target, reglas, arma);
+      const cargaTrained = _modeloEntrenadoCon(u, ATK_CARGA_ACTION, reglas);
+      if (!pos.alcanza && cargaTrained) return { done: false, attacked: false };
       if (!pos.alcanza && acc.ap && deps.accionCargaCarbon) {
         const carga = deps.accionCargaCarbon(u, target, reglas, log);
         return { done: false, attacked: Boolean(carga && carga.ataque) };
       }
       // Retaguardia (Canon 0.14): decisión EV antes de consumir AP/AS. Si la
       // acción se gasta en flanquear, el ataque restante sale desde espalda.
-      if (typeof deps.debeFlanquearAntesDeAtacar === "function") {
+      // Wave 7: con FLANK_* entrenado, el ML decide el flanqueo explícitamente.
+      if (!_modeloEntrenadoCon(u, FLANK_AS_ACTION, reglas)
+        && typeof deps.debeFlanquearAntesDeAtacar === "function") {
         const planFlan = deps.debeFlanquearAntesDeAtacar(u, target, reglas);
         if (planFlan === "as" && typeof deps.intentarFlanqueoAS === "function") {
           deps.intentarFlanqueoAS(u, target, reglas, log);
@@ -715,11 +1096,13 @@
         }
       }
       let usaAP = false, esExtra = false;
+      const extraTrained = _modeloEntrenadoCon(u, ATK_EXTRA_AP_ACTION, reglas);
       if (acc.ap) { acc.ap = false; usaAP = true; }
-      else if (acc.apExtra) { acc.apExtra = false; usaAP = true; esExtra = true; }
+      else if (acc.apExtra && !extraTrained) { acc.apExtra = false; usaAP = true; esExtra = true; }
       else if (acc.as) {
         if (reglas && reglas.modoCarbon && reglas.arquetiposRCCarbon !== false
           && typeof deps.arquetipoRCDe === "function" && deps.arquetipoRCDe(u, reglas) === "Especialista"
+          && !_modeloEntrenadoCon(u, SINTONIZAR_AS_ACTION, reglas)
           && u.est.rc < Math.min(u.d.rcMax, 5) && target && target.est.ps > 45
           && deps.habilidadesConocidas(u).some(h => h && h.activa && deps.rcDeCoste(h) >= 1 && deps.rcDeCoste(h) > u.est.rc)) {
           deps.sintonizarEspecialista(u, "as", reglas, log);
@@ -807,6 +1190,135 @@
       const resZ = deps.ejecutarAtaqueZonalCAC(u, targetZ, vivosZ, {}, reglas, log, "ml:zonal");
       return { done: false, attacked: Boolean(resZ && resZ.length) };
     }
+    if (id === SINTONIZAR_AS_ACTION) {
+      deps.sintonizarEspecialista(u, "as", reglas, log);
+      return { done: false, attacked: false };
+    }
+    if (id === SINTONIZAR_AP_ACTION) {
+      deps.sintonizarEspecialista(u, "ap", reglas, log);
+      return { done: false, attacked: false };
+    }
+    // ══════════════════════════════════════════════════════════════════════
+    // Wave 7: ejecución de las acciones tácticas explícitas.
+    // ══════════════════════════════════════════════════════════════════════
+    if (id === FLANK_AS_ACTION || id === FLANK_AP_ACTION) {
+      const baseTF = deps.objetivoAtaqueDe ? deps.objetivoAtaqueDe(u, foe, reglas) : foe;
+      const targetF = _seleccionarObjetivoEnemigoML(u, baseTF, reglas, deps);
+      const fnFlank = id === FLANK_AS_ACTION ? deps.intentarFlanqueoAS : deps.flanqueoAseguradoAP;
+      if (typeof fnFlank !== "function" || !targetF || targetF.est.caido) {
+        return { done: false, attacked: false };
+      }
+      fnFlank(u, targetF, reglas, log);
+      return { done: false, attacked: false };
+    }
+    if (id === MOVE_KITE_ACTION || id === MOVE_APPROACH_ACTION) {
+      if (typeof deps.ejecutarMovimientoTacticoCarbon !== "function") {
+        return { done: false, attacked: false };
+      }
+      deps.ejecutarMovimientoTacticoCarbon(u, foe,
+        id === MOVE_KITE_ACTION ? "kite" : "approach", reglas, log);
+      return { done: false, attacked: false };
+    }
+    if (id === ATK_CARGA_ACTION) {
+      if (!deps.accionCargaCarbon || !acc.ap || !foe || foe.est.caido) {
+        return { done: false, attacked: false };
+      }
+      const baseTC = deps.objetivoAtaqueDe ? deps.objetivoAtaqueDe(u, foe, reglas) : foe;
+      const targetC = _seleccionarObjetivoEnemigoML(u, baseTC, reglas, deps);
+      const carga = deps.accionCargaCarbon(u, targetC, reglas, log, { forzarCargado: true });
+      return { done: false, attacked: Boolean(carga && carga.ataque) };
+    }
+    if (id === ATK_EXTRA_AP_ACTION) {
+      if (!acc.apExtra || !foe || foe.est.caido) return { done: false, attacked: false };
+      acc.apExtra = false;
+      const baseTE = deps.objetivoAtaqueDe ? deps.objetivoAtaqueDe(u, foe, reglas) : foe;
+      const targetE = _seleccionarObjetivoEnemigoML(u, baseTE, reglas, deps);
+      const rExtra = deps.resolverAtaque(u, targetE, {
+        defensa: "auto", esAS: false, accion: "extra",
+        aplicaEE: deps.firmaAplicable(u),
+      }, reglas, "ml:extra");
+      if (log && rExtra && Array.isArray(rExtra.log)) log.push(...rExtra.log);
+      return { done: false, attacked: true };
+    }
+    if (id === TORRETA_ATK_ACTION) {
+      const maxAATor = deps.maxAATurnoDe(u, reglas);
+      if (!u.est.torretaActiva || u.est.torretaDisparadaTurno
+        || (u.est.aaUsadas || 0) >= maxAATor || !foe || foe.est.caido) {
+        return { done: false, attacked: false };
+      }
+      u.est.aaUsadas = (u.est.aaUsadas || 0) + 1;
+      u.est.torretaDisparadaTurno = true;
+      const baseTT = deps.objetivoAtaqueDe ? deps.objetivoAtaqueDe(u, foe, reglas) : foe;
+      const targetTor = _seleccionarObjetivoEnemigoML(u, baseTT, reglas, deps);
+      const rTor = deps.resolverAtaque(u, targetTor, {
+        defensa: "auto", accion: "ap", tipoDano: "electrico", perfil: [20, 45, 20], esReaccion: true,
+      }, reglas, "ml:torreta");
+      log.push(`Torreta de Hombro dispara a ${targetTor.pj.nombre}: ${rTor.aAG + rTor.aPS} eléctrico`);
+      return { done: false, attacked: true };
+    }
+    if (id === TANDEM_ATK_ACTION) {
+      if (!foe || foe.est.caido || typeof deps.pasivaSimDe !== "function"
+        || !deps.pasivaSimDe(u, "tandemFamiliar")) {
+        return { done: false, attacked: false };
+      }
+      _dispararTandemSiAplica(u, foe, reglas, log, deps);
+      return { done: false, attacked: true };
+    }
+    if (id === COLMENA_ATK_ACTION) {
+      if (typeof deps.ejecutarAtaquesPresenciasCarbon !== "function") {
+        return { done: false, attacked: false };
+      }
+      deps.ejecutarAtaquesPresenciasCarbon(u, foe, reglas, log, "ml", "ml");
+      u.est.colmenaUsadaTurno = true;
+      return { done: false, attacked: true };
+    }
+    if (id === FUNDICION_AS_ACTION) {
+      // Solo se compra la AS con 1 RC (la máscara ya exige !acc.as).
+      if (acc.as) return { done: false, attacked: false };
+      if (u.est.rc < 1) return { done: false, attacked: false };
+      deps.gastarRC(u, 1, log, "Fundición Temporal (AS)");
+      u.est.fundicionUsada = true;
+      u.est.aaUsadas = (u.est.aaUsadas || 0) + 1;
+      acc.as = true;
+      log.push("Fundición Temporal: acción AS adicional");
+      return { done: false, attacked: false };
+    }
+    if (id === FUNDICION_AP_ACTION) {
+      if (acc.ap || u.est.fundicionUsadaAP || u.est.rc < 3) {
+        return { done: false, attacked: false };
+      }
+      deps.gastarRC(u, 3, log, "Fundición Temporal (AP)");
+      u.est.fundicionUsadaAP = true;
+      u.est.aaUsadas = (u.est.aaUsadas || 0) + 1;
+      acc.ap = true;
+      log.push(`${u.pj.nombre} compra AA AP con Fundición Temporal (3 RC)`);
+      return { done: false, attacked: false };
+    }
+    {
+      const mSob = /^SOBRECARGA_([123])$/.exec(id);
+      if (mSob) {
+        const nSob = Number(mSob[1]);
+        const hSob = (deps.habilidadesConocidas ? deps.habilidadesConocidas(u, reglas) : [])
+          .find(x => x && x.sim && x.sim.recuperaAGPorRC);
+        if (!hSob || !acc.as || u.est.rc < nSob || u.est.ag >= u.d.agMax) {
+          return { done: false, attacked: false };
+        }
+        deps.usarRecuperaAG(u, hSob, nSob, reglas, log);
+        return { done: false, attacked: false };
+      }
+      const mRef = /^REFUERZO_EST_([123])$/.exec(id);
+      if (mRef) {
+        const nRef = Number(mRef[1]);
+        const hRef = (deps.habilidadesConocidas ? deps.habilidadesConocidas(u, reglas) : [])
+          .find(x => x && x.refuerzoEstadoPorRC);
+        if (!hRef || u.est.refuerzoEstado || u.est.rc < nRef) {
+          return { done: false, attacked: false };
+        }
+        deps.usarRefuerzoEstado(u, hRef, nRef, log);
+        return { done: false, attacked: false };
+      }
+    }
+
     const h = mapaHab.get(id);
     if (!h) return { done: true, attacked: false };
     usadasTurno.add(h.id);
@@ -824,17 +1336,25 @@
       return { done: false, attacked: false };
     }
     if (h.sim && h.sim.buff && !h.dano) {
-      deps.usarBuff(u, h, log, foe, reglas);
-      return { done: false, attacked: false };
+      return _conObjetivoAliadoML(u, h, reglas, deps, () => {
+        deps.usarBuff(u, h, log, foe, reglas);
+        return { done: false, attacked: false };
+      });
     }
     if (h.dano) {
-      const targetH = deps.objetivoAtaqueDe ? deps.objetivoAtaqueDe(u, foe, reglas) : foe;
+      const baseTH = deps.objetivoAtaqueDe ? deps.objetivoAtaqueDe(u, foe, reglas) : foe;
+      // 10a. Target enemigo ML también para habilidades dañinas/debuff.
+      const targetH = _seleccionarObjetivoEnemigoML(u, baseTH, reglas, deps);
       if (!targetH || targetH.est.caido) return { done: false, attacked: false };
-      const r = deps.ejecutarAtaqueHabilidad(u, targetH, h, reglas, log, { preferAP: Boolean(acc.ap) });
-      return { done: false, attacked: Boolean(r) };
+      return _conObjetivoAliadoML(u, h, reglas, deps, () => {
+        const r = deps.ejecutarAtaqueHabilidad(u, targetH, h, reglas, log, { preferAP: Boolean(acc.ap) });
+        return { done: false, attacked: Boolean(r) };
+      });
     }
-    deps.usarUtilidadHabilidad(u, foe, h, reglas, log);
-    return { done: false, attacked: false };
+    return _conObjetivoAliadoML(u, h, reglas, deps, () => {
+      deps.usarUtilidadHabilidad(u, foe, h, reglas, log);
+      return { done: false, attacked: false };
+    });
   }
 
   function _decidir(claseId, obs, mask, reglas, meta, ctx) {
@@ -853,7 +1373,15 @@
     // ningún logit ni provocar errores de dimensión.
     const maskModelo = new Uint8Array(modelo.nAct);
     for (let i = 0; i < modelo.nAct; i++) {
-      const idxCat = cat.idToIdx[modelo.actions[i]];
+      const accion = modelo.actions[i];
+      // Acciones cola añadidas por compatibilidad pero no entrenadas: nunca
+      // deben dispararse con logits a cero.
+      if (TAIL_ACTIONS.indexOf(accion) >= 0
+        && !(modelo.trainedActions && modelo.trainedActions.has(accion))) {
+        maskModelo[i] = 0;
+        continue;
+      }
+      const idxCat = cat.idToIdx[accion];
       maskModelo[i] = idxCat != null && mask[idxCat] ? 1 : 0;
     }
     const idxModelo = forwardArgmax(modelo, obs, maskModelo);
@@ -879,13 +1407,25 @@
     const cat = obtenerCatalogoClase(claseId, deps, reglas);
     const mask = new Uint8Array(cat.nAct);
     mask[0] = 1; // sin defensa
-    let opEsq = null, opDesv = null, opBloq = null, maxPool = 0;
+    // Wave 7: con DEF_REB/DEF_RES entrenados, Rebatir y Resistir tienen su
+    // propio índice; con pesos antiguos se conserva el mapeo legacy a mask[5].
+    const splitDef = _modeloConReaccionesSeparadas(def, reglas);
+    const idxReb = cat.idToIdx ? cat.idToIdx[DEF_REB_ACTION] : -1;
+    const idxRes = cat.idToIdx ? cat.idToIdx[DEF_RES_ACTION] : -1;
+    let opEsq = null, opDesv = null, opDesvD = null, opReb = null, opRes = null, opBloq = null, maxPool = 0;
     for (let i = 0; i < op.length; i++) {
       const o = op[i];
       if (o.pool > maxPool) maxPool = o.pool;
       if (o.modo === "esquivar" && !opEsq) { opEsq = o; mask[4] = 1; }
-      else if ((o.modo === "desviar" || o.modo === "rebatir" || o.modo === "resistir") && (!opDesv || o.pool > opDesv.pool)) {
-        opDesv = o; mask[5] = 1;
+      else if (o.modo === "desviar" || o.modo === "rebatir" || o.modo === "resistir") {
+        if (!opDesv || o.pool > opDesv.pool) opDesv = o;
+        if (o.modo === "desviar" && (!opDesvD || o.pool > opDesvD.pool)) opDesvD = o;
+        if (o.modo === "rebatir" && (!opReb || o.pool > opReb.pool)) opReb = o;
+        if (o.modo === "resistir" && (!opRes || o.pool > opRes.pool)) opRes = o;
+        if (!splitDef) mask[5] = 1;
+        else if (o.modo === "desviar") mask[5] = 1;
+        else if (o.modo === "rebatir" && idxReb >= 0) mask[idxReb] = 1;
+        else if (o.modo === "resistir" && idxRes >= 0) mask[idxRes] = 1;
       } else if (o.modo === "bloquear" && !opBloq) { opBloq = o; mask[6] = 1; }
     }
     const meta = {
@@ -899,7 +1439,11 @@
     if (act < 0) return null; // fallback a heurística
     if (act === 0) return { modo: "sin", pool: 0 };
     if (act === 4 && opEsq) return opEsq;
-    if (act === 5 && opDesv) return opDesv;
+    if (splitDef) {
+      if (act === idxReb && opReb) return opReb;
+      if (act === idxRes && opRes) return opRes;
+      if (act === 5 && opDesvD) return opDesvD;
+    } else if (act === 5 && opDesv) return opDesv;
     if (act === 6 && opBloq) return opBloq;
     return op[0];
   }
@@ -914,11 +1458,17 @@
     // 0.14 (Aturdimiento): el contraataque cuesta 2× (80 AG) en Carbono.
     const costeContraML = (reglas && reglas.costeContraataque != null ? reglas.costeContraataque : 0)
       * _multAturdCarbon(reglas, deps, def);
-    mask[4] = (def.est.ag || 0) >= costeContraML ? 1 : 0;
+    // Wave 7: CONTRA_SI explícito cuando el modelo lo entrena; legacy idx=4.
+    const splitContra = _modeloEntrenadoCon(def, CONTRA_SI_ACTION, reglas);
+    const idxContra = cat.idToIdx ? cat.idToIdx[CONTRA_SI_ACTION] : -1;
+    const puedeContra = (def.est.ag || 0) >= costeContraML;
+    if (splitContra && idxContra >= 0) mask[idxContra] = puedeContra ? 1 : 0;
+    else mask[4] = puedeContra ? 1 : 0;
     const meta = { mode: "contra" };
     const obs = extractObs(def, atk, reglas, deps, meta);
     const act = _decidir(claseId, obs, mask, reglas, meta, { u: def, foe: atk, cat, deps });
     if (act < 0) return null; // fallback a heurística
+    if (splitContra && idxContra >= 0) return act === idxContra;
     return act === 4;
   }
 
@@ -934,8 +1484,15 @@
     for (let i = 0; i < candidatas.length; i++) {
       const h = candidatas[i];
       if (!h || !h.id) continue;
-      let idx = cat.actions.indexOf(h.id);
-      if (idx < 0) idx = 4; // Reacciones trigger-only (esquive_perfecto, cuerpo_fluido, prorroga)
+      // Wave 7: índice propio si el modelo activo entrenó esa reacción; los
+      // pesos antiguos (trigger-only) conservan el fallback legacy idx = 4.
+      let idx = -1;
+      const reaccionEntrenada = (reglas && typeof reglas._pilotoMLHook === "function")
+        ? true : _modeloTrainedAction(u, h.id, reglas);
+      if (reaccionEntrenada && cat.idToIdx && cat.idToIdx[h.id] != null) {
+        idx = cat.idToIdx[h.id];
+      }
+      if (idx < 0) idx = 4; // legacy: esquive_perfecto, cuerpo_fluido, prorroga
       if (!idxToHab.has(idx)) {
         mask[idx] = 1;
         idxToHab.set(idx, h);
@@ -1001,9 +1558,20 @@
     const claseId = _claseIdDe(u);
     if (!claseId) return null;
     if (u.est.caido || u.est.expuesto) return false;
-    // Movimiento táctico canónico gratuito al inicio del turno (mismo que turnoCarbonAcciones)
+    // Movimiento táctico canónico gratuito al inicio del turno (mismo que
+    // turnoCarbonAcciones). Wave 7: con MOVE_KITE entrenado, el ML gobierna la
+    // retirada; solo se permite el cierre inicial de hueco en rejilla.
     if (!foe.est.caido && deps.faseMovimientoCarbon) {
-      deps.faseMovimientoCarbon(u, foe, reglas, log);
+      let autoMov = true;
+      if (_modeloEntrenadoCon(u, MOVE_KITE_ACTION, reglas)) {
+        const rejilla = u.est.rejilla || (foe.est && foe.est.rejilla);
+        let dist = 0;
+        if (typeof deps.distanciaCasillasCarbon === "function" && u.est.pos && foe.est && foe.est.pos) {
+          dist = deps.distanciaCasillasCarbon(u.est.pos, foe.est.pos);
+        }
+        autoMov = Boolean(rejilla && dist > 1);
+      }
+      if (autoMov) deps.faseMovimientoCarbon(u, foe, reglas, log);
     }
     if (u.est.caido || u.est.expuesto) return false;
 
@@ -1022,7 +1590,9 @@
 
     // Torreta automática (Prototipos de Robótica): 0 AG, 1 slot AA.
     const maxAAIni = deps.maxAATurnoDe(u, reglas);
-    if (u.est.torretaActiva && (u.est.aaUsadas || 0) < maxAAIni && foe && !foe.est.caido) {
+    // Wave 7: con TORRETA_ATK entrenado, el ML decide el disparo (no auto).
+    if (u.est.torretaActiva && (u.est.aaUsadas || 0) < maxAAIni && foe && !foe.est.caido
+      && !_modeloEntrenadoCon(u, TORRETA_ATK_ACTION, reglas)) {
       u.est.aaUsadas = (u.est.aaUsadas || 0) + 1;
       const targetTor = deps.objetivoAtaqueDe ? deps.objetivoAtaqueDe(u, foe, reglas) : foe;
       const rTor = deps.resolverAtaque(u, targetTor, {
@@ -1035,7 +1605,7 @@
     for (let paso = 0; paso < MAX_STEPS; paso++) {
       foe = rivalVivo(foe);
       if (u.est.caido || !foe || foe.est.caido || u.est.expuesto) break;
-      const { mask, mapaHab } = legalMaskTurno(u, foe, reglas, deps, cat, usadasTurno, paso);
+      const { mask, mapaHab } = legalMaskTurno(u, foe, reglas, deps, cat, usadasTurno, paso, atacado);
       let legales = 0, unica = 0;
       for (let i = 0; i < cat.nAct; i++) {
         if (mask[i]) { legales++; unica = i; }
@@ -1050,7 +1620,10 @@
       const r = ejecutarAccionTurno(u, foe, act, cat, mapaHab, reglas, log, deps, usadasTurno);
       if (r.attacked) {
         atacado = true;
-        _dispararTandemSiAplica(u, foe, reglas, log, deps);
+        // Wave 7: con TANDEM_ATK entrenado, el Tándem es una acción explícita.
+        if (!_modeloEntrenadoCon(u, TANDEM_ATK_ACTION, reglas)) {
+          _dispararTandemSiAplica(u, foe, reglas, log, deps);
+        }
       }
       if (r.done) break;
     }
@@ -1072,7 +1645,9 @@
     const res = _ejecutarTurnoInterno(u, foe, reglas, log, deps);
     if (res !== null) {
       // Movimiento de Colmena: las presencias extra atacan al cerrar el turno.
-      if (deps && typeof deps.ejecutarAtaquesPresenciasCarbon === "function") {
+      // Wave 7: con COLMENA_ATK entrenado, el ataque es una acción explícita.
+      if (deps && typeof deps.ejecutarAtaquesPresenciasCarbon === "function"
+        && !_modeloEntrenadoCon(u, COLMENA_ATK_ACTION, reglas)) {
         deps.ejecutarAtaquesPresenciasCarbon(u, foe, reglas, log, "ml", "ml");
       }
       if (deps && typeof deps.finTurno === "function") deps.finTurno(u, reglas, log);
@@ -1087,6 +1662,46 @@
     FIXED_COUNT,
     ZONAL_ACTION,
     ATK_ZONAL: ZONAL_ACTION,
+    SINTONIZAR_AS_ACTION,
+    SINTONIZAR_AP_ACTION,
+    SINTONIZAR_AS: SINTONIZAR_AS_ACTION,
+    SINTONIZAR_AP: SINTONIZAR_AP_ACTION,
+    FLANK_AS_ACTION, FLANK_AS: FLANK_AS_ACTION,
+    FLANK_AP_ACTION, FLANK_AP: FLANK_AP_ACTION,
+    MOVE_KITE_ACTION, MOVE_KITE: MOVE_KITE_ACTION,
+    MOVE_APPROACH_ACTION, MOVE_APPROACH: MOVE_APPROACH_ACTION,
+    ATK_CARGA_ACTION, ATK_CARGA: ATK_CARGA_ACTION,
+    DEF_REB_ACTION, DEF_REB: DEF_REB_ACTION,
+    DEF_RES_ACTION, DEF_RES: DEF_RES_ACTION,
+    CONTRA_SI_ACTION, CONTRA_SI: CONTRA_SI_ACTION,
+    FUNDICION_AS_ACTION, FUNDICION_AS: FUNDICION_AS_ACTION,
+    FUNDICION_AP_ACTION, FUNDICION_AP: FUNDICION_AP_ACTION,
+    TORRETA_ATK_ACTION, TORRETA_ATK: TORRETA_ATK_ACTION,
+    TANDEM_ATK_ACTION, TANDEM_ATK: TANDEM_ATK_ACTION,
+    COLMENA_ATK_ACTION, COLMENA_ATK: COLMENA_ATK_ACTION,
+    ATK_EXTRA_AP_ACTION, ATK_EXTRA_AP: ATK_EXTRA_AP_ACTION,
+    SOBRECARGA_1_ACTION, SOBRECARGA_1: SOBRECARGA_1_ACTION,
+    SOBRECARGA_2_ACTION, SOBRECARGA_2: SOBRECARGA_2_ACTION,
+    SOBRECARGA_3_ACTION, SOBRECARGA_3: SOBRECARGA_3_ACTION,
+    REFUERZO_EST_1_ACTION, REFUERZO_EST_1: REFUERZO_EST_1_ACTION,
+    REFUERZO_EST_2_ACTION, REFUERZO_EST_2: REFUERZO_EST_2_ACTION,
+    REFUERZO_EST_3_ACTION, REFUERZO_EST_3: REFUERZO_EST_3_ACTION,
+    TGT_EN_LOW_PS_ACTION, TGT_EN_LOW_PS: TGT_EN_LOW_PS_ACTION,
+    TGT_EN_HIGH_EFF_ACTION, TGT_EN_HIGH_EFF: TGT_EN_HIGH_EFF_ACTION,
+    TGT_EN_THREAT_ACTION, TGT_EN_THREAT: TGT_EN_THREAT_ACTION,
+    TGT_EN_EE_ACTION, TGT_EN_EE: TGT_EN_EE_ACTION,
+    TGT_AL_HERIDO_ACTION, TGT_AL_HERIDO: TGT_AL_HERIDO_ACTION,
+    TGT_AL_CARRY_ACTION, TGT_AL_CARRY: TGT_AL_CARRY_ACTION,
+    TGT_AL_SELF_ACTION, TGT_AL_SELF: TGT_AL_SELF_ACTION,
+    TGT_AL_LOW_RC_ACTION, TGT_AL_LOW_RC: TGT_AL_LOW_RC_ACTION,
+    REACTION_SPLIT_SENTINEL,
+    TARGET_EN_ACTIONS, TARGET_AL_ACTIONS, HABS_OBJETIVO_ALIADO,
+    TAIL_ACTIONS,
+    _seleccionarObjetivoEnemigoML,
+    _seleccionarObjetivoAliadoML,
+    _modeloEntrenadoCon,
+    _modeloTrainedAction,
+    _modeloConReaccionesSeparadas,
     cargarModelo,
     limpiarCacheModelos,
     obtenerCatalogoClase,

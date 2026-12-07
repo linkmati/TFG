@@ -64,7 +64,7 @@
   "rcRentaPorEscalon": true,
   "rcPorDano": 1,
   "rcPorDanoModo": "por_instancia",
-  "rcPorDanoCapExtra": 2,
+  "rcPorDanoCapExtra": null,
   "rcPorDanoActivo": true,
   "rcCostes": {
     "0": 0,

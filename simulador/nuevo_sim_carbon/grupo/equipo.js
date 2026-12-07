@@ -37,9 +37,9 @@
 
   // Tabla canónica de AZ fraccionales (< 1): PS/AG/RS/DES + Daño §10.6 y RC 0.
   const AZ_FRACCIONALES = [
-    { az: 0.25, ps: 60,  ag: 40,  rs: 60,  des: 2, dano: 70,  danoUsual: 45,  danoMax: 70,  at: 14, rc: 0 },
-    { az: 0.5,  ps: 105, ag: 65,  rs: 110, des: 3, dano: 120, danoUsual: 75,  danoMax: 120, at: 18, rc: 0 },
-    { az: 0.75, ps: 145, ag: 90,  rs: 155, des: 3, dano: 170, danoUsual: 105, danoMax: 170, at: 22, rc: 0 },
+    { az: 0.25, ps: 90,  ag: 55,  rs: 85,  des: 2, dano: 100, danoUsual: 60,  danoMax: 100, at: 15, rc: 0 },
+    { az: 0.5,  ps: 145, ag: 85,  rs: 130, des: 3, dano: 155, danoUsual: 90,  danoMax: 155, at: 19, rc: 0 },
+    { az: 0.75, ps: 205, ag: 115, rs: 175, des: 4, dano: 215, danoUsual: 120, danoMax: 215, at: 23, rc: 1 },
   ];
 
   const AZ_DISCRETOS = AZ_FRACCIONALES.map((f) => f.az).concat(AZ20.map((f) => f.az));

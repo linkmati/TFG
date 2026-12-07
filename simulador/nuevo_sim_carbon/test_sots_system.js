@@ -137,8 +137,8 @@ check("datos: equipo, amenazas y reglas deepStrictEqual", () => {
   assert.deepStrictEqual(D.CONFIG_DEF, legData.CONFIG_DEF);
   assert.strictEqual(D.AZ20.length, 20);
   assert.deepStrictEqual(D.aFormatoAmenazaMotor(D.AZ20[0]), {
-    az: 1, ps: 185, ag: 110, rs: 200, tec: 4, dano: 220,
-    danoMedio: 0, danoMedioPS: 0, rcTurno: 1,
+    az: 1, ps: 260, ag: 145, rs: 220, tec: 5, dano: 270,
+    danoMedio: 0, danoMedioPS: 0, rcTurno: 2,
   });
 });
 check("datos: crearReglasCarbon idéntico y sin mutar REGLAS_DEF", () => {

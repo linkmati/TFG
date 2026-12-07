@@ -162,14 +162,14 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 const FORMATOS_BASE = [
   { id: "3v3", pj: 3, az: 3, lvl: b => clamp(b, 1, 20) },
-  { id: "3v6", pj: 3, az: 6, lvl: b => clamp(Math.ceil(b / 2), 1, 20) },
+  { id: "3v6", pj: 3, az: 6, horda: true, lvl: b => clamp(Math.round((b * 3 / 6) * 4) / 4, 0.25, 20) },
   { id: "3v2", pj: 3, az: 2, lvl: b => clamp(Math.round(b * 3 / 2), 1, 20) },
   { id: "4v4", pj: 4, az: 4, lvl: b => clamp(b, 1, 20) },
-  { id: "4v6", pj: 4, az: 6, lvl: b => clamp(Math.round(b * 4 / 6), 1, 20) },
-  { id: "4v8", pj: 4, az: 8, lvl: b => clamp(Math.ceil(b / 2), 1, 20) },
+  { id: "4v6", pj: 4, az: 6, horda: true, lvl: b => clamp(Math.round((b * 4 / 6) * 4) / 4, 0.25, 20) },
+  { id: "4v8", pj: 4, az: 8, horda: true, lvl: b => clamp(Math.round((b * 4 / 8) * 4) / 4, 0.25, 20) },
   { id: "4v2", pj: 4, az: 2, lvl: b => clamp(b * 2, 1, 20) },
   { id: "5v5", pj: 5, az: 5, lvl: b => clamp(b, 1, 20) },
-  { id: "5v8", pj: 5, az: 8, lvl: b => clamp(Math.round(b * 5 / 8), 1, 20) },
+  { id: "5v8", pj: 5, az: 8, horda: true, lvl: b => clamp(Math.round((b * 5 / 8) * 4) / 4, 0.25, 20) },
   { id: "5v3", pj: 5, az: 3, lvl: b => clamp(Math.round(b * 5 / 3), 1, 20) },
 ];
 
@@ -766,8 +766,11 @@ function ejecutarCadena(miembros, targetIdx, arqTarget, anima, fmt, azLvl, seedC
   } else if (es3Oleadas) {
     // Resistencia: Oleada 1 con presupuesto completo.
     en1 = tablas.crearEquipoAZPresupuesto(sumBudget, fmt.az, eq1, r1, motor);
+  } else if (fmt.horda) {
+    // Horda con AZ fraccional a Ánima baja: presupuesto SUM(PJ) = SUM(AZ).
+    en1 = tablas.crearEquipoAZPresupuesto(sumBudget, fmt.az, eq1, r1, motor);
   } else {
-    en1 = tablas.crearEquipoAZ(azLvl, fmt.az, tablas.AZ20[azLvl - 1].dano, r1, motor);
+    en1 = tablas.crearEquipoAZ(azLvl, fmt.az, tablas.filaAZ(azLvl).dano, r1, motor);
   }
   tablas.aplicarContratoGrupo(eq1, en1, motor);
   const target1 = eq1[targetIdx];
@@ -873,11 +876,15 @@ function ejecutarCadena(miembros, targetIdx, arqTarget, anima, fmt, azLvl, seedC
     if (win1 === 1) {
       const spec2 = oleada2Spec(fmt.az, azLvl);
       const o2 = correrOleada(seedC2, (r2) => {
+        if (fmt.horda) {
+          return tablas.crearEquipoAZPresupuesto(
+            Math.max(0.25 * spec2.nAZ2, sumBudget * 0.5), spec2.nAZ2, eq1, r2, motor);
+        }
         if (esMixta) {
           return tablas.crearEquipoMixtoAZ(
             Math.max(1, Math.round(sumBudget * 0.5)), spec2.nAZ2, eq1, r2, motor);
         }
-        return tablas.crearEquipoAZ(spec2.lvl2, spec2.nAZ2, tablas.AZ20[spec2.lvl2 - 1].dano, r2, motor);
+        return tablas.crearEquipoAZ(spec2.lvl2, spec2.nAZ2, tablas.filaAZ(spec2.lvl2).dano, r2, motor);
       });
       win2 = o2.res.ganador === "pj" ? 1 : 0;
       turnos2 = o2.turnos; tope2 = o2.tope; seco2 = o2.seco;

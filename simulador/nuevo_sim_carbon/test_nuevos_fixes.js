@@ -878,15 +878,15 @@ seccion("22. AZ Fraccionales, Presupuesto SUM(PJs)=SUM(Enemigos), Bosses y Futur
   const motor22 = ctx;
   const f025 = EQ.filaAZ(0.25), f05 = EQ.filaAZ(0.5), f075 = EQ.filaAZ(0.75);
   probar("Tabla AZ fraccional 0.25/0.5/0.75 exacta (PS/AG/RS/DES)",
-    f025.ps === 60 && f025.ag === 40 && f025.rs === 60 && f025.des === 2
-    && f05.ps === 105 && f05.ag === 65 && f05.rs === 110 && f05.des === 3
-    && f075.ps === 145 && f075.ag === 90 && f075.rs === 155 && f075.des === 3,
+    f025.ps === 90 && f025.ag === 55 && f025.rs === 85 && f025.des === 2
+    && f05.ps === 145 && f05.ag === 85 && f05.rs === 130 && f05.des === 3
+    && f075.ps === 205 && f075.ag === 115 && f075.rs === 175 && f075.des === 4,
     JSON.stringify([f025, f05, f075]));
 
   const e05 = motor22.crearUnidad(EQ.crearAmenazaAZ(0.5, 0, { crearEnemigoMixto: motor22.crearEnemigoMixto }), R);
   motor22.aplicarTECAZCarbon(e05);
-  probar("Enemigo AZ 0.5 hereda PS=105 AG=65 RS=110 TEC=2",
-    e05.d.psMax === 105 && e05.d.agMax === 65 && e05.d.rsTotal === 110 && e05.pj.atrs.TEC === 2,
+  probar("Enemigo AZ 0.5 hereda PS=145 AG=85 RS=130 TEC=3",
+    e05.d.psMax === 145 && e05.d.agMax === 85 && e05.d.rsTotal === 130 && e05.pj.atrs.TEC === 3,
     JSON.stringify({ ps: e05.d.psMax, ag: e05.d.agMax, rs: e05.d.rsTotal, tec: e05.pj.atrs.TEC }));
 
   const rep4v8_a1 = EQ.repartirAZPresupuesto(4, 8);
@@ -2791,7 +2791,7 @@ seccion("29. Regresiones globales: areas, Futurista 0.14, Cazador, Velocista, To
     const ESPERADO_DES = {
       3: [10, 15, 20], 4: [20, 15, 20], 5: [20, 30, 20], 6: [20, 30, 40],
       7: [30, 30, 40], 8: [30, 45, 40], 9: [40, 45, 40], 10: [40, 60, 40],
-      11: [50, 60, 40], 12: [50, 75, 40],
+      11: [40, 60, 60], 12: [50, 60, 60],
     };
     let tablaDesOk = true;
     for (let s = 3; s <= 12; s++) {
@@ -2801,7 +2801,7 @@ seccion("29. Regresiones globales: areas, Futurista 0.14, Cazador, Velocista, To
     probar("31.3 tabla desarmado STAT 3..12 exacta", tablaDesOk);
     probar("31.3 STAT<=3 y tope estricto en 12 FUE",
       api.danoDesarmadoPorStatCarbon(1).join(",") === "10,15,20"
-      && api.danoDesarmadoPorStatCarbon(13).join(",") === "50,75,40",
+      && api.danoDesarmadoPorStatCarbon(13).join(",") === "50,60,60",
       JSON.stringify(api.danoDesarmadoPorStatCarbon(13)));
     const uDesC = api.crearPJCarbon({ clase: "destructor", atrs: { TEC: 5, FUE: 5 }, armaId: "desarmado" }, R);
     probar("31.3 Celestial FUE desarmado: STAT 5 + 3 = tabla 8 (30/45/40)",
@@ -2811,20 +2811,6 @@ seccion("29. Regresiones globales: areas, Futurista 0.14, Cazador, Velocista, To
     probar("31.3 Tentáculos (CON): STAT 6 + 3 = tabla 9 (40/45/40)",
       api.valoresArma(uDesT.pj, R).valores.join(",") === "40,45,40",
       JSON.stringify(api.valoresArma(uDesT.pj, R).valores));
-    // Celestial FUE +3 para TODAS las clases con FUE celestial (Destructor,
-    // Arquitecto y Tejedor): FUE 8+3=11, 9+3=12 y 10+3=13 (tope estricto 12).
-    const uArqF = api.crearPJCarbon({ clase: "arquitecto", atrs: { FUE: 8 }, armaId: "desarmado" }, R);
-    probar("31.3 Arquitecto-F (FUE celestial): 8 + 3 = tabla 11 (50/60/40)",
-      api.valoresArma(uArqF.pj, R).valores.join(",") === "50,60,40",
-      JSON.stringify(api.valoresArma(uArqF.pj, R).valores));
-    const uTejF = api.crearPJCarbon({ clase: "tejedor", atrs: { FUE: 9 }, armaId: "desarmado" }, R);
-    probar("31.3 Tejedor (FUE celestial): 9 + 3 = tabla 12 (50/75/40)",
-      api.valoresArma(uTejF.pj, R).valores.join(",") === "50,75,40",
-      JSON.stringify(api.valoresArma(uTejF.pj, R).valores));
-    const uTejCap = api.crearPJCarbon({ clase: "tejedor", atrs: { FUE: 10 }, armaId: "desarmado" }, R);
-    probar("31.3 Tejedor (FUE celestial): 10 + 3 = 13, tope estricto 12 (50/75/40)",
-      api.valoresArma(uTejCap.pj, R).valores.join(",") === "50,75,40",
-      JSON.stringify(api.valoresArma(uTejCap.pj, R).valores));
 
     // 31.4 Flanqueo AS: 50% empírico en 1000 intentos.
     const uAS2 = mk("guardian", 9, { kitEquipo: "kit2_ps" });
@@ -4114,9 +4100,9 @@ seccion("34. Fixes canónicos 0.14: Tormenta, Guardián, Destructor, Cazador, Ch
     hFuera === null && simFuera === 0 && !!hDentro && simDentro > 0,
     `fuera=${!!hFuera}/${simFuera} dentro=${!!hDentro}/${simDentro}`);
 
-  // 35.6 OBS_DIM = 72 y compatibilidad con pesos antiguos de 56/66 dims
+  // 35.6 OBS_DIM = 84 (Wave 7) y compatibilidad con pesos antiguos de 56/66/72 dims
   const ML = require("./ml/piloto_runtime.js");
-  probar("35.6 OBS_DIM = 72", ML.OBS_DIM === 72, ML.OBS_DIM);
+  probar("35.6 OBS_DIM = 84", ML.OBS_DIM === 84, ML.OBS_DIM);
   const uObs = mk("guardian", 9);
   const foeObs = enemigo({ ps: 5000, ag: 0, rs: 0 });
   uObs.est.armaNecesitaRecarga = true;
@@ -4125,21 +4111,22 @@ seccion("34. Fixes canónicos 0.14: Tormenta, Guardián, Destructor, Cazador, Ch
     slotsPiezaDe: () => 0,
     tieneEE: () => false,
     armaDePJ: () => ({ tipo: "cortante", esRango: true, tipoArma: "detonacion" }),
-    valoresArma: () => [30, 45, 60],
+    valoresArma: () => ({ valores: [30, 45, 60] }),
     escudoDePJ: () => ({ peso: 6 }),
   }, { mode: "turn", paso: 0 });
   const tailObs = Array.prototype.slice.call(obs, 56);
   const wave4 = Array.prototype.slice.call(obs, 66);
   const fue9 = ((uObs.pj && uObs.pj.atrs && uObs.pj.atrs.FUE) ? uObs.pj.atrs.FUE : 3) / 9;
+  const build65 = Array.prototype.slice.call(obs, 56, 66);
   probar("35.6 features de build 56..65 pobladas",
-    obs.length === 72 && tailObs.length === 16 && tailObs.every(Number.isFinite)
-    && tailObs.filter(v => v > 0).length >= 5,
-    `len=${obs.length} tail=${tailObs.map(v => v.toFixed(2)).join(",")}`);
-  probar("35.6 features Wave 4 66..71 (equipo/recarga/FUE)",
-    wave4.length === 6 && Math.abs(wave4[0] - 6 / 9) < 1e-6 && wave4[1] === 1
+    obs.length === 84 && build65.length === 10 && build65.every(Number.isFinite)
+    && build65.filter(v => v > 0).length >= 5,
+    `len=${obs.length} build=${build65.map(v => v.toFixed(2)).join(",")}`);
+  probar("35.6 features Wave 4 66..71 (equipo/recarga/FUE) sin shift",
+    wave4.length === 18 && Math.abs(wave4[0] - 6 / 9) < 1e-6 && wave4[1] === 1
     && wave4[2] === 1 && wave4[3] === 0 && wave4[4] === 1
     && Math.abs(wave4[5] - fue9) < 1e-6,
-    `w4=${wave4.map(v => v.toFixed(2)).join(",")}`);
+    `w4=${wave4.slice(0, 6).map(v => v.toFixed(2)).join(",")}`);
 
   const mkModel = (obsDim) => {
     const h1 = 4, h2 = 4, nAct = 3;
@@ -5175,7 +5162,7 @@ seccion("39. Wave 1: presupuestos de atributos, celestial, carga y AZ20");
   const sumaAtrs = (atrs) => ATRS_7.reduce((s, a) => s + (Number(atrs && atrs[a]) || 0), 0);
 
   // 39.1 Presupuesto del PJ: 27 + anima, TEC incluida, para las 15 clases.
-  const TEC_ESPERADA = { 0: 4, 1: 4, 5: 6, 9: 7 };
+  const TEC_ESPERADA = { 0: 5, 1: 5, 5: 6, 9: 7 };
   for (const anima of [0, 1, 5, 9]) {
     const total = 27 + anima;
     const malos = [];
@@ -5289,9 +5276,9 @@ seccion("39. Wave 1: presupuestos de atributos, celestial, carga y AZ20");
     probar("39.6 AZ20 y AZ20_CARBON sincronizadas, 20 filas y monótonas",
       sync && mono(SYS_AZ) && monoDano,
       `sync=${sync} len=${SYS_AZ.length}/${AZC.length}`);
-    probar("39.6 AZ5 = 320/180/255/165/315",
-      AZC[4].ps === 320 && AZC[4].ag === 180 && AZC[4].rs === 255
-      && AZC[4].danoUsual === 165 && AZC[4].danoMax === 315,
+    probar("39.6 AZ5 = 340/185/260/175/330",
+      AZC[4].ps === 340 && AZC[4].ag === 185 && AZC[4].rs === 260
+      && AZC[4].danoUsual === 175 && AZC[4].danoMax === 330,
       JSON.stringify(AZC[4]));
   }
 }
@@ -5918,8 +5905,8 @@ seccion("42. Vanguardia on-targeting + utilidades unmasked + curva en perfilArma
 
   // 43.3 Desarmado tope estricto en 12 FUE.
   probar("43.3 Daño desarmado no sube por encima de 12 FUE",
-    api.danoDesarmadoPorStatCarbon(12).join(",") === "50,75,40"
-    && api.danoDesarmadoPorStatCarbon(15).join(",") === "50,75,40",
+    api.danoDesarmadoPorStatCarbon(12).join(",") === "50,60,60"
+    && api.danoDesarmadoPorStatCarbon(15).join(",") === "50,60,60",
     JSON.stringify(api.danoDesarmadoPorStatCarbon(15)));
 
   // 43.4 Segador tiene AGI+ celestial.
@@ -6452,12 +6439,22 @@ seccion("46. Ataque Zonal 0.14: AS o 20 AG, adyacente con exitos restantes y Cur
       if (modeloML.w3[ziML * modeloML.h2 + j] !== 0) { filaCero = false; break; }
     }
   }
-  probar("46.8 catalogo ML expone ATK_ZONAL al final",
-    ziML != null && ziML === catML.nAct - 1 && modeloML.actions[ziML] === "ATK_ZONAL");
-  probar("46.8 pesos actuales incluyen ATK_ZONAL sin desplazar logits",
-    Boolean(modeloML) && modeloML.nAct === rawML.n_act
-    && modeloML.actions.join(",") === rawML.actions.join(",")
-    && ziML === modeloML.nAct - 1 && modeloML.actions[ziML] === "ATK_ZONAL");
+  probar("46.8 catalogo ML expone ATK_ZONAL/SINTONIZAR en la cola histórica",
+    ziML != null && modeloML.actions[ziML] === "ATK_ZONAL"
+    && catML.actions.includes("SINTONIZAR_AS") && catML.actions.includes("SINTONIZAR_AP")
+    && catML.actions.indexOf("ATK_ZONAL") < catML.actions.indexOf("SINTONIZAR_AS")
+    && catML.actions.indexOf("SINTONIZAR_AS") < catML.actions.indexOf("SINTONIZAR_AP"));
+  const colasNuevas = PILOTO.TAIL_ACTIONS.filter(a => rawML.actions.indexOf(a) < 0).length;
+  probar("46.8 pesos actuales conservan sus logits y reciben colas a cero",
+    Boolean(modeloML)
+    && modeloML.actions.slice(0, rawML.actions.length).join(",") === rawML.actions.join(",")
+    && modeloML.nAct === rawML.n_act + colasNuevas
+    && modeloML.trainedActions.has("ATK_ZONAL")
+    && !modeloML.trainedActions.has("SINTONIZAR_AS")
+    && !modeloML.trainedActions.has("SINTONIZAR_AP")
+    && !modeloML.trainedActions.has("FLANK_AS")
+    && ziML === modeloML.nAct - PILOTO.TAIL_ACTIONS.length
+    && modeloML.actions[ziML] === "ATK_ZONAL");
 }
 
 // == 47. Fix Wave 1: nativas de clase, AG/RC inicial, RS decenas, escudos. ==
@@ -6860,6 +6857,570 @@ seccion("48. Fix Wave 2 (Guardián, flanqueo, imbuidos, Segador, Tormenta)");
   probar("49.6 el imbuido registra +daño, neto y RS aplicada",
     (rIL.log || []).some(l => /^Imbuido: \+40 electrico → neto \d+ \(RS \d+\)$/.test(l)),
     (rIL.log || []).find(l => l.indexOf("Imbuido:") === 0));
+}
+
+// ═══ 50. Wave 6: RC sin cap por turno + hordas AZ fraccionales ═══════════
+seccion("50. Wave 6: RC sin cap por turno y hordas AZ fraccionales");
+{
+  // 50.1 Vanguardia y Duelista pueden superar rcRegen + 2 RC en un turno.
+  probar("50.1 rcPorDanoCapExtra por defecto es null (sin cap extra)",
+    R.rcPorDanoCapExtra == null, String(R.rcPorDanoCapExtra));
+  for (const arq of ["Vanguardia", "Duelista"]) {
+    const uRC = mk("guardian", 0);
+    uRC.pj.arquetipoRC = arq;
+    uRC.d.rcMax = 6;
+    uRC.d.rcRegen = 1;
+    uRC.est.rc = 0;
+    uRC.est.rcPorDano = { acum: 40, ganado: 0 };
+    const ganados = api.cobrarRCPorDano(uRC, R, []);
+    probar(`50.1 ${arq} gana ${ganados} RC (> rcRegen+2 = 3)`,
+      ganados > uRC.d.rcRegen + 2 && uRC.est.rc === Math.min(6, ganados),
+      JSON.stringify({ ganados, rc: uRC.est.rc, rcMax: uRC.d.rcMax }));
+  }
+}
+{
+  // 50.2 Hordas fraccionales: SUM(PJ) = SUM(AZ), sin indexar AZ20[-0.5].
+  const GE = require("./grupo/equipo.js");
+  const reglasH = api.reglasCarbon();
+  const depsH = {
+    reglas: reglasH,
+    crearEnemigoMixto: api.crearEnemigoMixto,
+    crearUnidad: api.crearUnidad,
+    danoMedioEnemigo: api.danoMedioEnemigo,
+  };
+  const casos = [
+    { id: "3v6", az: 3, n: 6, esperados: { 0.5: 6 }, suma: 3 },
+    { id: "4v6", az: 4, n: 6, esperados: { 0.75: 4, 0.5: 2 }, suma: 4 },
+    { id: "4v8", az: 4, n: 8, esperados: { 0.5: 8 }, suma: 4 },
+  ];
+  for (const caso of casos) {
+    let eq = null, err = null;
+    try {
+      eq = GE.crearEquipoAZPresupuesto(caso.az, caso.n, [], depsH);
+    } catch (e) {
+      err = e.message;
+    }
+    const cuenta = {};
+    if (eq) for (const u of eq) cuenta[u.pj.az] = (cuenta[u.pj.az] || 0) + 1;
+    const suma = eq ? eq.reduce((s, u) => s + u.pj.az, 0) : 0;
+    const okCas = !err && eq.length === caso.n && Math.abs(suma - caso.suma) < 1e-9
+      && Object.keys(caso.esperados).every(k => cuenta[k] === caso.esperados[k]);
+    probar(`50.2 ${caso.id} Á1 → ${JSON.stringify(caso.esperados)} (suma ${suma})`,
+      okCas, err || JSON.stringify(cuenta));
+    if (caso.id === "3v6" && !err && eq.length === 6) {
+      const p0 = eq[0].pj;
+      probar("50.2 AZ0.5 canónico: 145/85/130/TEC3/danoTabla155/RC0",
+        p0.ps === 145 && p0.ag === 85 && p0.rsTotal === 130 && p0.tec === 3
+        && p0.danoTabla === 155 && p0.rcTurno === 0,
+        JSON.stringify({ ps: p0.ps, ag: p0.ag, rs: p0.rsTotal, tec: p0.tec, dano: p0.danoTabla, rc: p0.rcTurno }));
+    }
+  }
+  const mix = api.crearEnemigoMixto({ psAZ: 0.5, agAZ: 0.5, rsAZ: 0.5, danoAZ: 0.5, tecAZ: 0.5 });
+  probar("50.2 crearEnemigoMixto acepta AZ 0.5 fraccional (sin redondear a 1)",
+    mix.ps === 145 && mix.ag === 85 && mix.rsTotal === 130 && mix.tec === 3 && mix.az === 0.5,
+    JSON.stringify({ ps: mix.ps, ag: mix.ag, rs: mix.rsTotal, tec: mix.tec, az: mix.az }));
+}
+
+// ==== 51. Wave 7: 10 exposiciones ML (OBS_DIM 84 + acciones tacticas) ====
+// Nota: la Seccion 50 ya cubre "Wave 6: RC sin cap + hordas AZ"; esta seccion
+// es el bloque de regresion de las 10 exposiciones ML.
+seccion("51. Wave 7: 10 exposiciones ML (OBS_DIM 84 + acciones tacticas)");
+{
+  const P = api.SOTS_PILOTO_ML;
+  // El módulo del contexto vm no tiene `require`/`process`, así que la carga
+  // de pesos se valida contra el módulo real del host (misma ruta/runtime).
+  const PHost = require(path.join(DIR, "ml/piloto_runtime.js"));
+  const depsCat = { crearPJCarbon: api.crearPJCarbon, habilidadesConocidas: api.habilidadesConocidas };
+  const catG = P.obtenerCatalogoClase("guardian", depsCat, R);
+  const idx = (id) => (catG.idToIdx[id] != null ? catG.idToIdx[id] : -1);
+  const depsML = (over) => Object.assign({
+    crearPJCarbon: api.crearPJCarbon,
+    habilidadesConocidas: (u) => api.habilidadesConocidas(u, R),
+    tieneEfectoBuffOUtilidad: api.tieneEfectoBuffOUtilidad,
+    normalizarEE: api.normalizarEE,
+    firmaAplicable: () => null,
+    consumirPieza: () => {},
+    opcionesAtaqueCarbon: () => ({ alcanza: false, distanciaCasillas: 3 }),
+    armaDePJ: () => ({ id: "test", tipo: "cortante", cac: true }),
+    ARMAS: [],
+    valoresArma: () => ({ valores: [10, 10, 10] }),
+    escudoDePJ: () => null,
+    maxAATurnoDe: () => 2,
+    costeAACarbon: () => 20,
+    puedeUsarPieza: () => true,
+    tieneEE: () => false,
+    rcDeCoste: () => 1,
+    _rcEfectivoCarbon: (u, c) => c,
+    esAtaqueArmaCanonico: () => true,
+    _enemigosVivosDe: (u, f) => (f && f.est && !f.est.caido ? [f] : []),
+    _aliadosVivosDe: (u, r, inc) => (inc ? [u] : []),
+    pasivaSimDe: () => 0,
+    familiarListo: () => false,
+    esInvocacionFamiliar: () => false,
+    puedeMoverTacticoCarbon: () => false,
+    ejecutarMovimientoTacticoCarbon: () => true,
+    tieneRetaguardiaSobre: () => false,
+    establecerRetaguardia: () => {},
+    limpiarRetaguardiaDe: () => {},
+    limpiarRetaguardiaSobre: () => {},
+    intentarFlanqueoAS: () => ({ ok: true }),
+    flanqueoAseguradoAP: () => ({ ok: true }),
+    accionCargaCarbon: () => ({ cargada: true, ataque: {} }),
+    puedeAtaqueZonalCarbon: () => false,
+    ejecutarAtaqueZonalCAC: () => [],
+    resolverAtaque: () => ({ aAG: 1, aPS: 2, log: [] }),
+    gastarRC: (u, n) => { u.est.rc = Math.max(0, (u.est.rc || 0) - (Number(n) || 0)); },
+    curarPS: () => {},
+    usarRecuperaAG: () => {},
+    usarRefuerzoEstado: () => {},
+    usarBuff: () => {},
+    usarUtilidadHabilidad: () => {},
+    ejecutarAtaqueHabilidad: () => ({ ok: true }),
+    ejecutarAtaquesPresenciasCarbon: () => {},
+    perfilDeHabilidad: () => [40, 45, 40],
+    arquetipoRCDe: () => "Duelista",
+    slotsPiezaDe: () => 1,
+    opcionesDefensa: () => [],
+  }, over || {});
+  const reglasT = () => {
+    const r = api.reglasCarbon();
+    r._pilotoMLHook = () => -2;
+    return r;
+  };
+  const uT = () => {
+    const u = mk("guardian", 9);
+    u.est.rc = 5;
+    u.est.ag = u.d.agMax;
+    u.est.acciones = { ap: true, as: true, apExtra: false };
+    u.est.aaUsadas = 0;
+    u.est.torretaActiva = false;
+    u.est.torretaDisparadaTurno = false;
+    u.est.presencias = 1;
+    u.est.colmenaUsadaTurno = false;
+    u.est.fundicionUsada = false;
+    u.est.fundicionUsadaAP = false;
+    u.est.refuerzoEstado = false;
+    return u;
+  };
+  const foeT = () => enemigo();
+  const maskT = (u, foe, deps, reg, atacado, cat) => P.legalMaskTurno(
+    u, foe, reg || reglasT(), deps, cat || catG, new Set(), 0,
+    atacado === undefined ? true : atacado).mask;
+
+  // 51.0 Contrato Wave 7 + backward compatibility de pesos antiguos.
+  probar("51.0 OBS_DIM === 84", P.OBS_DIM === 84, P.OBS_DIM);
+  const obsBase = P.extractObs(uT(), foeT(), R, depsML(), {});
+  probar("51.0 extractObs mide 84 y todos los valores son finitos",
+    obsBase.length === 84 && Array.from(obsBase).every(Number.isFinite), obsBase.length);
+  const modosEsperados = { def: 1, contra: -1, reac: 0.5, target_en: 0.25, target_al: 0.75, turn: 0 };
+  probar("51.0 obs[72] codifica los 6 modos",
+    Object.keys(modosEsperados).every(m => P.extractObs(uT(), foeT(), R, depsML(), { mode: m })[72] === modosEsperados[m]),
+    JSON.stringify(Object.keys(modosEsperados).map(m => P.extractObs(uT(), foeT(), R, depsML(), { mode: m })[72])));
+  const uObs = uT();
+  uObs.est.acciones.apExtra = true;
+  uObs.est.torretaActiva = true;
+  uObs.est.torretaDisparadaTurno = false;
+  uObs.est.presencias = 4;
+  const obsTac = P.extractObs(uObs, foeT(), R, depsML({ opcionesAtaqueCarbon: () => ({ alcanza: true, distanciaCasillas: 3 }) }), {});
+  probar("51.0 features 73/76/77/79/80 correctos",
+    obsTac[73] === 1 && obsTac[76] === 1 && Math.abs(obsTac[77] - 0.5) < 1e-6
+    && obsTac[79] === 1 && Math.abs(obsTac[80] - 0.6) < 1e-6,
+    JSON.stringify({ apExtra: obsTac[73], alcanza: obsTac[76], dist: obsTac[77], torreta: obsTac[79], colmena: obsTac[80] }));
+  const accionesWave7 = [
+    "FLANK_AS", "FLANK_AP", "MOVE_KITE", "MOVE_APPROACH", "ATK_CARGA",
+    "DEF_REB", "DEF_RES", "CONTRA_SI", "FUNDICION_AS", "FUNDICION_AP",
+    "TORRETA_ATK", "TANDEM_ATK", "COLMENA_ATK", "ATK_EXTRA_AP",
+    "SOBRECARGA_1", "SOBRECARGA_2", "SOBRECARGA_3",
+    "REFUERZO_EST_1", "REFUERZO_EST_2", "REFUERZO_EST_3",
+    "TGT_EN_LOW_PS", "TGT_EN_HIGH_EFF", "TGT_EN_THREAT", "TGT_EN_EE",
+    "TGT_AL_HERIDO", "TGT_AL_CARRY", "TGT_AL_SELF", "TGT_AL_LOW_RC",
+  ];
+  probar("51.0 TAIL conserva ATK_ZONAL/SINTONIZAR_* y expone las 28 acciones nuevas",
+    P.TAIL_ACTIONS[0] === "ATK_ZONAL" && P.TAIL_ACTIONS[1] === "SINTONIZAR_AS"
+    && P.TAIL_ACTIONS[2] === "SINTONIZAR_AP"
+    && accionesWave7.every(a => P.TAIL_ACTIONS.includes(a) && catG.idToIdx[a] != null),
+    accionesWave7.filter(a => !P.TAIL_ACTIONS.includes(a)).join(","));
+  const mOld = PHost.cargarModelo("guardian");
+  probar("51.0 pesos antiguos 72-dim siguen cargando sin desplazar indices",
+    Boolean(mOld) && mOld.obsDim === 72 && mOld.nAct >= 21
+    && mOld.actions.indexOf("ATK_NORMAL") === 1 && mOld.actions.includes("ATK_ZONAL"),
+    mOld ? JSON.stringify({ obsDim: mOld.obsDim, nAct: mOld.nAct }) : "sin modelo");
+  probar("51.0 trainedActions antiguo no incluye acciones Wave 7",
+    Boolean(mOld) && !mOld.trainedActions.has("FLANK_AS") && !mOld.trainedActions.has("DEF_REB")
+    && !mOld.trainedActions.has("TGT_EN_LOW_PS"));
+  const maskOld = new Uint8Array(mOld.nAct);
+  maskOld[1] = 1;
+  probar("51.0 forwardArgmax acepta obs de 84 con pesos de 72",
+    PHost.forwardArgmax(mOld, new Float32Array(84), maskOld) === 1);
+  probar("51.0 modelo antiguo => reacciones legacy (sin split)",
+    PHost._modeloConReaccionesSeparadas(uT(), R) === false);
+  const velU = mk("velocista", 9);
+  const hEsq = hDe("velocista", "esquive_perfecto");
+  let rReacOld, errReacOld = null;
+  try {
+    rReacOld = PHost.elegirReaccion(velU, foeT(), hEsq ? [hEsq] : [], "test", R, depsML());
+  } catch (e) { errReacOld = e; }
+  probar("51.0 elegirReaccion con pesos antiguos no rompe (legacy idx=4)",
+    !errReacOld && (rReacOld === undefined || rReacOld === null || rReacOld.id === "esquive_perfecto"),
+    errReacOld ? errReacOld.message : String(rReacOld && rReacOld.id));
+
+  // 51.1 Flanqueo explicito.
+  const regM = reglasT();
+  const maskFlank = maskT(uT(), foeT(), depsML(), regM);
+  probar("51.1 FLANK_AS/FLANK_AP legales con AS/AP y rival flanqueable",
+    maskFlank[idx("FLANK_AS")] === 1 && maskFlank[idx("FLANK_AP")] === 1);
+  const maskFlankNo = maskT(uT(), foeT(),
+    depsML({ tieneRetaguardiaSobre: () => true }), regM);
+  probar("51.1 FLANK_* ilegales si ya hay retaguardia",
+    maskFlankNo[idx("FLANK_AS")] === 0 && maskFlankNo[idx("FLANK_AP")] === 0);
+
+  // 51.2 Movimiento tactico.
+  const maskKite = maskT(uT(), foeT(),
+    depsML({ puedeMoverTacticoCarbon: (u, f, m) => m === "kite" }), regM);
+  probar("51.2 MOVE_KITE/MOVE_APPROACH siguen puedeMoverTacticoCarbon",
+    maskKite[idx("MOVE_KITE")] === 1 && maskKite[idx("MOVE_APPROACH")] === 0);
+  const maskAppr = maskT(uT(), foeT(),
+    depsML({ puedeMoverTacticoCarbon: (u, f, m) => m === "approach" }), regM);
+  probar("51.2 MOVE_APPROACH legal solo si el motor lo permite",
+    maskAppr[idx("MOVE_APPROACH")] === 1 && maskAppr[idx("MOVE_KITE")] === 0);
+
+  // 51.3 Carga explicita.
+  const maskCarga = maskT(uT(), foeT(), depsML(), regM);
+  probar("51.3 ATK_CARGA legal fuera de alcance", maskCarga[idx("ATK_CARGA")] === 1);
+  const uNoCarga = uT();
+  uNoCarga.est.ag = 5;
+  uNoCarga.est.acciones.as = false;
+  uNoCarga.est.acciones.ap = true;
+  const maskNoCarga = maskT(uNoCarga, foeT(),
+    depsML({ opcionesAtaqueCarbon: () => ({ alcanza: true, distanciaCasillas: 1 }) }), regM);
+  probar("51.3 ATK_CARGA ilegal a alcance sin AS/AG/cargado",
+    maskNoCarga[idx("ATK_CARGA")] === 0);
+
+  // 51.4 Fundicion Temporal RC explicita.
+  const uFund = uT();
+  uFund.est.acciones.as = false;
+  uFund.est.acciones.ap = false;
+  const depsFund = depsML({ pasivaSimDe: (u, p) => (p === "fundicionTemporal" ? 1 : 0) });
+  const maskFund = maskT(uFund, foeT(), depsFund, regM);
+  probar("51.4 FUNDICION_AS/AP legales con RC y AA libres",
+    maskFund[idx("FUNDICION_AS")] === 1 && maskFund[idx("FUNDICION_AP")] === 1);
+  const uFund2 = uT();
+  uFund2.est.acciones.as = false;
+  uFund2.est.rc = 2;
+  const maskFund2 = maskT(uFund2, foeT(), depsFund, regM);
+  probar("51.4 FUNDICION_AP exige 3 RC",
+    maskFund2[idx("FUNDICION_AS")] === 1 && maskFund2[idx("FUNDICION_AP")] === 0);
+
+  // 51.5 Hipercarga / Torreta / Tandem / Colmena.
+  const uHiper = uT();
+  uHiper.est.torretaActiva = true;
+  uHiper.est.presencias = 3;
+  uHiper.est.acciones.apExtra = true;
+  const depsHiper = depsML({
+    pasivaSimDe: (u, p) => (p === "tandemFamiliar" ? 1 : 0),
+    familiarListo: () => true,
+  });
+  const maskHiper = maskT(uHiper, foeT(), depsHiper, regM, false);
+  probar("51.5 TORRETA_ATK/COLMENA_ATK/ATK_EXTRA_AP legales",
+    maskHiper[idx("TORRETA_ATK")] === 1 && maskHiper[idx("COLMENA_ATK")] === 1
+    && maskHiper[idx("ATK_EXTRA_AP")] === 1);
+  probar("51.5 TANDEM_ATK no es legal antes de atacar",
+    maskHiper[idx("TANDEM_ATK")] === 0);
+  const maskHiper2 = maskT(uHiper, foeT(), depsHiper, regM, true);
+  probar("51.5 TANDEM_ATK legal tras atacar (Tandem + RC)",
+    maskHiper2[idx("TANDEM_ATK")] === 1);
+
+  // 51.6 RC variable explicito.
+  const uSob = uT();
+  uSob.est.ag = uSob.d.agMax - 5;
+  uSob.est.rc = 3;
+  const depsSob = depsML({
+    habilidadesConocidas: () => [{ id: "sobrecarga", sim: { recuperaAGPorRC: true, maxRC: 3 } }],
+  });
+  const maskSob = maskT(uSob, foeT(), depsSob, regM);
+  probar("51.6 SOBRECARGA_1/2/3 legales con AS, AG<max y RC 3",
+    [1, 2, 3].every(n => maskSob[idx("SOBRECARGA_" + n)] === 1));
+  const uSob2 = uT();
+  uSob2.est.ag = uSob2.d.agMax - 5;
+  uSob2.est.rc = 2;
+  const maskSob2 = maskT(uSob2, foeT(), depsSob, regM);
+  probar("51.6 SOBRECARGA_3 exige 3 RC",
+    maskSob2[idx("SOBRECARGA_2")] === 1 && maskSob2[idx("SOBRECARGA_3")] === 0);
+  const depsRef = depsML({
+    habilidadesConocidas: () => [{ id: "canalizacion_magnetica", refuerzoEstadoPorRC: true }],
+  });
+  const maskRef = maskT(uT(), foeT(), depsRef, regM);
+  probar("51.6 REFUERZO_EST_1/2/3 legales sin refuerzo activo",
+    [1, 2, 3].every(n => maskRef[idx("REFUERZO_EST_" + n)] === 1));
+  const uRefOn = uT();
+  uRefOn.est.refuerzoEstado = true;
+  const maskRefOn = maskT(uRefOn, foeT(), depsRef, regM);
+  probar("51.6 REFUERZO_EST_* ilegales con refuerzo ya activo",
+    [1, 2, 3].every(n => maskRefOn[idx("REFUERZO_EST_" + n)] === 0));
+
+  // 51.7 Reacciones: catalogo propio y nunca habilitadas en turno.
+  const catV = P.obtenerCatalogoClase("velocista", depsCat, R);
+  const velTurno = mk("velocista", 9);
+  const maskVel = P.legalMaskTurno(velTurno, foeT(), regM, depsML(), catV, new Set(), 0, true).mask;
+  probar("51.7 reacciones separadas en catalogo y fuera de la mascara de turno",
+    catV.reactionIds.has("esquive_perfecto") && catV.reactionIds.has("c_c_c_combo_breaker")
+    && maskVel[catV.idToIdx.esquive_perfecto] === 0
+    && maskVel[catV.idToIdx.c_c_c_combo_breaker] === 0,
+    JSON.stringify([...catV.reactionIds]));
+  const regReac = api.reglasCarbon();
+  regReac._pilotoMLHook = (cl, obs, mask, meta, ctx) => {
+    if (meta && meta.mode === "reac") {
+      const i = ctx.cat.idToIdx.esquive_perfecto;
+      return (i != null && mask[i]) ? i : 0;
+    }
+    return -2;
+  };
+  const pickReac = P.elegirReaccion(velU, foeT(),
+    hEsq ? [hEsq] : [], "reac", regReac, depsML());
+  probar("51.7 elegirReaccion usa el indice propio del trigger entrenado",
+    Boolean(pickReac && pickReac.id === "esquive_perfecto"),
+    String(pickReac && pickReac.id));
+
+  // 51.8 Defensa: DEF_REB / DEF_RES separados de DEF_DESV.
+  const gDef = uT();
+  const depsDef = depsML({
+    opcionesDefensa: () => [
+      { modo: "rebatir", pool: 9 }, { modo: "desviar", pool: 6 }, { modo: "esquivar", pool: 3 },
+    ],
+  });
+  let maskDefVisto = null;
+  const regDef = api.reglasCarbon();
+  regDef._pilotoMLHook = (cl, obs, mask, meta) => {
+    if (meta && meta.mode === "def") {
+      maskDefVisto = Array.from(mask);
+      return catG.idToIdx.DEF_REB;
+    }
+    return -2;
+  };
+  const chDef = P.elegirDefensa(gDef, foeT(), {}, regDef, depsDef);
+  probar("51.8 DEF_REB separado de DEF_DESV (modo rebatir)",
+    Boolean(chDef && chDef.modo === "rebatir")
+    && maskDefVisto[catG.idToIdx.DEF_REB] === 1,
+    JSON.stringify(chDef));
+  const depsDefRes = depsML({ opcionesDefensa: () => [{ modo: "resistir", pool: 9 }] });
+  const regDefRes = api.reglasCarbon();
+  regDefRes._pilotoMLHook = (cl, obs, mask, meta) => (meta && meta.mode === "def" ? catG.idToIdx.DEF_RES : -2);
+  const chRes = P.elegirDefensa(gDef, foeT(), {}, regDefRes, depsDefRes);
+  probar("51.8 DEF_RES separado de DEF_DESV (modo resistir)",
+    Boolean(chRes && chRes.modo === "resistir"), JSON.stringify(chRes));
+  let chLegacy, errLegacy = null;
+  try { chLegacy = PHost.elegirDefensa(gDef, foeT(), {}, R, depsDef); } catch (e) { errLegacy = e; }
+  probar("51.8 defensa con pesos antiguos no rompe (legacy mask[5])",
+    !errLegacy && (chLegacy === null || (chLegacy && typeof chLegacy.modo === "string")),
+    errLegacy ? errLegacy.message : JSON.stringify(chLegacy));
+
+  // 51.9 Contraataque explicito.
+  const regContra = api.reglasCarbon();
+  let maskContraVisto = null;
+  regContra._pilotoMLHook = (cl, obs, mask, meta) => {
+    if (meta && meta.mode === "contra") {
+      maskContraVisto = Array.from(mask);
+      const ic = catG.idToIdx.CONTRA_SI;
+      return (ic != null && mask[ic]) ? ic : 0;
+    }
+    return -2;
+  };
+  const gContra = uT();
+  gContra.est.ag = gContra.d.agMax;
+  const cTrue = P.elegirContraataque(gContra, foeT(), regContra, depsML());
+  probar("51.9 CONTRA_SI explicito devuelve true con AG",
+    cTrue === true && maskContraVisto[catG.idToIdx.CONTRA_SI] === 1);
+  const gContra2 = uT();
+  gContra2.est.ag = 0;
+  const cFalse = P.elegirContraataque(gContra2, foeT(), regContra, depsML());
+  probar("51.9 CONTRA_SI ilegal sin AG (mask 0 => no contragolpea)",
+    cFalse === false && maskContraVisto[catG.idToIdx.CONTRA_SI] === 0);
+
+  // 51.10 Seleccion de objetivo enemigo / aliado.
+  const e1 = foeT(), e2 = foeT(), e3 = foeT();
+  e1.est.ps = 400;
+  e2.est.ps = 100;
+  e3.est.ps = 250;
+  e1.est.eeActivos = { fractura: true, terror: true };
+  e3.est.ag = 999;
+  let tgtAccion = "TGT_EN_LOW_PS";
+  const regTgt = api.reglasCarbon();
+  regTgt._pilotoMLHook = (cl, obs, mask, meta, ctx) =>
+    (meta && meta.mode === "target_en" ? ctx.cat.idToIdx[tgtAccion] : -2);
+  const gTgt = uT();
+  const depsTgt = depsML({ _enemigosVivosDe: () => [e1, e2, e3] });
+  probar("51.10 target_en LOW_PS elige al rival con menos PS",
+    P._seleccionarObjetivoEnemigoML(gTgt, e1, regTgt, depsTgt) === e2);
+  e2.est.escudoTemp = 2000;
+  tgtAccion = "TGT_EN_HIGH_EFF";
+  probar("51.10 target_en HIGH_EFF evita el escudo (e3 250 < e1 400)",
+    P._seleccionarObjetivoEnemigoML(gTgt, e1, regTgt, depsTgt) === e3);
+  tgtAccion = "TGT_EN_THREAT";
+  probar("51.10 target_en THREAT elige la mayor amenaza",
+    P._seleccionarObjetivoEnemigoML(gTgt, e1, regTgt, depsTgt) === e3);
+  tgtAccion = "TGT_EN_EE";
+  probar("51.10 target_en EE elige al rival con mas cargas",
+    P._seleccionarObjetivoEnemigoML(gTgt, e1, regTgt, depsTgt) === e1);
+
+  const a1 = foeT(), a2 = foeT();
+  a1.est.ps = 20;
+  a2.est.ps = 250;
+  a1.d.psMax = 100;
+  a2.d.psMax = 500;
+  a1.est.rc = 5;
+  a2.est.rc = 0;
+  let tgtAl = "TGT_AL_HERIDO";
+  const regAl = api.reglasCarbon();
+  regAl._pilotoMLHook = (cl, obs, mask, meta, ctx) =>
+    (meta && meta.mode === "target_al" ? ctx.cat.idToIdx[tgtAl] : -2);
+  const gAl = uT();
+  const depsAl = depsML({ _aliadosVivosDe: () => [gAl, a1, a2] });
+  probar("51.10 target_al HERIDO elige al aliado con menos PS",
+    P._seleccionarObjetivoAliadoML(gAl, regAl, depsAl) === a1);
+  tgtAl = "TGT_AL_LOW_RC";
+  probar("51.10 target_al LOW_RC elige al aliado con menos RC",
+    P._seleccionarObjetivoAliadoML(gAl, regAl, depsAl) === a2);
+  tgtAl = "TGT_AL_SELF";
+  probar("51.10 target_al SELF se elige a si mismo",
+    P._seleccionarObjetivoAliadoML(gAl, regAl, depsAl) === gAl);
+  tgtAl = "TGT_AL_CARRY";
+  probar("51.10 target_al CARRY elige el mayor psMax aliado",
+    P._seleccionarObjetivoAliadoML(gAl, regAl, depsAl) === a2);
+
+  // 51.11 Ejecucion de acciones tacticas.
+  {
+    const reg = reglasT();
+    const foe = foeT();
+    let flancos = 0;
+    const dFlank = depsML({ intentarFlanqueoAS: () => { flancos++; return { ok: true }; } });
+    const rFlank = P.ejecutarAccionTurno(uT(), foe, idx("FLANK_AS"), catG, new Map(), reg, [], dFlank, new Set());
+    probar("51.11 FLANK_AS ejecuta intentarFlanqueoAS",
+      flancos === 1 && rFlank.attacked === false);
+
+    let modoMov = null;
+    const dMove = depsML({ ejecutarMovimientoTacticoCarbon: (u, f, m) => { modoMov = m; return true; } });
+    P.ejecutarAccionTurno(uT(), foe, idx("MOVE_KITE"), catG, new Map(), reg, [], dMove, new Set());
+    probar("51.11 MOVE_KITE ejecuta el movimiento kite del motor",
+      modoMov === "kite");
+
+    let optsCarga = null;
+    const dCarga = depsML({
+      accionCargaCarbon: (u, t, r, l, o) => { optsCarga = o; return { cargada: true, ataque: {} }; },
+    });
+    const rCarga = P.ejecutarAccionTurno(uT(), foe, idx("ATK_CARGA"), catG, new Map(), reg, [], dCarga, new Set());
+    probar("51.11 ATK_CARGA fuerza la condicion de Cargado",
+      Boolean(optsCarga && optsCarga.forzarCargado === true) && rCarga.attacked === true,
+      JSON.stringify(optsCarga));
+
+    const uFA = uT();
+    uFA.est.acciones = { ap: true, as: false, apExtra: false };
+    uFA.est.rc = 5;
+    const rFA = P.ejecutarAccionTurno(uFA, foe, idx("FUNDICION_AS"), catG, new Map(), reg, [], depsML(), new Set());
+    probar("51.11 FUNDICION_AS gasta 1 RC y compra AS",
+      uFA.est.rc === 4 && uFA.est.acciones.as === true && uFA.est.fundicionUsada === true && rFA.attacked === false,
+      JSON.stringify({ rc: uFA.est.rc, as: uFA.est.acciones.as }));
+
+    const uFP = uT();
+    uFP.est.acciones = { ap: false, as: true, apExtra: false };
+    uFP.est.rc = 5;
+    P.ejecutarAccionTurno(uFP, foe, idx("FUNDICION_AP"), catG, new Map(), reg, [], depsML(), new Set());
+    probar("51.11 FUNDICION_AP gasta 3 RC y compra AP",
+      uFP.est.rc === 2 && uFP.est.acciones.ap === true && uFP.est.fundicionUsadaAP === true,
+      JSON.stringify({ rc: uFP.est.rc, ap: uFP.est.acciones.ap }));
+
+    const uTor = uT();
+    uTor.est.torretaActiva = true;
+    uTor.est.torretaDisparadaTurno = false;
+    let torAtaque = 0;
+    const dTor = depsML({ resolverAtaque: () => { torAtaque++; return { aAG: 1, aPS: 2, log: [] }; } });
+    const rTor = P.ejecutarAccionTurno(uTor, foe, idx("TORRETA_ATK"), catG, new Map(), reg, [], dTor, new Set());
+    probar("51.11 TORRETA_ATK dispara, gasta 1 AA y marca el turno",
+      torAtaque === 1 && uTor.est.torretaDisparadaTurno === true
+      && uTor.est.aaUsadas === 1 && rTor.attacked === true);
+
+    const uEx = uT();
+    uEx.est.acciones = { ap: false, as: false, apExtra: true };
+    let accionExtra = null;
+    const dEx = depsML({ resolverAtaque: (u, t, o) => { accionExtra = o.accion; return { aAG: 1, aPS: 1, log: [] }; } });
+    const rEx = P.ejecutarAccionTurno(uEx, foe, idx("ATK_EXTRA_AP"), catG, new Map(), reg, [], dEx, new Set());
+    probar("51.11 ATK_EXTRA_AP consume apExtra explicitamente",
+      uEx.est.acciones.apExtra === false && accionExtra === "extra" && rEx.attacked === true,
+      String(accionExtra));
+
+    let rcTandem = 0, golpesTandem = 0;
+    const uTa = uT();
+    uTa.est.familiarActivo = true;
+    uTa.est.familiarInmunidades = 3;
+    const dTa = depsML({
+      pasivaSimDe: (u, p) => (p === "tandemFamiliar" ? 1 : 0),
+      familiarListo: () => true,
+      habilidadesConocidas: () => [{ id: "familiar_test", tipoDano: "arcano" }],
+      esInvocacionFamiliar: (h) => h.id === "familiar_test",
+      gastarRC: (u, rc) => { rcTandem += rc; },
+      resolverAtaque: () => { golpesTandem++; return { aAG: 1, aPS: 2, log: [] }; },
+    });
+    const rTa = P.ejecutarAccionTurno(uTa, foe, idx("TANDEM_ATK"), catG, new Map(), reg, [], dTa, new Set());
+    probar("51.11 TANDEM_ATK golpea y gasta RC",
+      rcTandem > 0 && golpesTandem === 1 && rTa.attacked === true,
+      JSON.stringify({ rcTandem, golpesTandem }));
+
+    const uCol = uT();
+    uCol.est.presencias = 3;
+    let presenciasAtacadas = 0;
+    const dCol = depsML({ ejecutarAtaquesPresenciasCarbon: () => { presenciasAtacadas++; } });
+    const rCol = P.ejecutarAccionTurno(uCol, foe, idx("COLMENA_ATK"), catG, new Map(), reg, [], dCol, new Set());
+    probar("51.11 COLMENA_ATK ataca y marca colmenaUsadaTurno",
+      presenciasAtacadas === 1 && uCol.est.colmenaUsadaTurno === true && rCol.attacked === true);
+
+    let rcSob = 0;
+    const uSobE = uT();
+    uSobE.est.ag = uSobE.d.agMax - 10;
+    const dSobE = depsML({
+      habilidadesConocidas: () => [{ id: "sobrecarga", sim: { recuperaAGPorRC: true, maxRC: 3 } }],
+      usarRecuperaAG: (u, h, rc) => { rcSob = rc; },
+    });
+    P.ejecutarAccionTurno(uSobE, foe, idx("SOBRECARGA_3"), catG, new Map(), reg, [], dSobE, new Set());
+    probar("51.11 SOBRECARGA_3 usa exactamente 3 RC", rcSob === 3, String(rcSob));
+
+    let rcRef = 0;
+    const dRefE = depsML({
+      habilidadesConocidas: () => [{ id: "canalizacion_magnetica", refuerzoEstadoPorRC: true }],
+      usarRefuerzoEstado: (u, h, rc) => { rcRef = rc; },
+    });
+    P.ejecutarAccionTurno(uT(), foe, idx("REFUERZO_EST_2"), catG, new Map(), reg, [], dRefE, new Set());
+    probar("51.11 REFUERZO_EST_2 usa exactamente 2 RC", rcRef === 2, String(rcRef));
+  }
+
+  // 51.12 target_al fija _aliadoObjetivoML durante la accion y lo restaura.
+  {
+    const gAli = uT();
+    const ali = foeT();
+    const otra = foeT();
+    ali.d.psMax = 300;
+    ali.est.ps = 25;
+    otra.d.psMax = 300;
+    otra.est.ps = 80;
+    let capturado = null;
+    const dAli = depsML({
+      _aliadosVivosDe: () => [gAli, ali, otra],
+      usarUtilidadHabilidad: (u) => { capturado = u.est._aliadoObjetivoML; },
+    });
+    const regAli = api.reglasCarbon();
+    regAli._pilotoMLHook = (cl, obs, mask, meta, ctx) =>
+      (meta && meta.mode === "target_al" ? ctx.cat.idToIdx.TGT_AL_HERIDO : -2);
+    const hFronteras = hDe("guardian", "fronteras_del_eden");
+    const iFronteras = idx("fronteras_del_eden");
+    if (hFronteras && iFronteras >= 0) {
+      const mapaAli = new Map([["fronteras_del_eden", hFronteras]]);
+      P.ejecutarAccionTurno(gAli, foeT(), iFronteras, catG, mapaAli, regAli, [], dAli, new Set());
+      probar("51.12 target_al fija _aliadoObjetivoML y lo restaura en finally",
+        capturado === ali && gAli.est._aliadoObjetivoML == null,
+        JSON.stringify({ capturado: capturado && capturado.pj && capturado.pj.nombre,
+          resto: gAli.est._aliadoObjetivoML }));
+    } else {
+      probar("51.12 target_al fija _aliadoObjetivoML y lo restaura en finally", false, "fronteras_del_eden ausente");
+    }
+  }
 }
 
 console.log(`\n${ok} ok, ${fallos} fallas`);

@@ -1399,8 +1399,8 @@ if (reporte && reporte.carbon) {
   const azC = api.AZ20_CARBON;
   probar("AZ20_CARBON: 20 niveles con danoUsual ≤ 270 (60/90/120) y crecimiento suave",
     Array.isArray(azC) && azC.length === 20
-    && azC.every(f => f.danoUsual <= 270 && f.danoUsual >= 130 && f.danoMax >= f.danoUsual) && azC[0].danoUsual === 130
-    && azC[19].danoUsual === 270 && azC[19].danoMax === 600,
+    && azC.every(f => f.danoUsual <= 270 && f.danoUsual >= 150 && f.danoMax >= f.danoUsual) && azC[0].danoUsual === 150
+    && azC[19].danoUsual === 270 && azC[19].danoMax === 555,
     JSON.stringify({ az1: azC[0], az20: azC[19] }));
 
   const pfConst = api.perfilDanoAZCarbon(20, "constante");
@@ -1674,8 +1674,8 @@ seccion("10. animaInv:'ml' y TEC por tabla AZ (sin igualar PJ = Enemigo)");
   const pjA1 = api.crearPJCarbon({ clase: "cazador", anima: 1 }, R);
   const pjA5 = api.crearPJCarbon({ clase: "aberrante", anima: 5 }, R);
   const pjA9 = api.crearPJCarbon({ clase: "futurista", anima: 9 }, R);
-  probar("crearPJCarbon asigna TEC de AZ20 (Á1→4, Á5→6, Á9→7) y alinea CON/MEN",
-    pjA1.pj.atrs.TEC === 4
+  probar("crearPJCarbon asigna TEC de AZ20 (Á1→5, Á5→6, Á9→7) y alinea CON/MEN",
+    pjA1.pj.atrs.TEC === 5
       && pjA5.pj.atrs.TEC === 6 && api.statTECDe(pjA5) === 6
       && pjA9.pj.atrs.TEC === 7 && api.statTECDe(pjA9) === 7,
     JSON.stringify({ a1: pjA1.pj.atrs.TEC, a5: api.statTECDe(pjA5), a9: api.statTECDe(pjA9) }));

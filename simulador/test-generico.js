@@ -194,8 +194,8 @@ seis();
   const foe = dummy();
   for (let i = 0; i < 6; i++) aplicarDano(foe, 1, "cortante", reglas, [], u);
   inicioTurno(u, reglas, [], 1);
-  probar("RC por daño respeta cap regen/turno + 2 (3+2=5)",
-    u.est.stats.rcGanadoPorDano === 5,
+  probar("RC por daño sin cap por defecto: 6 instancias = 6 RC",
+    u.est.stats.rcGanadoPorDano === 6,
     u.est.stats.rcGanadoPorDano);
 }
 {
@@ -218,8 +218,8 @@ seis();
   const foe = dummy();
   for (let i = 0; i < 4; i++) aplicarDano(foe, 1, "cortante", reglas, [], az);
   inicioTurno(az, reglas, [], 1);
-  probar("RC por daño AZ respeta cap regen/turno + 2 (1+2=3)",
-    az.est.stats.rcGanadoPorDano === 3 && az.est.rc === 3,
+  probar("RC por daño AZ sin cap por defecto: 4 instancias = 4 RC",
+    az.est.stats.rcGanadoPorDano === 4 && az.est.rc === 3,
     JSON.stringify({ ganado: az.est.stats.rcGanadoPorDano, rc: az.est.rc }));
 }
 

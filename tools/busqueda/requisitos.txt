@@ -1,0 +1,4 @@
+# Sin dependencias externas.
+# Requiere Python 3.10+ (solo biblioteca estandar).
+# ripgrep es opcional: si esta instalado, mejora el subcomando `rg`;
+# si no, se usa el fallback de busqueda en Python.

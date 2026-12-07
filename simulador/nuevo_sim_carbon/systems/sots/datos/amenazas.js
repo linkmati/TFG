@@ -190,26 +190,26 @@
 ];
   // Tabla AZ canónica 0.14 · 20 niveles (SOTS_Threat_System.md §3).
   var AZ20 = [
-  { "az": 1,  "ps": 185, "ag": 110, "rs": 200, "des": 4, "dano": 220, "at": 27, "rc": 1 },
-  { "az": 2,  "ps": 225, "ag": 130, "rs": 215, "des": 5, "dano": 245, "at": 28, "rc": 1 },
-  { "az": 3,  "ps": 260, "ag": 145, "rs": 230, "des": 5, "dano": 270, "at": 29, "rc": 2 },
-  { "az": 4,  "ps": 290, "ag": 165, "rs": 245, "des": 5, "dano": 290, "at": 30, "rc": 2 },
-  { "az": 5,  "ps": 320, "ag": 180, "rs": 255, "des": 6, "dano": 315, "at": 31, "rc": 2 },
-  { "az": 6,  "ps": 350, "ag": 195, "rs": 270, "des": 6, "dano": 335, "at": 32, "rc": 3 },
-  { "az": 7,  "ps": 380, "ag": 210, "rs": 280, "des": 6, "dano": 355, "at": 33, "rc": 3 },
-  { "az": 8,  "ps": 410, "ag": 225, "rs": 295, "des": 6, "dano": 375, "at": 34, "rc": 3 },
-  { "az": 9,  "ps": 440, "ag": 240, "rs": 305, "des": 7, "dano": 395, "at": 35, "rc": 4 },
-  { "az": 10, "ps": 470, "ag": 255, "rs": 315, "des": 7, "dano": 415, "at": 36, "rc": 4 },
-  { "az": 11, "ps": 495, "ag": 265, "rs": 330, "des": 7, "dano": 435, "at": 37, "rc": 4 },
-  { "az": 12, "ps": 525, "ag": 280, "rs": 340, "des": 7, "dano": 450, "at": 38, "rc": 5 },
-  { "az": 13, "ps": 550, "ag": 295, "rs": 350, "des": 8, "dano": 470, "at": 39, "rc": 5 },
-  { "az": 14, "ps": 580, "ag": 310, "rs": 365, "des": 8, "dano": 490, "at": 40, "rc": 5 },
-  { "az": 15, "ps": 605, "ag": 325, "rs": 375, "des": 8, "dano": 510, "at": 41, "rc": 6 },
-  { "az": 16, "ps": 635, "ag": 335, "rs": 385, "des": 8, "dano": 525, "at": 42, "rc": 6 },
-  { "az": 17, "ps": 660, "ag": 350, "rs": 395, "des": 9, "dano": 545, "at": 43, "rc": 6 },
-  { "az": 18, "ps": 685, "ag": 365, "rs": 410, "des": 9, "dano": 565, "at": 44, "rc": 7 },
-  { "az": 19, "ps": 715, "ag": 375, "rs": 420, "des": 9, "dano": 580, "at": 45, "rc": 7 },
-  { "az": 20, "ps": 740, "ag": 390, "rs": 430, "des": 9, "dano": 600, "at": 46, "rc": 8 }
+  { "az": 1,  "ps": 260, "ag": 145, "rs": 220, "des": 5, "dano": 270, "danoUsual": 150, "danoMax": 270, "at": 27, "rc": 2 },
+  { "az": 2,  "ps": 280, "ag": 155, "rs": 230, "des": 5, "dano": 285, "danoUsual": 155, "danoMax": 285, "at": 28, "rc": 2 },
+  { "az": 3,  "ps": 300, "ag": 165, "rs": 240, "des": 5, "dano": 300, "danoUsual": 165, "danoMax": 300, "at": 29, "rc": 2 },
+  { "az": 4,  "ps": 320, "ag": 175, "rs": 250, "des": 5, "dano": 315, "danoUsual": 170, "danoMax": 315, "at": 30, "rc": 2 },
+  { "az": 5,  "ps": 340, "ag": 185, "rs": 260, "des": 6, "dano": 330, "danoUsual": 175, "danoMax": 330, "at": 31, "rc": 2 },
+  { "az": 6,  "ps": 360, "ag": 195, "rs": 270, "des": 6, "dano": 345, "danoUsual": 180, "danoMax": 345, "at": 32, "rc": 3 },
+  { "az": 7,  "ps": 380, "ag": 205, "rs": 280, "des": 6, "dano": 360, "danoUsual": 190, "danoMax": 360, "at": 33, "rc": 3 },
+  { "az": 8,  "ps": 400, "ag": 215, "rs": 290, "des": 6, "dano": 375, "danoUsual": 195, "danoMax": 375, "at": 34, "rc": 3 },
+  { "az": 9,  "ps": 420, "ag": 225, "rs": 300, "des": 7, "dano": 390, "danoUsual": 200, "danoMax": 390, "at": 35, "rc": 3 },
+  { "az": 10, "ps": 440, "ag": 235, "rs": 310, "des": 7, "dano": 405, "danoUsual": 205, "danoMax": 405, "at": 36, "rc": 4 },
+  { "az": 11, "ps": 460, "ag": 245, "rs": 320, "des": 7, "dano": 420, "danoUsual": 215, "danoMax": 420, "at": 37, "rc": 4 },
+  { "az": 12, "ps": 480, "ag": 255, "rs": 330, "des": 7, "dano": 435, "danoUsual": 220, "danoMax": 435, "at": 38, "rc": 4 },
+  { "az": 13, "ps": 500, "ag": 265, "rs": 340, "des": 8, "dano": 450, "danoUsual": 225, "danoMax": 450, "at": 39, "rc": 4 },
+  { "az": 14, "ps": 520, "ag": 275, "rs": 350, "des": 8, "dano": 465, "danoUsual": 230, "danoMax": 465, "at": 40, "rc": 5 },
+  { "az": 15, "ps": 540, "ag": 285, "rs": 360, "des": 8, "dano": 480, "danoUsual": 240, "danoMax": 480, "at": 41, "rc": 5 },
+  { "az": 16, "ps": 560, "ag": 295, "rs": 370, "des": 8, "dano": 495, "danoUsual": 245, "danoMax": 495, "at": 42, "rc": 5 },
+  { "az": 17, "ps": 580, "ag": 305, "rs": 380, "des": 9, "dano": 510, "danoUsual": 250, "danoMax": 510, "at": 43, "rc": 5 },
+  { "az": 18, "ps": 600, "ag": 315, "rs": 390, "des": 9, "dano": 525, "danoUsual": 255, "danoMax": 525, "at": 44, "rc": 6 },
+  { "az": 19, "ps": 620, "ag": 325, "rs": 400, "des": 9, "dano": 540, "danoUsual": 265, "danoMax": 540, "at": 45, "rc": 6 },
+  { "az": 20, "ps": 640, "ag": 335, "rs": 410, "des": 9, "dano": 555, "danoUsual": 270, "danoMax": 555, "at": 46, "rc": 6 }
 ];
   function aFormatoAmenazaMotor(fila) {
     return {

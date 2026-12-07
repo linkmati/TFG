@@ -80,3 +80,28 @@ git push origin main
 ## 4. Game Context Lookup Rules
 * **Never assume or hallucinate rules:** Always verify against [design/SOTS_Corebook_Index_Summary.md](design/SOTS_Corebook_Index_Summary.md) and [design/SOTS_Combat_Mechanics.md](design/SOTS_Combat_Mechanics.md).
 * Use `grep_search` and `view_file` to locate exact wording in [design/Core book SOTS (0.14).md](design/Core%20book%20SOTS%20%280.14%29.md).
+
+---
+
+## Búsqueda y RAG local (implementado)
+
+Herramientas locales para consultar la documentación sin leer archivos enteros ni usar la nube.
+
+**Cuándo usar cada una**
+- `tools/busqueda/buscar.py`: opción por defecto. `indice` genera el JSON de encabezados (~998 entradas); `buscar` hace BM25 léxico en memoria; `rg` busca literal/regex (ripgrep con fallback Python).
+- `tools/rag/consultar.py`: preguntas semánticas o cuando el léxico no basta. Híbrido BM25 + rerank por coseno con `bge-m3`; si Ollama no responde, cae a BM25-only con aviso.
+
+**Alcance (ambos):** `design/*.md` 0.14 (excluye 0.13), `BITACORA.md`, `docs/*.md`. **Nunca** indexar código JS/Py ni otros directorios.
+
+**Comandos**
+```bash
+python tools/busqueda/buscar.py indice
+python tools/busqueda/buscar.py buscar "iniciativa" --top 10
+python tools/busqueda/buscar.py rg "Vanguardia" -i --glob "*.md"
+python tools/rag/corpus.py      # corpus: 20 archivos, ~735 chunks
+python tools/rag/indexar.py     # BM25 + vectores bge-m3
+python tools/rag/consultar.py "¿Cómo gana RC Vanguardia?" --top 5
+python tools/rag/consultar.py "reglas de iniciativa" --bm25-only
+```
+
+**Notas:** `tools/rag/indice/` es regenerable y está gitignored (`.gitignore` propio en `tools/rag/`): no commitearlo. Ollama usa `bge-m3` en `localhost:11434` y siempre hay fallback BM25; si falta corpus/índice, `consultar.py` avisa y reconstruye en memoria.

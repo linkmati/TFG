@@ -1107,7 +1107,6 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   8. **Segador (`Sembrado`, `Vendaval`, `Hambre Espectral`):** `Sembrado` crea `+3 Semillas de Alma` que brotan al próximo `inicioTurno` salvo que se use `Vendaval` (brotación inmediata); eliminado suelo `Math.max(1)` en `Hambre Espectral` (0 Terror → 0 curación).
   9. **Tormenta (`Sobrecarga`):** enmascarada cuando `ag >= agMax` (aclarado: recupera `AG`, no `PS`).
   10. **Logs extensivos y auditables (`core/motor_runtime.js` + `docs/logs_combate_15clases.md`):** añadidos dados crudos `[6,5,3,2]` y modificadores (`vent/desv/prof/penal`) en ataque y defensa, desglose `bruto − RS(tipo) − esc = neto`, registro `[EE] +N cargas (actual/umbral)` en cada incremento y snapshot `[Fin turno]` completo. Regenerado `docs/logs_combate_15clases.md` (`381 KB`, `4.258` líneas, 7/7 variantes, `VERIFICADO — todas las comprobaciones en verde`).
-  11. **Nueva tabla de daño desarmado (`TABLA_DESARMADO_CARBON`) y CLI de alta `G`:** actualizadas filas `11 → [50, 60, 40]` y `12 → [50, 75, 40]` (tope estricto en `12`, `+3` celestial verificado para `Destructor`, `Arquitecto-F`, `Tejedor` y `Aberrante` Tentáculos); añadidos flags `--g`, `--heldout`, `--s1-eps`, `--s2-eps` en `ml/train_pilotos.py` (`test_nuevos_fixes` **`780/780`**).
 - **Archivos:**
   - `simulador/nuevo_sim_carbon/systems/sots/habilidades/carbon_ops.js`, `kits/carbon_extra.js`
   - `simulador/nuevo_sim_carbon/core/motor_runtime.js`, `grupo/equipo.js`, `ml/piloto_runtime.js`
@@ -1115,6 +1114,47 @@ Registro cronológico de hallazgos y cambios. Cada entrada: fecha UTC, hallazgo,
   - `docs/logs_combate_15clases.md`, `BITACORA.md`
 - **Veredicto:** **9/9 suites en verde** (`test_sots_system` 18/18, `test_carbon` **220/220**, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 36/36, `test_spec_usuario` **57/57**, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **777/777**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 10` **111/111** [`Heur 57.6% → ML 81.3%`]; 0 archivos congelados mutados).
 
+
+---
+
+## 2026-12-04 (Parte 3) — Tabla desarmado Carbono (STAT 3–12) y limpieza de legado (0.13 + artefactos superseded)
+
+- **Hallazgo y cambios:**
+  1. **`TABLA_DESARMADO_CARBON` (`core/motor_runtime.js`, BAS/AGR/CRIT por STAT 3–12):** `3:[10,15,20] · 4:[20,15,20] · 5:[20,30,20] · 6:[20,30,40] · 7:[30,30,40] · 8:[30,45,40] · 9:[40,45,40] · 10:[40,60,40] · 11:[40,60,60] · 12:[50,60,60]` (tope estricto en 12 FUE). Cambio exacto vs `HEAD`: STAT `11` pasa de `[50,60,40]` → **`[40,60,60]`** y STAT `12` de `[50,75,40]` → **`[50,60,60]`**; las filas 3–10 no cambian.
+  2. **`valoresArma` (bonus +3 al desarmado):** se retira la detección legacy por `statCelestial`/`esCelFue`/`esCelCon`; queda `bonusTabla = (usaCon || (reglas.celestialDesarmado !== false && pj.celestial === "FUE")) ? 3 : 0`. Tentáculos (CON) y Celestial FUE mantienen el +3.
+  3. **Limpieza de legado (0 referencias activas; verificado con las 9 suites):**
+     - `design/Core book SOTS (0.13).md` → `legacy/design/` (el RAG ya lo excluía: `corpus.py:DESIGN_EXCLUDE`, `buscar.py` filtra `0.13`).
+     - `simulador/multiclase-AZ10-20.js`, `multiclase-AZ10-20.tests.log`, `scriptVarAZ.js`, `calibracion-diagonal.js` → `legacy/simulador/`.
+     - `simulador/nuevo_sim_carbon/ml/anima_builds_v6bak.json` (backup) → `legacy/simulador/`.
+     - `az_vs_9.csv` y `az_grupo.csv` (salidas regenerables con `node az_vs_9.js` / `node az_grupo.js`) → `legacy/simulador/`.
+     - `g_balance_az.png`, `g_dano.png`, `g_grupo.png`, `g_winrate_rs.png` → `legacy/simulador/`.
+     - `simulador/nuevo_sim_carbon/docs/` (8 `.md` de fases 0–7 + 4 PNG duplicados) → `legacy/simulador/docs/`.
+     - `docs/run_2026-11-27/` (11 artefactos) → `legacy/docs/run_2026-11-27/`.
+     - `transcripts_1v1_9.md`, `transcripts_2v2_9.md`, `transcripts_4v2_9.md`, `transcripts_4v4_9.md`, `transcripts_4v8_9.md` → `legacy/simulador/transcripts/` (ningún test los lee).
+     - Eliminado `simulador/nuevo_sim_carbon/temp_sots_out.txt`.
+     - **Conservados por dependencia dura:** `metricas_1v1_9.json` y `transcripts_carbon.md` siguen en su sitio porque `test_transcripts.js` valida su SHA golden; código activo, docs 0.14, `tools/` y las 9 suites quedan intactos.
+- **Archivos:** `simulador/nuevo_sim_carbon/core/motor_runtime.js`, `BITACORA.md`; movimientos `git mv` a `legacy/{design,simulador,docs}/`.
+- **Veredicto:** **9/9 suites en verde** (`test_sots_system` 18/18, `test_carbon` **220/220**, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 37/37, `test_spec_usuario` 57/57, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **785/785**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 10` **129/129**; 0 archivos congelados mutados).
+
+---
+
+## 2026-12-07 — Wave 7: Exposición total de las 10 decisiones tácticas a los pilotos ML (`OBS_DIM = 84`, 31 acciones cola + reacciones separadas) y soporte CLI Colab
+
+- **Cambio:**
+  1. **`core/motor_runtime.js`:**
+     - Nuevas maniobras tácticas `puedeMoverTacticoCarbon` / `ejecutarMovimientoTacticoCarbon` (`kite` limpia flanqueo y da `+1` ventaja def vs CAC; `approach` cierra distancia y da `+1` ventaja al próximo ataque CAC), soporte `forzarCargado` en `accionCargaCarbon`, y override `_aliadoObjetivoML` en todos los helpers de curación/buff aliado (`aliadoMasHerido`, `_mejorAliadoOfensivo`, `gaslight_bueno`, `exhalacion_psiquica`, `adquisicion`, `en_punto`).
+  2. **`ml/piloto_runtime.js` (`OBS_DIM = 84`, 100% retrocompatible con pesos 56/66/72-dim):**
+     - **12 nuevas features tácticas (`obs[72..83]`):** modo ampliado (`turn/def/contra/reac/target_en/target_al`), `apExtra`, retaguardia, `retiradaDistancia`, alcance/distancia, margen de AG de contraataque, Torreta/Colmena/Tándem disponibles, rivales extra y aliado más herido.
+     - **Todas las 10 decisiones expuestas al agente ML (append-only sin desplazar índices `0..6` ni `skillIds`):**
+       - Posicionamiento/maniobras: `FLANK_AS`, `FLANK_AP`, `MOVE_KITE`, `MOVE_APPROACH`, `ATK_CARGA`.
+       - Defensas y reacciones: `DEF_REB` y `DEF_RES` separados de `DEF_DESV`, `CONTRA_SI` dedicado, y catálogo propio por cada reacción/trigger de clase (`cat.reactionIds`, nunca enmascarado en turno).
+       - Recursos y acciones extra: `FUNDICION_AS` / `FUNDICION_AP` separados de `BUY_AA_*` (AG), `TORRETA_ATK`, `TANDEM_ATK`, `COLMENA_ATK`, `ATK_EXTRA_AP`, y RC variable `SOBRECARGA_1/2/3` + `REFUERZO_EST_1/2/3`.
+       - Selección táctica de objetivo: `target_en` (`TGT_EN_LOW_PS`, `TGT_EN_HIGH_EFF`, `TGT_EN_THREAT`, `TGT_EN_EE`) y `target_al` (`TGT_AL_HERIDO`, `TGT_AL_CARRY`, `TGT_AL_SELF`, `TGT_AL_LOW_RC`).
+  3. **`ml/rl_worker.js` y `ml/train_pilotos.py`:** teacher BC actualizado para los 6 modos y acciones Wave 7; `OBS_DIM_FALLBACK = 84` y soporte de flags CLI `--g`, `--s1-eps`, `--s2-eps`, `--heldout`, `--val-every` para ejecuciones de alta `G` en Colab Pro.
+  4. **`test_nuevos_fixes.js` (Sección 51):** +52 aserciones cubriendo las 10 exposiciones ML y la retrocompatibilidad con pesos 72-dim; smoke `--cotrain` 2 iters en `guardian`, `cronomante` y `chaman` verificado con `obs_dim=84` (`n_act=47..52`).
+- **Archivos:**
+  - `simulador/nuevo_sim_carbon/core/motor_runtime.js`, `ml/piloto_runtime.js`, `ml/rl_worker.js`, `ml/train_pilotos.py`, `ml/test_pilotos_ml.js`, `test_nuevos_fixes.js`, `BITACORA.md`.
+- **Veredicto:** **9/9 suites en verde** (`test_sots_system` 18/18, `test_carbon` **220/220**, `test_rt_carbon` 8/8 · 163 contratos, `test_az` 37/37, `test_spec_usuario` 57/57, `test_ttrpg_metricas` 40/40, `test_nuevos_fixes` **837/837**, `test_extensivo_014` 73/73, `ml/test_pilotos_ml 10` **129/129** [`Heur 45.6% → ML 80.9%`]; 0 archivos congelados mutados).
 
 ---
 

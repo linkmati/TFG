@@ -934,7 +934,8 @@ function sprintCarbon(u, reglas, log) {
 // Acción de Carga (spec usuario): movimiento + ataque. Consume la AP si está
 // libre, cierra distancia y golpea; el ataque cuenta como cargado.
 function sprint(u, reglas, log) { return sprintCarbon(u, reglas, log); }
-function accionCargaCarbon(u, foe, reglas, log) {
+function accionCargaCarbon(u, foe, reglas, log, opts) {
+  opts = opts || {};
   if (!u || !u.est || !foe || !foe.est || foe.est.caido) return null;
   if (!u.est.acciones || !u.est.acciones.ap) return null;
   const rejilla = u.est.rejilla || foe.est.rejilla;
@@ -973,6 +974,9 @@ function accionCargaCarbon(u, foe, reglas, log) {
       pagoCarga = "Carga (AS)";
     }
   }
+  // Llamada explícita del piloto ML (ATK_CARGA): permite forzar la condición
+  // de Cargado cuando el coste ya se pagó (o cuando el coste es 0).
+  if (opts.forzarCargado && (cargado || costeCargaAG <= 0)) cargado = true;
   u.est.acciones.ap = false;
   if (log && pagoCarga) log.push(`${u.pj.nombre}: ${pagoCarga}`);
   const distAtaque = cargaBalistica && u.est.pos && foe.est.pos
@@ -1222,6 +1226,78 @@ function faseMovimientoCarbon(u, foe, reglas, log) {
   }
   orientarHaciaCarbon(u, foe);
   return mov;
+}
+
+// Movimiento táctico Carbon (exposición ML): kite y aproximación con AS.
+// `kite` desengancha limpiamente (sin ataque de oportunidad) y `approach`
+// cierra distancia ganando ventaja para el siguiente ataque CAC.
+function puedeMoverTacticoCarbon(u, foe, modo, reglas) {
+  if (!u || !u.est || u.est.caido || u.est.expuesto || u.est.interrumpido
+    || u.est.inmovilizado || tieneEE(u, "paralisis")
+    || !u.est.acciones || !u.est.acciones.as) return false;
+  const rejilla = !!(u.est.rejilla || (foe && foe.est && foe.est.rejilla));
+  if (modo === "kite") {
+    if (u.est.retiradaTurno || u.est.retiradaDistancia) return false;
+    // Grupo sin rejilla: cualquier PJ vivo con AS puede desengancharse.
+    if (!rejilla) return true;
+    if (!foe || !foe.est || foe.est.caido) return false;
+    const dist = (u.est.pos && foe.est.pos)
+      ? distanciaCasillasCarbon(u.est.pos, foe.est.pos) : 0;
+    const arma = u.pj && !u.pj.enemigo ? armaDePJ(u.pj) : null;
+    return dist <= 2 || !!(arma && !arma.cac);
+  }
+  if (modo === "approach") {
+    if (u.est.aproximacionTurno) return false;
+    if (!foe || !foe.est || foe.est.caido) return false;
+    if (rejilla && u.est.pos && foe.est.pos) {
+      const dist = distanciaCasillasCarbon(u.est.pos, foe.est.pos);
+      // Ya está trabado y conserva la ventaja: no hay nada que aproximar.
+      if (dist <= 1 && !foe.est.retiradaDistancia && u.est.ventajaAprox) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+function ejecutarMovimientoTacticoCarbon(u, foe, modo, reglas, log) {
+  if (!u || !u.est || !u.est.acciones) return false;
+  const rejilla = u.est.rejilla || (foe && foe.est && foe.est.rejilla) || null;
+  if (modo === "kite") {
+    if (!u.est.acciones.as) return false;
+    if (rejilla && foe && foe.est) retirarseCarbon(u, foe, reglas, log);
+    u.est.acciones.as = false;
+    u.est.movUsado = (u.est.movUsado || 0) + 1;
+    u.est.retiradaTurno = true;
+    u.est.retiradaDistancia = true;
+    // La retirada ordenada rompe el flanqueo enemigo sobre esta unidad.
+    limpiarRetaguardiaSobre(u, reglas);
+    if (log) log.push(`${u.pj.nombre} se retira / kitea tácticamente (AS: limpia flanqueo, +1 ventaja def vs CAC)`);
+    return true;
+  }
+  if (modo === "approach") {
+    if (!u.est.acciones.as) return false;
+    if (rejilla && foe && foe.est && foe.est.pos) {
+      const presupuesto = Math.max(
+        movimientoBaseCarbon(u, reglas, "ap"),
+        movimientoBaseCarbon(u, reglas, "as")
+      );
+      const destino = elegirAproximacionCarbon(u, foe, rejilla, presupuesto);
+      if (destino) {
+        moverUnidadCarbon(u, destino, reglas, log, {
+          presupuesto, foe, hasta: foe.est.pos, detenerDistancia: 1,
+        });
+      }
+    }
+    u.est.acciones.as = false;
+    u.est.movUsado = (u.est.movUsado || 0) + 1;
+    u.est.aproximacionTurno = true;
+    u.est.ventajaAprox = 1;
+    // Cerrar la distancia anula la retirada del enemigo: ya no hay hueco.
+    if (foe && foe.est && foe.est.retiradaDistancia) foe.est.retiradaDistancia = false;
+    if (log) log.push(`${u.pj.nombre} avanza tácticamente sobre ${foe ? foe.pj.nombre : "el objetivo"} (AS: cierra distancia, +1 ventaja próximo ataque CAC)`);
+    return true;
+  }
+  return false;
 }
 
 // Coloca a los dos combatientes en la rejilla, enfrentados. La distancia
@@ -2003,8 +2079,8 @@ const TABLA_DESARMADO_CARBON = {
   8:  [30, 45, 40],
   9:  [40, 45, 40],
   10: [40, 60, 40],
-  11: [50, 60, 40],
-  12: [50, 75, 40],
+  11: [40, 60, 60],
+  12: [50, 60, 60],
 };
 
 // STAT → perfil desarmado. Tope estricto en 12 FUE (no sube por encima de 12).
@@ -2021,12 +2097,7 @@ function valoresArma(pj, reglas) {
       // o si el Celestial es FUE).
       const usaCon = pasivaSimDe(pj, "desarmadoQuimicoCON") > 0;
       const statBase = usaCon ? (pj.atrs.CON || 3) : (pj.atrs.FUE || 3);
-      // El +3 aplica si Tentáculos usa CON o si el stat celestial del PJ es FUE.
-      // Se miran `statCelestial` y `celestial`: Arquitecto/Tejedor/Destructor
-      // llevan FUE celestial en Carbono aunque el campo legacy difiera.
-      const esCelFue = !pj.enemigo && (pj.statCelestial === "FUE" || pj.celestial === "FUE");
-      const esCelCon = !pj.enemigo && usaCon && (pj.statCelestial === "CON" || pj.celestial === "CON" || usaCon);
-      const bonusTabla = (usaCon || esCelCon || (reglas.celestialDesarmado !== false && esCelFue)) ? 3 : 0;
+      const bonusTabla = (usaCon || (reglas.celestialDesarmado !== false && pj.celestial === "FUE")) ? 3 : 0;
       return { valores: danoDesarmadoPorStatCarbon(Math.floor(statBase + bonusTabla)), arma };
     }
     // Legacy: Tentáculos del Aberrante usa CON en vez de FUE.
@@ -2042,7 +2113,7 @@ function valoresArma(pj, reglas) {
 }
 
 // ── Tabla AZ Carbono: daño usual (≤ 60/90/120 = 270) + daño máximo (pico) ──
-// El daño usual crece suavemente (130 en AZ1 → 255 en AZ20, tope estricto 60 BAS /
+// El daño usual crece suavemente (150 en AZ1 → 270 en AZ20, tope estricto 60 BAS /
 // 90 AGR / 120 CRIT = 270). El daño máximo (habilidad al 3er turno o si va a morir)
 // puede romper el tope 60/90/120. Perfiles de variación:
 //   · equilibrado: usual de tabla + pico de tabla
@@ -2051,31 +2122,40 @@ function valoresArma(pj, reglas) {
 //   · mixto:       sortea uno de los 3 perfiles por enemigo
 const DANO_USUAL_MAX_CARBON = 270; // 60 BAS + 90 AGR + 120 CRIT
 const AZ20_CARBON = [
-  { az: 1, ps: 185, ag: 110, rs: 200, des: 4, dano: 220, danoUsual: 130, danoMax: 220, at: 27, rc: 1 },
-  { az: 2, ps: 225, ag: 130, rs: 215, des: 5, dano: 245, danoUsual: 140, danoMax: 245, at: 28, rc: 1 },
-  { az: 3, ps: 260, ag: 145, rs: 230, des: 5, dano: 270, danoUsual: 150, danoMax: 270, at: 29, rc: 2 },
-  { az: 4, ps: 290, ag: 165, rs: 245, des: 5, dano: 290, danoUsual: 155, danoMax: 290, at: 30, rc: 2 },
-  { az: 5, ps: 320, ag: 180, rs: 255, des: 6, dano: 315, danoUsual: 165, danoMax: 315, at: 31, rc: 2 },
-  { az: 6, ps: 350, ag: 195, rs: 270, des: 6, dano: 335, danoUsual: 170, danoMax: 335, at: 32, rc: 3 },
-  { az: 7, ps: 380, ag: 210, rs: 280, des: 6, dano: 355, danoUsual: 180, danoMax: 355, at: 33, rc: 3 },
-  { az: 8, ps: 410, ag: 225, rs: 295, des: 6, dano: 375, danoUsual: 185, danoMax: 375, at: 34, rc: 3 },
-  { az: 9, ps: 440, ag: 240, rs: 305, des: 7, dano: 395, danoUsual: 195, danoMax: 395, at: 35, rc: 4 },
-  { az: 10, ps: 470, ag: 255, rs: 315, des: 7, dano: 415, danoUsual: 200, danoMax: 415, at: 36, rc: 4 },
-  { az: 11, ps: 495, ag: 265, rs: 330, des: 7, dano: 435, danoUsual: 210, danoMax: 435, at: 37, rc: 4 },
-  { az: 12, ps: 525, ag: 280, rs: 340, des: 7, dano: 450, danoUsual: 215, danoMax: 450, at: 38, rc: 5 },
-  { az: 13, ps: 550, ag: 295, rs: 350, des: 8, dano: 470, danoUsual: 225, danoMax: 470, at: 39, rc: 5 },
-  { az: 14, ps: 580, ag: 310, rs: 365, des: 8, dano: 490, danoUsual: 230, danoMax: 490, at: 40, rc: 5 },
-  { az: 15, ps: 605, ag: 325, rs: 375, des: 8, dano: 510, danoUsual: 235, danoMax: 510, at: 41, rc: 6 },
-  { az: 16, ps: 635, ag: 335, rs: 385, des: 8, dano: 525, danoUsual: 245, danoMax: 525, at: 42, rc: 6 },
-  { az: 17, ps: 660, ag: 350, rs: 395, des: 9, dano: 545, danoUsual: 250, danoMax: 545, at: 43, rc: 6 },
-  { az: 18, ps: 685, ag: 365, rs: 410, des: 9, dano: 565, danoUsual: 255, danoMax: 565, at: 44, rc: 7 },
-  { az: 19, ps: 715, ag: 375, rs: 420, des: 9, dano: 580, danoUsual: 265, danoMax: 580, at: 45, rc: 7 },
-  { az: 20, ps: 740, ag: 390, rs: 430, des: 9, dano: 600, danoUsual: 270, danoMax: 600, at: 46, rc: 8 }
+  { az: 1, ps: 260, ag: 145, rs: 220, des: 5, dano: 270, danoUsual: 150, danoMax: 270, at: 27, rc: 2 },
+  { az: 2, ps: 280, ag: 155, rs: 230, des: 5, dano: 285, danoUsual: 155, danoMax: 285, at: 28, rc: 2 },
+  { az: 3, ps: 300, ag: 165, rs: 240, des: 5, dano: 300, danoUsual: 165, danoMax: 300, at: 29, rc: 2 },
+  { az: 4, ps: 320, ag: 175, rs: 250, des: 5, dano: 315, danoUsual: 170, danoMax: 315, at: 30, rc: 2 },
+  { az: 5, ps: 340, ag: 185, rs: 260, des: 6, dano: 330, danoUsual: 175, danoMax: 330, at: 31, rc: 2 },
+  { az: 6, ps: 360, ag: 195, rs: 270, des: 6, dano: 345, danoUsual: 180, danoMax: 345, at: 32, rc: 3 },
+  { az: 7, ps: 380, ag: 205, rs: 280, des: 6, dano: 360, danoUsual: 190, danoMax: 360, at: 33, rc: 3 },
+  { az: 8, ps: 400, ag: 215, rs: 290, des: 6, dano: 375, danoUsual: 195, danoMax: 375, at: 34, rc: 3 },
+  { az: 9, ps: 420, ag: 225, rs: 300, des: 7, dano: 390, danoUsual: 200, danoMax: 390, at: 35, rc: 3 },
+  { az: 10, ps: 440, ag: 235, rs: 310, des: 7, dano: 405, danoUsual: 205, danoMax: 405, at: 36, rc: 4 },
+  { az: 11, ps: 460, ag: 245, rs: 320, des: 7, dano: 420, danoUsual: 215, danoMax: 420, at: 37, rc: 4 },
+  { az: 12, ps: 480, ag: 255, rs: 330, des: 7, dano: 435, danoUsual: 220, danoMax: 435, at: 38, rc: 4 },
+  { az: 13, ps: 500, ag: 265, rs: 340, des: 8, dano: 450, danoUsual: 225, danoMax: 450, at: 39, rc: 4 },
+  { az: 14, ps: 520, ag: 275, rs: 350, des: 8, dano: 465, danoUsual: 230, danoMax: 465, at: 40, rc: 5 },
+  { az: 15, ps: 540, ag: 285, rs: 360, des: 8, dano: 480, danoUsual: 240, danoMax: 480, at: 41, rc: 5 },
+  { az: 16, ps: 560, ag: 295, rs: 370, des: 8, dano: 495, danoUsual: 245, danoMax: 495, at: 42, rc: 5 },
+  { az: 17, ps: 580, ag: 305, rs: 380, des: 9, dano: 510, danoUsual: 250, danoMax: 510, at: 43, rc: 5 },
+  { az: 18, ps: 600, ag: 315, rs: 390, des: 9, dano: 525, danoUsual: 255, danoMax: 525, at: 44, rc: 6 },
+  { az: 19, ps: 620, ag: 325, rs: 400, des: 9, dano: 540, danoUsual: 265, danoMax: 540, at: 45, rc: 6 },
+  { az: 20, ps: 640, ag: 335, rs: 410, des: 9, dano: 555, danoUsual: 270, danoMax: 555, at: 46, rc: 6 }
+];
+// Tabla AZ fraccional canónica (< 1): misma fuente que grupo/equipo.js.
+const AZ_FRACCIONALES_CARBON = [
+  { az: 0.25, ps: 90,  ag: 55,  rs: 85,  des: 2, tec: 2, dano: 100, danoUsual: 60,  danoMax: 100, at: 15, rc: 0 },
+  { az: 0.5,  ps: 145, ag: 85,  rs: 130, des: 3, tec: 3, dano: 155, danoUsual: 90,  danoMax: 155, at: 19, rc: 0 },
+  { az: 0.75, ps: 205, ag: 115, rs: 175, des: 4, tec: 4, dano: 215, danoUsual: 120, danoMax: 215, at: 23, rc: 1 },
 ];
 
 function perfilDanoAZCarbon(az, perfil, rngFn) {
-  const lvl = Math.max(1, Math.min(20, Math.round(Number(az) || 1)));
-  const fila = AZ20_CARBON[lvl - 1];
+  const xAZ = Number(az);
+  const fila = (Number.isFinite(xAZ) && xAZ > 0 && xAZ < 1)
+    ? (xAZ <= 0.375 ? AZ_FRACCIONALES_CARBON[0]
+      : (xAZ < 0.625 ? AZ_FRACCIONALES_CARBON[1] : AZ_FRACCIONALES_CARBON[2]))
+    : AZ20_CARBON[Math.max(1, Math.min(20, Math.round(Number(az) || 1))) - 1];
   let p = String(perfil || "mixto").toLowerCase();
   if (p === "mixto") {
     const r = typeof rngFn === "function" ? rngFn() : RNG();
@@ -3102,12 +3182,7 @@ function filaPresupuestoAZCarbon(az) {
   const n = Number(az);
   if (Number.isFinite(n) && n > 0 && n < 1) {
     const clave = n <= 0.375 ? 0.25 : (n < 0.625 ? 0.5 : 0.75);
-    const frac = {
-      0.25: { az: 0.25, at: 14, des: 2 },
-      0.5: { az: 0.5, at: 18, des: 3 },
-      0.75: { az: 0.75, at: 22, des: 3 },
-    }[clave];
-    return frac;
+    return AZ_FRACCIONALES_CARBON.find(f => f.az === clave) || null;
   }
   if (!Number.isFinite(n)) return null;
   const lvl = clamp(Math.round(n), 1, 20);
@@ -3272,17 +3347,13 @@ function crearEnemigoMixto(cfg) {
     dano: cfg.danoAZ != null ? cfg.danoAZ : 2,
     tec: cfg.tecAZ != null ? cfg.tecAZ : 2,
   };
-  const AZ_FRAC_MIXTO = {
-    0.25: { az: 0.25, ps: 60,  ag: 40,  rs: 60,  tec: 2, dano: 70,  danoUsual: 45,  danoMax: 70,  at: 14, rcTurno: 0 },
-    0.5:  { az: 0.5,  ps: 105, ag: 65,  rs: 110, tec: 3, dano: 120, danoUsual: 75,  danoMax: 120, at: 18, rcTurno: 0 },
-    0.75: { az: 0.75, ps: 145, ag: 90,  rs: 155, tec: 3, dano: 170, danoUsual: 105, danoMax: 170, at: 22, rcTurno: 0 },
-  };
   const tablaAm = (typeof AMENAZAS !== "undefined" && Array.isArray(AMENAZAS) && AMENAZAS.length)
     ? AMENAZAS
     : AZ20_CARBON.map(f => ({ az: f.az, ps: f.ps, ag: f.ag, rs: f.rs, dano: f.danoMax != null ? f.danoMax : f.dano, tec: f.des, rcTurno: f.rc }));
   const valores = {};
   for (const campo of campos) {
-    const fila = AZ_FRAC_MIXTO[fuentes[campo]] || tablaAm.find(a => a.az === fuentes[campo]);
+    const fila = AZ_FRACCIONALES_CARBON.find(a => Number(a.az) === Number(fuentes[campo]))
+      || tablaAm.find(a => a.az === fuentes[campo]);
     if (!fila) throw new Error(`crearEnemigoMixto: no existe la fila AZ ${fuentes[campo]} para ${campo}`);
     valores[campo] = fila[campo];
   }
@@ -3452,7 +3523,7 @@ function aplicarEE(u, id, pot, reglas, log, opts) {
 // la economía de Fulguración. El daño se acumula durante el ciclo y se
 // acredita al inicio del siguiente turno del que lo infligió: así la tasa
 // queda separada de la economía instantánea de reacciones (test-tormenta) y
-// el tope `regen/turno + extra` se aplica limpiamente por turno.
+// el tope por defecto es rcMax (sin cap extra): el sobrante dispara Exhalación.
 function arquetipoRCDe(u, reglas) {
   let raw;
   if (reglas && reglas.arquetipoRCForzado) raw = reglas.arquetipoRCForzado;
@@ -3530,7 +3601,9 @@ function cobrarRCPorDano(u, reglas, log) {
   }
   const paso = (usaArq && arq === "Vanguardia") ? 1 : (reglas.rcPorDano || 1);
   const regen = u.d.rcRegen != null ? u.d.rcRegen : (u.d.rcRenta || 0);
-  const cap = Math.max(0, regen + (reglas.rcPorDanoCapExtra != null ? reglas.rcPorDanoCapExtra : 2));
+  const cap = (reglas.rcPorDanoCapExtra != null && Number.isFinite(reglas.rcPorDanoCapExtra))
+    ? Math.max(0, regen + reglas.rcPorDanoCapExtra)
+    : Infinity;
   let ganados = 0;
   while (st.acum >= paso && st.ganado < cap) {
     st.acum -= paso;
@@ -5294,6 +5367,11 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
     + (carbonAtk && esRango && atk.est.visionRemota ? 1 : 0)
     + ventProximo
     + Math.max(0, profPotenc - 1);
+  // Aproximación táctica ML: la ventaja se consume en el primer ataque CAC.
+  if (carbonAtk && !esRango && (atk.est.ventajaAprox || 0) > 0) {
+    ventajaAtk += Math.max(1, Number(atk.est.ventajaAprox) || 1);
+    atk.est.ventajaAprox = 0;
+  }
   const desvTargettingAtk = desventajasTargettingCarbon(atk, def, (reglas && reglas._rivalesGrupo) || null, opts, arma);
   const desventajaAtk = fijarActivo ? 0 : ((opts.desventajaExtra || 0) + (pozoProtAliado ? 1 : 0)
     + desvTargettingAtk);
@@ -5593,6 +5671,7 @@ function resolverAtaque(atk, def, opts, reglas, turno) {
   }
   const ventDef = (def.est.ventajaDef || 0) + (coberturaDef ? 1 : 0)
     + (celeridadRango ? 1 : 0)
+    + (carbonAtk && def.est.retiradaDistancia && !esRango && !opts.area ? 1 : 0)
     + (pasivaSimDe(def, "flanqueoCopias") > 0 ? copiasExtraMultiple(def) : 0);
   const desvDef = (espalda ? 1 : 0) + (def.est.derribado ? 1 : 0) + desventDefExtra;
   const usaStatPlusDef = (statPlusDef || (carbonAtk && modoDef.interferencia
@@ -7083,6 +7162,12 @@ function inicioTurno(u, reglas, log, ciclo) {
   u.est.sprintActivo = false;
   u.est.sprint = false;
   u.est.retiradaTurno = false;
+  // Exposición ML: estado táctico y de piezas con uso por turno.
+  u.est.retiradaDistancia = false;
+  u.est.aproximacionTurno = false;
+  u.est.ventajaAprox = 0;
+  u.est.torretaDisparadaTurno = false;
+  u.est.colmenaUsadaTurno = false;
   u.est.oportunidadUsada = false;
   u.est.interrumpido = false;
   u.est.ventajaDef = u.est.buffs.ventajaDef || 0;
@@ -7847,7 +7932,11 @@ function _interceptarSacrificioCarbon(u, valor, tipo, reglas, log, fuente, opts)
 // Gaslight Bueno: retrasa un impacto grave al inicio del siguiente turno.
 function _gaslightBuenoCarbon(u, valor, reglas, log) {
   if (!u || !u.est || !(valor > 0)) return false;
-  const cands = [u].concat(_aliadosVivosDe(u, reglas, false));
+  // Override ML: el aliado designado por `target_al` tiene prioridad.
+  const _mlGB = (u.est && u.est._aliadoObjetivoML);
+  const cands = ((_mlGB && _mlGB.est && !_mlGB.est.caido && !_mlGB.est.muerto) ? [_mlGB] : [])
+    .concat([u])
+    .concat(_aliadosVivosDe(u, reglas, false).filter(a => a !== _mlGB));
   const psi = cands.find(a => {
     if (!a || !a.est || a.est.caido || !habilidadDe(a, "gaslight_bueno") || a.est.gaslightUsadoTurno) return false;
     const cG = (a.est.buffs && a.est.buffs.trance) ? 0 : 1;
@@ -7875,6 +7964,17 @@ function _exhalacionPsiquicaCarbon(u, sobrante, reglas, log) {
   if (!aliados.length) return false;
   let restante = sobrante;
   let totalRedirigido = 0;
+  // Override ML: el aliado objetivo designado recibe primero el RC excedente.
+  const _mlEx = (u.est && u.est._aliadoObjetivoML);
+  if (_mlEx && _mlEx.est && !_mlEx.est.caido && !_mlEx.est.muerto && restante > 0) {
+    const room = Math.max(0, (_mlEx.d.rcMax || 0) - (_mlEx.est.rc || 0));
+    const dar = Math.min(restante, room);
+    if (dar > 0) {
+      _mlEx.est.rc = (_mlEx.est.rc || 0) + dar;
+      restante -= dar;
+      totalRedirigido += dar;
+    }
+  }
   while (restante > 0) {
     let destino = null;
     for (const a of aliados) {
@@ -8034,9 +8134,12 @@ function _usarUtilidadWave2B(u, foe, h, reglas, log, accionPagada) {
     return true;
   }
   if (h.sim.adquisicion) {
-    const aliado = _aliadosVivosDe(u, reglas, false)
-      .filter(a => a && a.est && !a.est.caido)
-      .sort((a, b) => (b.est.ps || 0) - (a.est.ps || 0))[0] || u;
+    const _mlAdq = (u.est && u.est._aliadoObjetivoML);
+    const aliado = (_mlAdq && _mlAdq.est && !_mlAdq.est.caido && !_mlAdq.est.muerto)
+      ? _mlAdq
+      : (_aliadosVivosDe(u, reglas, false)
+        .filter(a => a && a.est && !a.est.caido)
+        .sort((a, b) => (b.est.ps || 0) - (a.est.ps || 0))[0] || u);
     aliado.est.asExtraPendiente = (aliado.est.asExtraPendiente || 0) + 1;
     aliado.est.buffs = aliado.est.buffs || {};
     aliado.est.buffs.adquisicion = true;
@@ -8095,6 +8198,10 @@ function _usarUtilidadWave2B(u, foe, h, reglas, log, accionPagada) {
     return sumD + (statTECDe(a) || 3) * 15;
   };
   const _mejorAliadoOfensivo = (filtro) => {
+    // Override del piloto ML (`target_al`): manda sobre el score automático.
+    const _mlOf = (u.est && u.est._aliadoObjetivoML);
+    if (_mlOf && _mlOf.est && !_mlOf.est.caido && !_mlOf.est.muerto
+      && (!filtro || filtro(_mlOf))) return _mlOf;
     const vivos = _aliadosVivosDe(u, reglas, false)
       .filter(a => a && a.est && !a.est.caido && (!filtro || filtro(a)));
     vivos.sort((a, b) => _scoreOfensivo(b) - _scoreOfensivo(a));
@@ -8383,6 +8490,12 @@ function registrarCuracionRecibida(u, recurso, cantidad) {
 // Fronteras del Edén: elige al aliado con menor porcentaje de PS (excluye
 // caídos y a la propia unidad). Sin lista de aliados, replica sobre uno mismo.
 function aliadoMasHerido(u) {
+  // Override del piloto ML (`target_al`): gobierna toda elección de aliado
+  // (buffs, curas, presencias y replicas) sin tocar la selección por PS.
+  if (u && u.est && u.est._aliadoObjetivoML && u.est._aliadoObjetivoML.est
+    && !u.est._aliadoObjetivoML.est.caido && !u.est._aliadoObjetivoML.est.muerto) {
+    return u.est._aliadoObjetivoML;
+  }
   if (!u || !u.est || !Array.isArray(u.est.aliadosUnidades)) return null;
   let mejor = null, peor = Infinity;
   for (const a of u.est.aliadosUnidades) {
@@ -9567,7 +9680,10 @@ function usarUtilidadHabilidad(u, foe, h, reglas, log) {
       log.push(`Alas Doradas: ${u.pj.nombre} emprende Vuelo Sagrado`);
     } else if (h.id === "en_punto" && esAP) {
       const curaEP = Math.max(10, (u.est.contadorIniciativa || 0) * 10);
-      curarPS(u, curaEP, log, "En Punto (AP)");
+      const _mlEP = (u.est && u.est._aliadoObjetivoML);
+      const objetivoEP = (_mlEP && _mlEP.est && !_mlEP.est.caido && !_mlEP.est.muerto)
+        ? _mlEP : u;
+      curarPS(objetivoEP, curaEP, log, "En Punto (AP)");
     }
   }
   const destruidaMatriz = !!(esCarbonUtil && h.sim && h.sim.pieza && u.est.buffs && u.est.buffs.matrizEjecucion);
@@ -11268,14 +11384,17 @@ function _pilotoMLDeps() {
     rcDeCoste, tieneEE, normalizarEE, firmaAplicable, esAtaqueArmaCanonico,
     esInvocacionFamiliar, familiarListo, opcionesAtaqueCarbon, armaDePJ, ARMAS,
     slotsPiezaDe, crearPJCarbon, faseMovimientoCarbon, accionCargaCarbon,
+    puedeMoverTacticoCarbon, ejecutarMovimientoTacticoCarbon,
     distanciaCasillasCarbon, pasivaSimDe, perfilDeHabilidad, rentabilidadFamiliar,
     gastarRC, curarPS, objetivoAtaqueDe, arquetipoRCDe, sintonizarEspecialista,
     _aliadosVivosDe, _enemigosVivosDe, _rcEfectivoCarbon, _esAceleracionVelocista,
     tieneRetaguardiaSobre, establecerRetaguardia, limpiarRetaguardiaDe,
+    limpiarRetaguardiaSobre, aliadoMasHerido,
     intentarFlanqueoAS, flanqueoAseguradoAP, debeFlanquearAntesDeAtacar,
     resolverPrisionAlInicioTurno,
     puedeAtaqueZonalCarbon, ejecutarAtaqueZonalCAC,
     finTurno, estaFueraDeCombate, ejecutarAtaquesPresenciasCarbon,
+    vidaEfectivaTargetCarbon, ordenarPrioridadImpactoCarbon,
   };
   return _PILOTO_ML_DEPS_CACHE;
 }
@@ -11691,9 +11810,9 @@ function reglasCarbon(over) {
 function tecDeAZCarbon(az) {
   const n = Number(az);
   if (Number.isFinite(n) && n > 0 && n < 1) {
-    if (n <= 0.375) return 1;
-    if (n < 0.625) return 2;
-    if (n < 0.875) return 3;
+    const clave = n <= 0.375 ? 0.25 : (n < 0.625 ? 0.5 : 0.75);
+    const frac = AZ_FRACCIONALES_CARBON.find(f => f.az === clave);
+    if (frac && frac.des != null) return frac.des;
   }
   const lvl = clamp(Math.round(Number.isFinite(n) && n > 0 ? n : 1), 1, 20);
   const tabla = (SOTS_CORE && SOTS_CORE.datos && SOTS_CORE.datos.AZ20)
@@ -12321,6 +12440,8 @@ if (typeof module !== "undefined" && module.exports) {
     iniciativaEfectivaDe,
     reducirIniciativa,
     movimientoBaseCarbon,
+    puedeMoverTacticoCarbon,
+    ejecutarMovimientoTacticoCarbon,
     objetivoAtaqueDe,
     inicioTurno,
     finTurno,
@@ -12390,4 +12511,6 @@ if (typeof globalThis !== "undefined") {
   globalThis.aplicarDescansoCortoCarbon = aplicarDescansoCortoCarbon;
   globalThis.puedeAtaqueZonalCarbon = puedeAtaqueZonalCarbon;
   globalThis.ejecutarAtaqueZonalCAC = ejecutarAtaqueZonalCAC;
+  globalThis.puedeMoverTacticoCarbon = puedeMoverTacticoCarbon;
+  globalThis.ejecutarMovimientoTacticoCarbon = ejecutarMovimientoTacticoCarbon;
 }

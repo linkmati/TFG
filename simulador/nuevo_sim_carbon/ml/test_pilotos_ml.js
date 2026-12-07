@@ -118,11 +118,80 @@ for (const cl of CLASES) {
   check(`carga modelo ${cl}`, Boolean(m && m.w1 && m.w2 && m.w3));
   if (m) {
     const cat = PILOTO.obtenerCatalogoClase(cl, { crearPJCarbon, habilidadesConocidas }, reglasRef);
-    check(`catálogo coincide ${cl}`, m.nAct === cat.nAct && m.actions.join(",") === cat.actions.join(","),
-      `${m.nAct} vs ${cat.nAct}`);
+    check(`catálogo contiene las acciones del modelo ${cl}`,
+      m.actions.every(a => cat.idToIdx[a] != null), `${m.nAct} vs ${cat.nAct}`);
+    // Wave 7: las acciones cola históricas se conservan en orden, aunque el
+    // catálogo añada después las nuevas exposiciones tácticas.
+    check(`catálogo incluye acciones cola ${cl}`,
+      cat.actions.includes("ATK_ZONAL") && cat.actions.includes("SINTONIZAR_AS")
+      && cat.actions.includes("SINTONIZAR_AP")
+      && cat.actions.indexOf("ATK_ZONAL") < cat.actions.indexOf("SINTONIZAR_AS")
+      && cat.actions.indexOf("SINTONIZAR_AS") < cat.actions.indexOf("SINTONIZAR_AP"),
+      cat.actions.slice(-6).join(","));
     const p = path.join(__dirname, "pesos", cl + ".json");
     totalKB += fs.statSync(p).size / 1024;
   }
+}
+
+// 1b. Acciones cola SINTONIZAR_AS / SINTONIZAR_AP (Wave 6)
+{
+  const cat = PILOTO.obtenerCatalogoClase("guardian", { crearPJCarbon, habilidadesConocidas }, reglasRef);
+  check("catálogo conserva ATK_ZONAL/SINTONIZAR_AS/SINTONIZAR_AP en orden",
+    cat.actions.includes("SINTONIZAR_AS") && cat.actions.includes("SINTONIZAR_AP")
+    && cat.actions.indexOf("ATK_ZONAL") < cat.actions.indexOf("SINTONIZAR_AS")
+    && cat.actions.indexOf("SINTONIZAR_AS") < cat.actions.indexOf("SINTONIZAR_AP"),
+    cat.actions.slice(-6).join(","));
+  check("FIXED_COUNT histórico intacto (7)",
+    PILOTO.FIXED_COUNT === 7 && PILOTO.FIXED_ACTIONS.length === 7 && PILOTO.FIXED_ACTIONS[6] === "DEF_BLOQ");
+
+  const mkU = (arq, rc, ap, as) => ({
+    pj: { clase: { id: "guardian" }, nombre: "EspTest", arquetipoRC: arq, anima: 1, atrs: { TEC: 5 }, enemigo: false },
+    est: { acciones: { ap, as }, rc, buffs: {}, ps: 100, ag: 100, caido: false, expuesto: false },
+    d: { rcMax: 6, psMax: 100, agMax: 100, rcRegen: 1, rsTotal: 0 },
+  });
+  const foe = { pj: { nombre: "Foe" }, est: { caido: false, ps: 100, ag: 100, buffs: {} }, d: { psMax: 100, agMax: 100, rsTotal: 0 } };
+  const depsPil = {
+    arquetipoRCDe,
+    armaDePJ: () => ({ id: "test", tipo: "cortante" }),
+    opcionesAtaqueCarbon: () => ({ alcanza: true }),
+    maxAATurnoDe: () => 1,
+    pasivaSimDe: () => 0,
+    costeAACarbon: () => 20,
+    habilidadesConocidas: () => [],
+    puedeUsarPieza: () => true,
+    tieneEE: () => false,
+    rcDeCoste: () => 1,
+    _rcEfectivoCarbon: (u, c) => c,
+    esAtaqueArmaCanonico: () => false,
+    puedeAtaqueZonalCarbon: () => false,
+    _enemigosVivosDe: () => [],
+    esInvocacionFamiliar: () => false,
+    familiarListo: () => false,
+    tieneEfectoBuffOUtilidad: () => false,
+  };
+  const idxAS = cat.idToIdx.SINTONIZAR_AS;
+  const idxAP = cat.idToIdx.SINTONIZAR_AP;
+  const maskEsp = PILOTO.legalMaskTurno(mkU("Estratega", 0, true, true), foe, reglasRef, depsPil, cat, new Set(), 0).mask;
+  check("SINTONIZAR_AS/AP legales solo para Especialista con RC<max y acción disponible",
+    maskEsp[idxAS] === 1 && maskEsp[idxAP] === 1);
+  const maskDuel = PILOTO.legalMaskTurno(mkU("Duelista", 0, true, true), foe, reglasRef,
+    Object.assign({}, depsPil, { arquetipoRCDe: () => "Duelista" }), cat, new Set(), 0).mask;
+  check("SINTONIZAR_AS/AP ilegales para Duelista", maskDuel[idxAS] === 0 && maskDuel[idxAP] === 0);
+  const maskTop = PILOTO.legalMaskTurno(mkU("Estratega", 6, true, true), foe, reglasRef, depsPil, cat, new Set(), 0).mask;
+  check("SINTONIZAR_AS/AP ilegales con RC al máximo", maskTop[idxAS] === 0 && maskTop[idxAP] === 0);
+  const maskNoAS = PILOTO.legalMaskTurno(mkU("Estratega", 0, true, false), foe, reglasRef, depsPil, cat, new Set(), 0).mask;
+  check("SINTONIZAR_AS ilegal sin AS (AP sigue legal)", maskNoAS[idxAS] === 0 && maskNoAS[idxAP] === 1);
+
+  const llamadas = [];
+  const depsEj = Object.assign({}, depsPil, { sintonizarEspecialista: (u, tipo) => llamadas.push(tipo) });
+  const rAS = PILOTO.ejecutarAccionTurno(mkU("Estratega", 0, true, true), foe, idxAS, cat, new Map(), reglasRef, [], depsEj, new Set());
+  const rAP = PILOTO.ejecutarAccionTurno(mkU("Estratega", 0, true, true), foe, idxAP, cat, new Map(), reglasRef, [], depsEj, new Set());
+  check("SINTONIZAR_AS ejecuta sintonizarEspecialista(as)",
+    llamadas[0] === "as" && rAS.done === false && rAS.attacked === false,
+    JSON.stringify({ llamadas, rAS }));
+  check("SINTONIZAR_AP ejecuta sintonizarEspecialista(ap)",
+    llamadas[1] === "ap" && rAP.done === false && rAP.attacked === false,
+    JSON.stringify({ llamadas, rAP }));
 }
 
 // 2. Determinismo y validez numérica en grupos mixtos 3v3, 4v4 y 5v5 (Á1/Á5/Á9)
